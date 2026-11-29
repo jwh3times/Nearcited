@@ -14,6 +14,18 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.45] - 2026-11-28
+
+### Added
+
+- A `favicon.ico` for browsers and crawlers that ask for `/favicon.ico`, which used to get the
+  app's page instead, and an `apple-touch-icon.png` for a phone's home screen.
+
+### Changed
+
+- The app's favicon is now a footnote bracket around a highlighted block, in the app's own ink,
+  paper and highlighter yellow, replacing the navy "N" left from the first scaffold.
+
 ## [1.7.44] - 2026-11-28
 
 ### Changed
@@ -654,7 +666,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.44...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.45...HEAD
+[1.7.45]: https://github.com/jwh3times/Nearcited/compare/v1.7.44...v1.7.45
 [1.7.44]: https://github.com/jwh3times/Nearcited/compare/v1.7.43...v1.7.44
 [1.7.43]: https://github.com/jwh3times/Nearcited/compare/v1.7.42...v1.7.43
 [1.7.42]: https://github.com/jwh3times/Nearcited/compare/v1.7.41...v1.7.42
