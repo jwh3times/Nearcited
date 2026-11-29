@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Nearcited</title>
-  <rect width="32" height="32" rx="6" fill="#12263A"/>
-  <rect x="5" y="17" width="22" height="9" fill="#FFE04A"/>
-  <path d="M9 23V9h3.2l7.6 9.4V9H23v14h-3.2l-7.6-9.4V23z" fill="#F5F7F8"/>
+  <rect width="32" height="32" rx="7.5" fill="#1b1a17"/>
+  <path d="M11.5 8H7.5v16h4M20.5 8h4v16h-4" fill="none" stroke="#f4f2ec" stroke-width="2.8"/>
+  <rect x="12.5" y="11.5" width="7" height="9" fill="#ffe04a"/>
 </svg>
