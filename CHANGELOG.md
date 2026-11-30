@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.46] - 2026-11-29
+
+### Added
+
+- The glossary defines a **tracked number** and a **tracked call**, and ADR 0035 records the
+  decisions for call tracking (#151), which isn't built yet. A tracked number keeps forwarding
+  calls past the plan's monthly minutes and for 90 days after the plan stops including it, and it
+  replaces the business's own number only on the page an assistant sent the visitor to, so the
+  line still stores nothing in the browser.
+
 ## [1.7.45] - 2026-11-28
 
 ### Added
@@ -666,7 +676,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.45...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.46...HEAD
+[1.7.46]: https://github.com/jwh3times/Nearcited/compare/v1.7.45...v1.7.46
 [1.7.45]: https://github.com/jwh3times/Nearcited/compare/v1.7.44...v1.7.45
 [1.7.44]: https://github.com/jwh3times/Nearcited/compare/v1.7.43...v1.7.44
 [1.7.43]: https://github.com/jwh3times/Nearcited/compare/v1.7.42...v1.7.43
