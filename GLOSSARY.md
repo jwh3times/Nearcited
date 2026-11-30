@@ -75,6 +75,14 @@ system works; this file only settles vocabulary.
   that the site reports its visits from assistants. It reports nothing about any other visit.
 - **Line check** (or **check**): an owner opening their own site through a marked link, so that
   the line reports it is there. Noted with its day, and never counted as a visit.
+- **Tracked number**: a local phone number the product holds for one location, shown in place of
+  the business's own only to a visitor an assistant sent, and forwarded to the business's own.
+  Never on a listing, a profile or structured details.
+- **Tracked call**: a call to a location's tracked number, whenever it is made. Counted, never
+  recorded: how many there were on a day, how many were answered and for how long, and nothing
+  about the caller. Not credited to an assistant. Kept apart from visits from assistants and never
+  added to them; anyone who has seen the number can call it, so nothing is worked out from it.
+  _Avoid_: call from an assistant
 - **Fetch**: one read of a page by an assistant's fetcher or a search engine's crawler, known by
   the name it gives. Never a visit, and never a person. Counted, never recorded: how many there
   were on a day, by a fetcher, of a page. Anyone can claim a fetcher's name, so nothing is worked
