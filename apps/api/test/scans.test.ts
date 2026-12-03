@@ -235,7 +235,7 @@ describe("mock providers", () => {
     const registry = createMockProviders();
     expect(Object.keys(registry).sort()).toEqual([...SURFACES].sort());
 
-    const location = db.locations[0];
+    const location = db.locations[0] && { ...db.locations[0], next_scan_on: null };
     const query = db.queries[0];
     if (!location || !query) throw new Error("seed failed");
     const morning = { location, query, at: new Date("2026-10-04T08:00:00Z") };
@@ -252,7 +252,7 @@ describe("mock providers", () => {
 
   it("show no AI Overview for a few keywords, the same ones on every day", async () => {
     const overview = createMockProviders().google_ai_overview;
-    const location = db.locations[0];
+    const location = db.locations[0] && { ...db.locations[0], next_scan_on: null };
     if (!location || !overview) throw new Error("seed failed");
     const keywords = [
       "pizza near me",

@@ -234,6 +234,12 @@ export const LocationSchema = z.object({
    */
   paused_by_plan: z.boolean(),
   last_scanned_at: Timestamp.nullable(),
+  /**
+   * The day, in UTC, of the daily run that will scan it next: worked out by `next_scan_on()` from
+   * the rule the schedule picks locations by. Null when no run would scan it: paused by its plan,
+   * no active prompt, or its organization closing. It assumes each run takes every location due.
+   */
+  next_scan_on: z.iso.date().nullable(),
   created_at: Timestamp,
 });
 export type Location = z.infer<typeof LocationSchema>;
@@ -2856,7 +2862,8 @@ export const AccountExportSchema = z.object({
   organization: OrganizationSchema,
   subscription_status: z.string().nullable(),
   members: z.array(ExportMemberSchema),
-  locations: z.array(LocationSchema),
+  /** What each location holds: not its next scan date, which is worked out when it is read. */
+  locations: z.array(LocationSchema.omit({ next_scan_on: true })),
   prompts: z.array(TrackedQuerySchema),
   scans: z.array(ScanSchema),
   answers: z.array(ScanResultSchema),

@@ -604,6 +604,70 @@ describe("organizations and locations", () => {
     expect(db.locations).toHaveLength(1);
   });
 
+  it("gives each location read the date of its next scheduled scan", async () => {
+    // Midday UTC, after the day's 09:00 run.
+    db.now = "2026-12-02T12:00:00.000Z";
+    const { organization, location } = await seed();
+    const mine = db.organizations.find((row) => row.id === organization.id);
+    if (!mine) throw new Error("organization missing");
+    mine.max_locations = 3;
+    mine.scan_every_days = 7;
+
+    // Never scanned, with an active prompt: today.
+    const listed = LocationSchema.array().parse(
+      await (await call(alice, "GET", `/organizations/${organization.id}/locations`)).json(),
+    );
+    expect(listed.map((row) => row.next_scan_on)).toEqual(["2026-12-02"]);
+
+    // Scanned on 28 November at 10:00: due a week less 4 hours later, at 06:00 on 5 December,
+    // which that day's run takes.
+    const stored = db.locations.find((row) => row.id === location.id);
+    if (!stored) throw new Error("location missing");
+    stored.last_scanned_at = "2026-11-28T10:00:00.000Z";
+    const detail = (await (await call(alice, "GET", `/locations/${location.id}`)).json()) as {
+      location: unknown;
+    };
+    expect(LocationSchema.parse(detail.location).next_scan_on).toBe("2026-12-05");
+
+    // Scanned 6 days 22 hours ago: due at 10:00 today, after today's run, so tomorrow.
+    stored.last_scanned_at = "2026-11-25T14:00:00.000Z";
+    const updated = LocationSchema.parse(
+      await (
+        await call(alice, "PATCH", `/locations/${location.id}`, {
+          name: "Joe's Pizza",
+          city: "Raleigh",
+        })
+      ).json(),
+    );
+    expect(updated.next_scan_on).toBe("2026-12-03");
+
+    const activated = LocationSchema.parse(
+      await (await call(alice, "POST", `/locations/${location.id}/activate`, {})).json(),
+    );
+    expect(activated.next_scan_on).toBe("2026-12-03");
+
+    // A new location has no prompt yet, so no scheduled run would scan it.
+    const created = LocationSchema.parse(
+      await (
+        await call(alice, "POST", `/organizations/${organization.id}/locations`, {
+          name: "Second Shop",
+          city: "Durham",
+        })
+      ).json(),
+    );
+    expect(created.next_scan_on).toBeNull();
+
+    // Paused by the plan: none either.
+    stored.paused_by_plan = true;
+    const again = LocationSchema.array().parse(
+      await (await call(alice, "GET", `/organizations/${organization.id}/locations`)).json(),
+    );
+    expect(again.map((row) => [row.name, row.next_scan_on])).toEqual([
+      ["Joe's Pizza", null],
+      ["Second Shop", null],
+    ]);
+  });
+
   it("counts only active prompts toward the limit, so retiring one makes room", async () => {
     const { location, query } = await seed();
     const organization = db.organizations.find((o) => o.id === location.organization_id);
@@ -1001,7 +1065,12 @@ describe("organizations and locations", () => {
       postal_code: "M5H 2N2",
       country_code: "CA",
     };
-    expect(LocationSchema.parse(await response.json())).toEqual({ ...location, ...saved });
+    // Made before its prompt, it had no next scan date; it has one now.
+    expect(LocationSchema.parse(await response.json())).toEqual({
+      ...location,
+      ...saved,
+      next_scan_on: expect.any(String),
+    });
 
     const loaded = LocationDetailSchema.parse(
       await (await call(alice, "GET", `/locations/${location.id}`)).json(),

@@ -101,10 +101,13 @@ import { atLocalTime, nextSameTime, twelveMonthsBefore } from "./zoned-time";
 /** The order of `member_role` in the database. */
 const ROLE_ORDER = ["owner", "admin", "member"] as const;
 
+/** A location as the database holds it: its next scan date is worked out when it is read. */
+export type StoredLocation = Omit<Location, "next_scan_on">;
+
 export interface MemoryDb {
   organizations: Organization[];
   memberships: { organization_id: string; user_id: string; role: "owner" | "admin" | "member" }[];
-  locations: Location[];
+  locations: StoredLocation[];
   queries: TrackedQuery[];
   scans: Scan[];
   results: ScanResult[];
@@ -893,6 +896,30 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     db.organizations.find((organization) => organization.id === organizationId) ?? DEFAULT_LIMITS;
   /** The day a visit is counted under: the database's own, in UTC. */
   const today = () => (db.now ?? new Date().toISOString()).slice(0, 10);
+  /**
+   * Mirrors next_scan_on(): the day of the first daily run, today or later, that takes the
+   * location. The run starts at 09:00 UTC, as daily_scan_time() says, and takes a location due
+   * before it: one never scanned, or one whose last scan is the interval less 4 hours old.
+   */
+  const nextScanOn = (location: StoredLocation): string | null => {
+    if (location.paused_by_plan || closing(location.organization_id)) return null;
+    if (!db.queries.some((q) => q.location_id === location.id && q.is_active)) return null;
+    if (location.last_scanned_at === null) return today();
+    const hour = 3_600_000;
+    const dailyRunHour = 9;
+    const earlyHours = 4;
+    const due =
+      Date.parse(location.last_scanned_at) +
+      limits(location.organization_id).scan_every_days * 24 * hour -
+      earlyHours * hour;
+    const runDay = new Date(due - dailyRunHour * hour + 24 * hour).toISOString().slice(0, 10);
+    return runDay > today() ? runDay : today();
+  };
+  /** A location as a read returns it, with its next scan date. */
+  const shownLocation = (location: StoredLocation): Location => ({
+    ...location,
+    next_scan_on: nextScanOn(location),
+  });
   /**
    * Mirrors counts_visits(): the location a key is the line of, when a visit reported from
    * `host` is one to count for it. Its plan includes visits and covers the location, and the
@@ -3993,7 +4020,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
 
     async listEveryLocation() {
-      return db.locations.filter((location) => readsOrg(location.organization_id));
+      return db.locations
+        .filter((location) => readsOrg(location.organization_id))
+        .map(shownLocation);
     },
 
     async countActiveQueries() {
@@ -4065,15 +4094,17 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
 
     async listLocations(organizationId) {
-      return db.locations.filter(
-        (location) => location.organization_id === organizationId && readsOrg(organizationId),
-      );
+      return db.locations
+        .filter(
+          (location) => location.organization_id === organizationId && readsOrg(organizationId),
+        )
+        .map(shownLocation);
     },
 
     async activateLocation(id, insteadOf) {
       const location = db.locations.find((l) => l.id === id);
       if (!location || !seesLocation(id)) return null;
-      if (!location.paused_by_plan) return location;
+      if (!location.paused_by_plan) return shownLocation(location);
       const inUse = db.locations.filter(
         (l) => l.organization_id === location.organization_id && !l.paused_by_plan,
       );
@@ -4086,7 +4117,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         other.paused_by_plan = true;
       }
       location.paused_by_plan = false;
-      return location;
+      return shownLocation(location);
     },
 
     async createLocation(organizationId, input) {
@@ -4096,7 +4127,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (used >= allowed) {
         throw new StoreError("limit", `This organization can have ${allowed} locations.`);
       }
-      const location: Location = {
+      const location: StoredLocation = {
         ...input,
         what_we_do: input.what_we_do ?? null,
         time_zone: input.time_zone ?? null,
@@ -4117,11 +4148,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         key_made_at: location.created_at,
         checked_on: null,
       });
-      return location;
+      return shownLocation(location);
     },
 
     async getLocation(id) {
-      return readableLocation(id) ?? null;
+      const location = readableLocation(id);
+      return location ? shownLocation(location) : null;
     },
 
     async updateLocation(id, input) {
@@ -4129,11 +4161,13 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!location) return null;
       // As the database does: a detail the input leaves out is not written.
       const { what_we_do, time_zone, ...rest } = input;
-      return Object.assign(
-        location,
-        rest,
-        what_we_do === undefined ? {} : { what_we_do },
-        time_zone === undefined ? {} : { time_zone },
+      return shownLocation(
+        Object.assign(
+          location,
+          rest,
+          what_we_do === undefined ? {} : { what_we_do },
+          time_zone === undefined ? {} : { time_zone },
+        ),
       );
     },
 
