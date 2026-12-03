@@ -1,26 +1,60 @@
 /*
- * Nearcited. Warm paper, ink, one typeface (Inter), and two signals: green for "the business was named", and a yellow
- * highlighter that marks the business's name inside a quoted answer and nothing else.
+ * Nearcited. Warm paper, ink, Inter for text and Manrope for headings and big numbers, and two
+ * signals: green for "the business was named", and a yellow highlighter that marks the business's
+ * name inside a quoted answer and nothing else.
+ *
+ * Every colour below is a token, and every corner is one of the six radii. The rules are in
+ * docs/agents/ui.md. The light set is on the root. The dark set is written twice, once for a
+ * chosen dark theme and once for a device in dark mode when no theme is chosen, and the two
+ * blocks must stay the same.
  */
 
 :root {
-  --bg: #f4f2ec;
-  --surface: #fbfaf6;
-  --soft: #ece9e1;
+  --bg: #f6f4ef;
+  --surface: #fffefb;
+  /* Segmented tracks, chips and icon wells. */
+  --soft: #eeebe4;
+  /* Fields, and tiles inside cards. */
+  --softer: #faf9f5;
   --ink: #1b1a17;
-  --muted: #6b675e;
-  --line: #e2ded4;
+  --muted: #625e55;
+  /* Borders and row rules. */
+  --line: #e6e2d9;
+  /* Field borders and dashed hints. */
+  --line-strong: #c9c3b6;
   --accent: #1b1a17;
-  --onaccent: #f4f2ec;
+  --onaccent: #fffefb;
   --ok: #2e6b4a;
-  --danger: #a3341f;
+  --ok-bg: #e2eee6;
+  --danger: #a8461a;
+  --danger-bg: #f8e6d9;
   --mark: #ffe04a;
   --onmark: #1b1a17;
   --overlay: rgba(27, 26, 23, 0.32);
+  /* Card elevation. */
+  --shadow: 0 1px 2px rgba(27, 26, 23, 0.05), 0 8px 24px rgba(27, 26, 23, 0.05);
   /* Text on a rate cell shaded past half. */
   --onrate: #ffffff;
 
+  /*
+   * The review card, whatever the theme: a reader may not manage a light code on a dark ground,
+   * and the card is printed. These are the same in both themes, so the dark blocks leave them.
+   */
+  --card-ink: #000000;
+  --card-paper: #ffffff;
+  --card-cut: #8a8a8a;
+
+  /* The six radii, and no others. A round mark (a dot, an avatar) is a circle, 50%. */
+  --r-xs: 0.375rem; /* 6px: chips, badges, the highlighter */
+  --r-sm: 0.5rem; /* 8px: cells and small blocks */
+  --r-md: 0.6875rem; /* 11px: buttons and fields */
+  --r-lg: 1rem; /* 16px: tiles */
+  --r-xl: 1.25rem; /* 20px: cards and dialogs */
+  --r-2xl: 1.5rem; /* 24px: heroes */
+
   --sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Headings and big numbers. */
+  --display: "Manrope Variable", var(--sans);
 
   /* The space between the page's content and its edge: tight on a phone, generous on a desk. */
   --gutter: clamp(1.25rem, 4vw, 3rem);
@@ -43,23 +77,56 @@ html {
   text-size-adjust: 100%;
 }
 
+/* A chosen dark theme. Keep it the same as the block after it. */
 :root[data-theme="dark"] {
-  --bg: #151412;
-  --surface: #1d1c19;
-  --soft: #29271f;
+  --bg: #12110e;
+  --surface: #1b1a16;
+  --soft: #27251f;
+  --softer: #161512;
   --ink: #eeebe3;
-  --muted: #9c978b;
-  --line: #34322c;
+  --muted: #a9a397;
+  --line: #2f2d27;
+  --line-strong: #4e4a41;
   --accent: #eeebe3;
-  --onaccent: #151412;
+  --onaccent: #12110e;
   --ok: #82c7a0;
-  --danger: #e4826b;
-  --mark: #f2d43c;
+  --ok-bg: #1b2e23;
+  --danger: #f0956a;
+  --danger-bg: #36231a;
+  --mark: #ffe04a;
   --onmark: #1b1a17;
-  --overlay: rgba(0, 0, 0, 0.55);
-  --onrate: #151412;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --shadow: none;
+  --onrate: #12110e;
 
   color-scheme: dark;
+}
+
+/* A device in dark mode, when no theme is chosen. Keep it the same as the block before it. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #12110e;
+    --surface: #1b1a16;
+    --soft: #27251f;
+    --softer: #161512;
+    --ink: #eeebe3;
+    --muted: #a9a397;
+    --line: #2f2d27;
+    --line-strong: #4e4a41;
+    --accent: #eeebe3;
+    --onaccent: #12110e;
+    --ok: #82c7a0;
+    --ok-bg: #1b2e23;
+    --danger: #f0956a;
+    --danger-bg: #36231a;
+    --mark: #ffe04a;
+    --onmark: #1b1a17;
+    --overlay: rgba(0, 0, 0, 0.6);
+    --shadow: none;
+    --onrate: #12110e;
+
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -95,10 +162,19 @@ ol {
   list-style: none;
 }
 
+/* Headings and big numbers are Manrope. */
 h1,
 h2,
-.display {
-  font-weight: 600;
+h3,
+h4,
+.display,
+.logo,
+.hero,
+.score-big,
+.numeral,
+.plan-amount {
+  font-family: var(--display);
+  font-weight: 800;
 }
 
 h1 {
@@ -115,7 +191,11 @@ h2 {
 
 h3 {
   font-size: 1rem;
-  font-weight: 600;
+  font-weight: 700;
+}
+
+h4 {
+  font-weight: 700;
 }
 
 a {
@@ -185,13 +265,13 @@ button {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  height: 2.625rem;
+  height: 2.75rem;
   padding: 0 1.125rem;
   border: 1px solid var(--accent);
-  border-radius: 0.5rem;
+  border-radius: var(--r-md);
   background: var(--accent);
   color: var(--onaccent);
-  font-weight: 500;
+  font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -223,8 +303,8 @@ button.outline {
 }
 
 button.danger {
-  background: transparent;
-  border-color: var(--danger);
+  background: var(--danger-bg);
+  border-color: var(--danger-bg);
   color: var(--danger);
 }
 
@@ -260,11 +340,11 @@ label {
 input,
 select {
   width: 100%;
-  height: 2.625rem;
+  height: 2.75rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--softer);
   color: var(--ink);
   font-size: 0.9375rem;
   /* A field sits inside its label, and what is typed is not label text. */
@@ -276,9 +356,9 @@ textarea {
   width: 100%;
   min-height: 5.5rem;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--softer);
   color: var(--ink);
   font-size: 0.9375rem;
   font-weight: 400;
@@ -331,7 +411,46 @@ textarea[aria-invalid="true"] {
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 0.625rem;
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow);
+}
+
+/* A question before a step goes ahead (components/Dialog.tsx). */
+
+dialog.dialog {
+  width: min(30rem, calc(100vw - 2 * var(--gutter)));
+  padding: 1.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+dialog.dialog::backdrop {
+  background: var(--overlay);
+}
+
+dialog.dialog h2 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.dialog-body {
+  margin-top: 0.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.dialog-buttons {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .field-grid {
@@ -358,14 +477,13 @@ textarea[aria-invalid="true"] {
   letter-spacing: -0.022em;
   color: var(--ink);
   text-decoration: none;
-  font-weight: 600;
 }
 
 .logo-mark {
   position: relative;
   width: 1.3125rem;
   height: 1.3125rem;
-  border-radius: 0.3125rem;
+  border-radius: var(--r-xs);
   background: var(--ink);
   flex: none;
 }
@@ -416,7 +534,7 @@ textarea[aria-invalid="true"] {
 .org-card {
   padding: 0.625rem 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-sm);
 }
 
 .org-card strong {
@@ -453,7 +571,7 @@ textarea[aria-invalid="true"] {
   justify-content: space-between;
   gap: 0.625rem;
   padding: 0.4375rem 0.5rem;
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
   font-size: 0.875rem;
   color: var(--ink);
   text-decoration: none;
@@ -491,7 +609,7 @@ textarea[aria-invalid="true"] {
   margin-top: 0.5rem;
   padding: 0.5rem;
   border: 1px dashed var(--line);
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
   font-size: 0.875rem;
   color: var(--muted);
   text-decoration: none;
@@ -548,11 +666,11 @@ textarea[aria-invalid="true"] {
 
 button.theme-toggle {
   width: 100%;
-  height: 2.125rem;
+  height: 2.75rem;
   justify-content: space-between;
   padding: 0 0.5rem;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
   background: none;
   color: var(--muted);
   font-size: 0.8125rem;
@@ -644,7 +762,7 @@ button.theme-toggle:hover {
 .rate-cell {
   display: block;
   padding: 0.375rem 0;
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
   font-size: 0.8125rem;
   font-weight: 500;
   text-align: center;
@@ -672,8 +790,8 @@ button.theme-toggle:hover {
 .soft-ok {
   display: inline-block;
   padding: 0.1em 0.5em;
-  border-radius: 0.375rem;
-  background: color-mix(in oklch, var(--ok) 18%, transparent);
+  border-radius: var(--r-xs);
+  background: var(--ok-bg);
   color: var(--ok);
   font-weight: 600;
 }
@@ -701,7 +819,7 @@ button.theme-toggle:hover {
   display: inline-block;
   padding: 2px 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 62.4375rem;
+  border-radius: var(--r-xs);
   font-size: 0.6875rem;
   color: var(--muted);
   white-space: nowrap;
@@ -939,7 +1057,7 @@ button.tab[aria-selected="true"] {
 
 .badge {
   padding: 0.1875rem 0.375rem;
-  border-radius: 62.4375rem;
+  border-radius: var(--r-xs);
   background: var(--soft);
   color: var(--muted);
   font-size: 0.6875rem;
@@ -948,7 +1066,7 @@ button.tab[aria-selected="true"] {
 }
 
 .badge.bad {
-  background: color-mix(in oklch, var(--danger) 14%, transparent);
+  background: var(--danger-bg);
   color: var(--danger);
 }
 
@@ -1167,7 +1285,6 @@ button.go {
   font-size: clamp(3.5rem, 3.0618rem + 1.7978vw, 4.5rem);
   line-height: 0.85;
   letter-spacing: -0.022em;
-  font-weight: 600;
 }
 
 .score-big span {
@@ -1281,7 +1398,7 @@ details.as-table td {
 
 .bar {
   height: 0.375rem;
-  border-radius: 0.1875rem;
+  border-radius: var(--r-xs);
   background: var(--soft);
   overflow: hidden;
 }
@@ -1289,7 +1406,7 @@ details.as-table td {
 .bar i {
   display: block;
   height: 100%;
-  border-radius: 0.1875rem;
+  border-radius: var(--r-xs);
   background: var(--muted);
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
@@ -1475,7 +1592,7 @@ details.as-table td {
   margin-top: 0.625rem;
   padding: 0.875rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-sm);
   background: var(--surface);
 }
 
@@ -1680,7 +1797,7 @@ details.as-table td {
   height: 2.25rem;
   padding: 0 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink);
   font-weight: 500;
@@ -1698,7 +1815,7 @@ details.as-table td {
   display: block;
   width: 9rem;
   height: 9rem;
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
 }
 
 .paste-summary {
@@ -1711,7 +1828,7 @@ details.as-table td {
   margin: 0.5rem 0 0;
   padding: 0.75rem;
   overflow-x: auto;
-  border-radius: 0.375rem;
+  border-radius: var(--r-xs);
   background: var(--soft);
   color: var(--ink);
 }
@@ -1774,7 +1891,7 @@ details.as-table td {
 
 mark {
   padding: 0 0.15em;
-  border-radius: 0.2em 0.55em 0.25em 0.5em;
+  border-radius: var(--r-xs);
   background: var(--mark);
   color: var(--onmark);
   print-color-adjust: exact;
@@ -1945,7 +2062,7 @@ mark {
   padding: 0.75rem;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-sm);
   background: var(--surface);
   font-size: 0.75rem;
   white-space: pre-wrap;
@@ -2012,8 +2129,8 @@ mark {
   display: inline-flex;
   gap: 0.25rem;
   padding: 0.1875rem;
-  border: 1px solid var(--line);
-  border-radius: 62.4375rem;
+  background: var(--soft);
+  border-radius: var(--r-md);
   align-self: flex-start;
 }
 
@@ -2021,14 +2138,15 @@ mark {
   height: 2.25rem;
   padding: 0 1rem;
   border: 0;
-  border-radius: 62.4375rem;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--muted);
 }
 
 .segmented button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
 }
 
 .stronger-choice {
@@ -2141,7 +2259,7 @@ mark {
   align-items: center;
   gap: 0.5rem;
   padding: 0.3125rem 0.75rem 0.3125rem 0.375rem;
-  border-radius: 62.4375rem;
+  border-radius: var(--r-xs);
   font-size: 0.8125rem;
   color: var(--muted);
 }
@@ -2220,7 +2338,7 @@ mark {
   display: grid;
   place-items: center;
   border: 1px solid var(--muted);
-  border-radius: 0.25rem;
+  border-radius: var(--r-xs);
   background: var(--surface);
 }
 
@@ -2394,7 +2512,7 @@ mark {
   padding: 0.875rem 1rem;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-sm);
   background: var(--surface);
 }
 
@@ -2477,7 +2595,7 @@ mark {
 
 .audit-score .bar {
   height: 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--r-xs);
 }
 
 .audit-score p {
@@ -2502,7 +2620,6 @@ mark {
 .audit-steps .numeral {
   font-size: 1.8125rem;
   line-height: 1;
-  font-weight: 600;
   letter-spacing: -0.022em;
 }
 
@@ -2528,9 +2645,14 @@ mark {
   gap: 1.5rem;
   flex-wrap: wrap;
   padding: clamp(1.5rem, 5vw, 2.25rem) clamp(1.5rem, 5vw, 2.5rem);
-  border-radius: 0.75rem;
+  border-radius: var(--r-lg);
   background: var(--ink);
   color: var(--bg);
+}
+
+/* An ink ring would not show on the ink ground. */
+.audit-cta :focus-visible {
+  outline-color: var(--bg);
 }
 
 .audit-cta h2 {
@@ -2548,7 +2670,7 @@ mark {
   align-items: center;
   height: 2.875rem;
   padding: 0 1.5rem;
-  border-radius: 0.5rem;
+  border-radius: var(--r-md);
   background: var(--mark);
   color: var(--onmark);
   font-weight: 500;
@@ -2625,7 +2747,8 @@ mark {
   }
 
   .segmented button,
-  .also button.secondary {
+  .also button.secondary,
+  .paste-actions a.secondary {
     min-height: 2.75rem;
   }
 
@@ -2836,9 +2959,9 @@ mark {
   aspect-ratio: 2 / 3;
   padding: 0.35in;
   /* The line to cut along. */
-  border: 1px dashed #8a8a8a;
-  background: #ffffff;
-  color: #000000;
+  border: 1px dashed var(--card-cut);
+  background: var(--card-paper);
+  color: var(--card-ink);
   text-align: center;
 }
 
@@ -2974,7 +3097,6 @@ mark {
 
 .plan-amount {
   font-size: 1.75rem;
-  font-weight: 600;
 }
 
 .plan-facts {
@@ -2997,7 +3119,7 @@ mark {
 .plan-button {
   width: 100%;
   height: auto;
-  min-height: 2.625rem;
+  min-height: 2.75rem;
   padding: 0.5rem 0.875rem;
   white-space: normal;
   text-align: center;
@@ -3014,7 +3136,7 @@ mark {
 .plan-current {
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 62.4375rem;
+  border-radius: var(--r-xs);
   font-size: 0.75rem;
   font-weight: 500;
   color: var(--muted);
@@ -3042,9 +3164,14 @@ mark {
   display: flex;
   align-items: center;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--r-md);
   background: var(--surface);
   overflow: hidden;
+}
+
+/* The stepper clips what is outside it, so the ring is drawn just inside each control. */
+.count-stepper :focus-visible {
+  outline-offset: -2px;
 }
 
 .count-stepper button {

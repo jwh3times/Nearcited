@@ -2,6 +2,8 @@
 import "@fontsource-variable/inter/opsz.css";
 // The italic is used once, for the emphasis in the sign-in headline.
 import "@fontsource-variable/inter/opsz-italic.css";
+// Headings and big numbers.
+import "@fontsource-variable/manrope";
 import "./styles.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";

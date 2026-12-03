@@ -164,8 +164,8 @@ anything in it.
 - **Platform roles are set only with the secret key.** `platform_roles` and
   `organizations.is_test` have no write path from a request. Do not add one.
 - **The code is AGPL-3.0-only and the repo is public.** A new dependency must be under a license
-  that can be combined with it; MIT, ISC, BSD, Apache-2.0 and MPL-2.0 are fine, anything else
-  needs checking first. Outside pull requests are not merged (see `CONTRIBUTING.md`).
+  that can be combined with it; MIT, ISC, BSD, Apache-2.0, MPL-2.0 and OFL-1.1 are fine,
+  anything else needs checking first. Outside pull requests are not merged (see `CONTRIBUTING.md`).
 - No secrets in the repo. Local values go in `apps/api/.dev.vars` and `apps/web/.env.local`, both
   gitignored.
 
@@ -192,6 +192,8 @@ anything in it.
 - Before touching receipts, customer contacts, review requests, opt-outs or found answers
   (`customer_contacts`, the Worker's `email` handler, `/api/opt-out`, `/api/resend/webhook`, `/r`,
   `found_answers`), read `docs/agents/review-requests.md`.
+- Before touching how the web app looks (`apps/web/src/styles.css`, colours, corners, type, focus,
+  touch targets, tables, a confirmation or the `Dialog` component), read `docs/agents/ui.md`.
 
 ## MCP servers
 
