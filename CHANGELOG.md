@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.57] - 2026-12-03
+
+### Changed
+
+- `docs/agents/merging.md` records another red that isn't the code. A slow package mirror can stop
+  the deploy's smoke test at its 10-minute limit while it installs the browser, after the deploy
+  itself has succeeded. Re-running the failed job clears it, and the maintainer runs that, not an
+  agent.
+
 ## [1.7.56] - 2026-12-03
 
 ### Removed
@@ -763,7 +772,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.56...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.57...HEAD
+[1.7.57]: https://github.com/jwh3times/Nearcited/compare/v1.7.56...v1.7.57
 [1.7.56]: https://github.com/jwh3times/Nearcited/compare/v1.7.55...v1.7.56
 [1.7.55]: https://github.com/jwh3times/Nearcited/compare/v1.7.54...v1.7.55
 [1.7.54]: https://github.com/jwh3times/Nearcited/compare/v1.7.53...v1.7.54
