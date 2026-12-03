@@ -169,7 +169,9 @@ function ReadThrough({ me, organizationId }: { me: Me; organizationId: string })
     return (
       <main className="page-narrow">
         <ErrorNote error={organization.error} />
-        <a href="/operator">Back to the operator view</a>
+        <a href="/operator">
+          <span aria-hidden="true">← </span>Back to the operator view
+        </a>
       </main>
     );
   }

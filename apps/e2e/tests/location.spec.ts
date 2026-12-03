@@ -286,7 +286,10 @@ test("opens the menu on a phone, and stacks the tables @phone", async ({ page })
 
   // Going somewhere closes it again, and nothing scrolls sideways.
   await expect(page.getByRole("heading", { name: "Joe's Pizza", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Joe's Pizza/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Menu" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await expect(page.getByRole("link", { name: "Account settings" })).toBeHidden();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

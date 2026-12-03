@@ -222,7 +222,7 @@ test("opens a card to print, which is the card alone on paper", async ({ page, c
   await expect(card).toBeVisible();
   await expect(page.getByRole("button", { name: "Print the card" })).toBeHidden();
   await expect(page.getByRole("heading", { name: "A card to print" })).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "Locations" })).toBeHidden();
+  await expect(page.getByRole("banner")).toBeHidden();
   await expect(banner).toBeHidden();
   expect((await card.boundingBox())?.width).toBe(4 * 96);
   expect(await readCode(context, await codeOn(card, FROM_GOOGLE).screenshot())).toBe(FROM_GOOGLE);

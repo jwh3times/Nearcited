@@ -506,9 +506,9 @@ dialog.dialog h2 {
   flex-direction: column;
 }
 
+/* It scrolls away with the page: a location's tab bar is what stays at the top. */
 .appbar {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 10;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -709,7 +709,9 @@ button.account-button .avatar {
   align-self: stretch;
 }
 
+/* A full-size target, which the segmented control's own buttons are not. */
 .theme-choice button {
+  height: 2.75rem;
   padding: 0 0.5rem;
 }
 
@@ -2925,6 +2927,13 @@ mark {
   .nav-add {
     padding-block: 0.625rem;
   }
+
+  /* The policy links stand alone in a row, not in a sentence, so they get a fingertip's height. */
+  .legal-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
 }
 
 /* The app bar's menu button and the labels for stacked table cells exist only on small screens. */
@@ -2937,10 +2946,6 @@ mark {
 /* Tablets and phones: the app bar folds into a menu, and what it opens stacks. */
 
 @media (max-width: 900px) {
-  .appbar {
-    position: static;
-  }
-
   .appbar-inner {
     flex-wrap: wrap;
     justify-content: space-between;

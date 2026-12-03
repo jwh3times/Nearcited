@@ -11,6 +11,8 @@ interface Listed {
 export interface SwitcherFace {
   /** The location's initials, or how many locations there are. Decoration: hidden from readers. */
   mark: string;
+  /** Whether it names a location, which its mark is coloured for. */
+  atLocation: boolean;
   title: string;
   sub: string;
 }
@@ -37,10 +39,16 @@ export function switcherFor(
   const index = openId === undefined ? -1 : locations.findIndex(({ id }) => id === openId);
   const open = locations[index];
   if (!open) {
-    return { mark: String(locations.length), title: "All locations", sub: organizationName };
+    return {
+      mark: String(locations.length),
+      atLocation: false,
+      title: "All locations",
+      sub: organizationName,
+    };
   }
   return {
     mark: initialsOf(open.name),
+    atLocation: true,
     title: open.name,
     sub: `${placeOf(open)} · ${index + 1} of ${locations.length}`,
   };

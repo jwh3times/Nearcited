@@ -1,10 +1,11 @@
 import type { Me, Organization } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 import { api } from "../lib/api";
 import { switcherFor } from "../lib/appbar";
 import { brokenConnections, connectionsQuery, hasConnectionsPage } from "../lib/connections";
+import { useDropdown } from "../lib/dropdown";
 import { placeOf, useTrends } from "../lib/locations";
 import { ROLE_NAMES } from "../lib/members";
 import { supabase } from "../lib/supabase";
@@ -20,51 +21,21 @@ interface ShellProps {
   children: ReactNode;
 }
 
-/**
- * Open and shut state for a part of the bar that opens below its button. It shuts on Escape
- * (focus going back to the button), on a press or focus anywhere outside it, and on going
- * somewhere. Its items are ordinary links and buttons, reached with Tab.
- */
-function useDropdown() {
-  const [open, setOpen] = useState(false);
-  const area = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const { pathname, search } = useLocation();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the page changing is the trigger
-  useEffect(() => setOpen(false), [pathname, search]);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: Event) => {
-      if (!area.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    document.addEventListener("keydown", onEscape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("keydown", onEscape);
-    };
-  }, [open]);
-  return { open, toggle: () => setOpen((now) => !now), area, button };
-}
-
 /** The signed-in frame: the app bar across the top, the page under it at its full width. */
 export function Shell({ me, organization, children }: ShellProps) {
   const [theme, chooseTheme] = useTheme();
   const { search, pathname } = useLocation();
-  // On a small screen the bar folds into a menu. Going somewhere closes it.
+  // On a small screen the bar folds into a menu. Going somewhere, or pressing a link inside it
+  // to the page already open, closes it.
   const [menuOpen, setMenuOpen] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page changing is the trigger
   useEffect(() => setMenuOpen(false), [pathname, search]);
+  const closeMenuOnLink = (event: MouseEvent) => {
+    if ((event.target as Element).closest("a")) setMenuOpen(false);
+  };
   const switcher = useDropdown();
   const account = useDropdown();
-  const ids = useId();
+  const idPrefix = useId();
   const { base, readOnly } = useViewing();
   const open = useMatch(`${base}/locations/:id`)?.params.id;
   const onSettings = useMatch("/settings") !== null;
@@ -88,7 +59,7 @@ export function Shell({ me, organization, children }: ShellProps) {
     queryFn: () => api.listLocations(organization.id),
   });
   const trends = useTrends(locations.data ?? []);
-  const face = switcherFor(locations.data ?? [], open, organization.name);
+  const switcherFace = switcherFor(locations.data ?? [], open, organization.name);
   const atHome = !(open || onSettings || onOperator || onPlan || onConnections);
   const initials = (me.email ?? "?").slice(0, 2).toUpperCase();
   const role = me.roles[organization.id];
@@ -102,36 +73,42 @@ export function Shell({ me, organization, children }: ShellProps) {
             type="button"
             className="secondary menu-button"
             aria-expanded={menuOpen}
-            aria-controls={`${ids}-bar`}
+            aria-controls={`${idPrefix}-bar`}
             onClick={() => setMenuOpen((now) => !now)}
           >
             {menuOpen ? "Close" : "Menu"}
           </button>
 
-          <div className="appbar-body" id={`${ids}-bar`}>
+          <div className="appbar-body" id={`${idPrefix}-bar`} onClickCapture={closeMenuOnLink}>
             <div className="dropdown" ref={switcher.area}>
               <button
                 type="button"
                 ref={switcher.button}
                 className="switcher-button"
                 aria-expanded={switcher.open}
-                aria-controls={`${ids}-switcher`}
+                aria-controls={switcher.open ? `${idPrefix}-switcher` : undefined}
                 onClick={switcher.toggle}
               >
                 <span
-                  className={open ? "switcher-mark at-location" : "switcher-mark"}
+                  className={
+                    switcherFace.atLocation ? "switcher-mark at-location" : "switcher-mark"
+                  }
                   aria-hidden="true"
                 >
-                  {face.mark}
+                  {switcherFace.mark}
                 </span>
                 <span className="switcher-text">
-                  <span className="switcher-title">{face.title}</span>
-                  <span className="switcher-sub">{face.sub}</span>
+                  <span className="switcher-title">{switcherFace.title}</span>
+                  <span className="switcher-sub">{switcherFace.sub}</span>
                 </span>
                 <span className="chevron" aria-hidden="true" />
               </button>
               {switcher.open && (
-                <div className="dropdown-panel switcher-panel" id={`${ids}-switcher`}>
+                <div
+                  className="dropdown-panel switcher-panel"
+                  id={`${idPrefix}-switcher`}
+                  onClickCapture={switcher.closeOnLink}
+                >
                   <div className="dropdown-head">
                     <span className="nav-label">Organization</span>
                     <strong>{organization.name}</strong>
@@ -212,7 +189,7 @@ export function Shell({ me, organization, children }: ShellProps) {
                 ref={account.button}
                 className="account-button"
                 aria-expanded={account.open}
-                aria-controls={`${ids}-account`}
+                aria-controls={account.open ? `${idPrefix}-account` : undefined}
                 onClick={account.toggle}
               >
                 <span className="avatar" aria-hidden="true">
@@ -222,7 +199,11 @@ export function Shell({ me, organization, children }: ShellProps) {
                 <span className="visually-hidden">Account menu</span>
               </button>
               {account.open && (
-                <div className="dropdown-panel account-panel" id={`${ids}-account`}>
+                <div
+                  className="dropdown-panel account-panel"
+                  id={`${idPrefix}-account`}
+                  onClickCapture={account.closeOnLink}
+                >
                   <div className="dropdown-head">
                     <strong className="email">{me.email}</strong>
                     <span className="small muted">
@@ -243,10 +224,13 @@ export function Shell({ me, organization, children }: ShellProps) {
                       </Link>
                     </>
                   )}
-                  <span className="nav-label" id={`${ids}-theme`}>
+                  <span className="nav-label" id={`${idPrefix}-theme`}>
                     Theme
                   </span>
-                  <fieldset className="segmented theme-choice" aria-labelledby={`${ids}-theme`}>
+                  <fieldset
+                    className="segmented theme-choice"
+                    aria-labelledby={`${idPrefix}-theme`}
+                  >
                     {THEME_CHOICES.map(({ choice, label }) => (
                       <button
                         key={choice}

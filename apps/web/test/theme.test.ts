@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { choiceFrom, storedValue, themeAttribute } from "../src/lib/theme";
+import { choiceFrom, storedValue } from "../src/lib/theme";
 
 describe("storedValue", () => {
-  it("stores Device as no choice, and Light and Dark by name", () => {
+  it("keeps Device as no choice, so the device decides, and Light and Dark by name", () => {
     expect(storedValue("device")).toBeNull();
     expect(storedValue("light")).toBe("light");
     expect(storedValue("dark")).toBe("dark");
@@ -21,13 +21,5 @@ describe("choiceFrom", () => {
     for (const choice of ["device", "light", "dark"] as const) {
       expect(choiceFrom(storedValue(choice))).toBe(choice);
     }
-  });
-});
-
-describe("themeAttribute", () => {
-  it("sets no theme for Device, so the device decides, and names Light or Dark", () => {
-    expect(themeAttribute("device")).toBeNull();
-    expect(themeAttribute("light")).toBe("light");
-    expect(themeAttribute("dark")).toBe("dark");
   });
 });

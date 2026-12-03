@@ -19,15 +19,17 @@ describe("switcherFor", () => {
   it("names the open location, its place, and where it sits in the list", () => {
     expect(switcherFor(LOCATIONS, "b", "Raleigh Pizza Group")).toEqual({
       mark: "JP",
+      atLocation: true,
       title: "Joe's Pizza",
       sub: "Raleigh, NC · 2 of 4",
     });
     expect(switcherFor(LOCATIONS, "c", "Raleigh Pizza Group").sub).toBe("Salem · 3 of 4");
   });
 
-  it("reads All locations and the organization off a location's page", () => {
+  it("reads All locations and the organization away from a location's page", () => {
     expect(switcherFor(LOCATIONS, undefined, "Raleigh Pizza Group")).toEqual({
       mark: "4",
+      atLocation: false,
       title: "All locations",
       sub: "Raleigh Pizza Group",
     });
@@ -36,6 +38,7 @@ describe("switcherFor", () => {
   it("reads All locations while the open location is not in the list yet", () => {
     expect(switcherFor([], "b", "Raleigh Pizza Group")).toEqual({
       mark: "0",
+      atLocation: false,
       title: "All locations",
       sub: "Raleigh Pizza Group",
     });
@@ -47,6 +50,11 @@ describe("initialsOf", () => {
     expect(initialsOf("Harbor Street Dental")).toBe("HS");
     expect(initialsOf("Joe's Pizza")).toBe("JP");
     expect(initialsOf("the 5th Avenue Shop")).toBe("T5");
+  });
+
+  it("splits words at any space, a non-breaking one included", () => {
+    expect(initialsOf("Harbor Street")).toBe("HS");
+    expect(initialsOf("Harbor\tStreet")).toBe("HS");
   });
 
   it("takes one letter from a one-word name, and a mark from a name with no letters", () => {

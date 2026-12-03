@@ -18,17 +18,13 @@ export function choiceFrom(stored: string | null): ThemeChoice {
   return stored === "light" || stored === "dark" ? stored : "device";
 }
 
-/** What is kept for a choice: Device is kept as no choice at all. */
+/**
+ * What is kept for a choice, and the root's theme attribute: Light or Dark by name, and for
+ * Device nothing at all. With no attribute the stylesheet's `prefers-color-scheme` block
+ * decides, and goes on deciding when the device changes.
+ */
 export function storedValue(choice: ThemeChoice): Theme | null {
   return choice === "device" ? null : choice;
-}
-
-/**
- * The root's theme attribute for a choice. Device sets none, so the stylesheet's
- * `prefers-color-scheme` block decides, and goes on deciding when the device changes.
- */
-export function themeAttribute(choice: ThemeChoice): Theme | null {
-  return storedValue(choice);
 }
 
 function stored(): ThemeChoice {
@@ -53,7 +49,7 @@ export function useTheme(): [ThemeChoice, (choice: ThemeChoice) => void] {
   const [choice, setChoice] = useState<ThemeChoice>(stored);
 
   useEffect(() => {
-    const attribute = themeAttribute(choice);
+    const attribute = storedValue(choice);
     if (attribute === null) delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = attribute;
   }, [choice]);
