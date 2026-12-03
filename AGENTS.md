@@ -307,8 +307,9 @@ See [Development flow](#development-flow) above, `.agents/skills/open-pr/setting
 `docs/agents/dev-flow.md` for what this repository adds. Past `/open-pr`, `docs/agents/merging.md`
 takes an open pull request through the merge and the deploy: read it before merging, catching up a
 Dependabot pull request or running anything against the hosted project. `docs/agents/local-runs.md`
-holds the development machine's traps: read it before stopping a Worker or a container, or
-screenshotting the app.
+holds the development machine's traps: read it before stopping a Worker or a container,
+screenshotting the app, running the store integration test or the browser tests locally, or adding
+a dependency.
 
 ### Domain docs
 
