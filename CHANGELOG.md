@@ -14,6 +14,19 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.52] - 2026-12-02
+
+### Changed
+
+- The web app takes the redesign's look, with every screen still laid out as before: a warmer
+  palette in light and dark, Manrope for headings and big numbers (Inter stays for text), softer
+  corners, and restyled buttons, fields, chips, cards and the segmented control. Buttons and
+  fields are now 44px tall, and the keyboard focus ring also shows on the audit's dark footer and
+  inside the count stepper, where it was hidden before. The theme toggle works as it did.
+- The UI rules are written down in `docs/agents/ui.md`: colours only as tokens, the six corner
+  radii, the focus ring, 44px targets, tables that stack, the QR code black on white, and every
+  confirmation through one dialog. Fonts under OFL-1.1 join the licences that need no check.
+
 ## [1.7.51] - 2026-12-02
 
 ### Changed
@@ -707,7 +720,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.51...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.52...HEAD
+[1.7.52]: https://github.com/jwh3times/Nearcited/compare/v1.7.51...v1.7.52
 [1.7.51]: https://github.com/jwh3times/Nearcited/compare/v1.7.50...v1.7.51
 [1.7.50]: https://github.com/jwh3times/Nearcited/compare/v1.7.49...v1.7.50
 [1.7.49]: https://github.com/jwh3times/Nearcited/compare/v1.7.48...v1.7.49
