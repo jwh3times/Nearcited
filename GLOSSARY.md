@@ -18,6 +18,9 @@ system works; this file only settles vocabulary.
   written: in any case, punctuation, accents or spacing, with "&" for "and", with or without a
   legal ending such as LLC, Co or Company, and inside a longer name as whole words. Citing the
   business's own website is a mention too. A page names the business by the same test.
+- **Position**: where a check listed the business: its rank in Google's map pack or organic
+  results, or its place among the businesses a written answer named. Only a check that named the
+  business has one.
 - **Competitor** (or **named instead**): another business a check named. A spelling of the
   business itself is a mention, never a competitor. Where competitors are counted, two names are
   one competitor when they differ only in case, punctuation, accents, spaces, "&" for "and", or a
