@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.56] - 2026-12-03
+
+### Removed
+
+- The database function `next_scan_on()`, the date of a location's next scheduled scan, which
+  `next_scan_at()` replaced in 1.7.55. It was kept only so the Worker deployed before that
+  release kept working, and nothing reads it now. Locations still carry `next_scan_at`.
+
 ## [1.7.55] - 2026-12-03
 
 ### Changed
@@ -755,7 +763,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.55...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.56...HEAD
+[1.7.56]: https://github.com/jwh3times/Nearcited/compare/v1.7.55...v1.7.56
 [1.7.55]: https://github.com/jwh3times/Nearcited/compare/v1.7.54...v1.7.55
 [1.7.54]: https://github.com/jwh3times/Nearcited/compare/v1.7.53...v1.7.54
 [1.7.53]: https://github.com/jwh3times/Nearcited/compare/v1.7.52...v1.7.53
