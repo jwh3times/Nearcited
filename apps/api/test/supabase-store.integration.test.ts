@@ -412,7 +412,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(location).toMatchObject({
       organization_id: organization.id,
       last_scanned_at: null,
-      next_scan_on: null,
+      next_scan_at: null,
     });
     expect(await aliceStore.listLocations(organization.id)).toEqual([location]);
 
@@ -698,7 +698,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       id: _locationId,
       organization_id,
       last_scanned_at,
-      next_scan_on: _nextScan,
+      next_scan_at: _nextScan,
       created_at,
       ...fields
     } = location;
@@ -753,11 +753,13 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
 
     // Scheduling sees the location as due, then not once a scan is in flight.
     expect(await worker.listLocationsDueForScan(100)).toContain(location.id);
-    // Never scanned and with a prompt now, it is read as due today: the day before or after the
-    // read, so that a read across midnight UTC passes.
-    const dayBefore = new Date().toISOString().slice(0, 10);
-    const nextScanOn = (await aliceStore.getLocation(location.id))?.next_scan_on;
-    expect([dayBefore, new Date().toISOString().slice(0, 10)]).toContain(nextScanOn);
+    // Never scanned and with a prompt now, it is taken by the first run still to come: at 09:00
+    // UTC, after the read and within a day of it.
+    const readAt = Date.now();
+    const nextScanAt = (await aliceStore.getLocation(location.id))?.next_scan_at ?? "";
+    expect(new Date(nextScanAt).toISOString().slice(11)).toBe("09:00:00.000Z");
+    expect(Date.parse(nextScanAt)).toBeGreaterThan(readAt - 1_000);
+    expect(Date.parse(nextScanAt) - readAt).toBeLessThanOrEqual(24 * 3_600_000);
     await expect(aliceStore.listLocationsDueForScan(100)).rejects.toMatchObject({
       kind: "forbidden",
     });
@@ -1343,7 +1345,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       id: _id,
       organization_id: _org,
       last_scanned_at: _scanned,
-      next_scan_on: _next,
+      next_scan_at: _next,
       created_at: _at,
       ...input
     } = location;

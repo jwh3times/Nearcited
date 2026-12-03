@@ -135,11 +135,16 @@ whose due time has passed and that has no scan queued or running from the last s
 never scanned first and then the longest since their last scan, at most 100 (see "Limits to design
 around").
 
-Every read of a location carries `next_scan_on`, the day in UTC of the first daily run, today or
-later, that will take it, or null when `location_due_at()` is. `next_scan_on()` works it out from
-the same rule when the row is read (the Supabase store names it among the location's columns), so
-the date shown and the scan that runs agree. Nothing stores it (see "Downloading everything"). The
-in-memory store in `apps/api/test` works it out the same way.
+Every read of a location carries `next_scan_at`, the moment of the first daily run still to come
+that will take it, or null when `location_due_at()` is. From 09:00 UTC on, today's run counts as
+past, by the clock and not by a record of the run, so a location due then reads tomorrow's run.
+`next_scan_at()` works it out from the same rule when the row is read (the Supabase store names it
+among the location's columns), so the run shown and the scan that runs agree. It is
+`next_scan_after()` read at `now()`, which the database tests read at moments they choose. Nothing
+stores it (see "Downloading everything"). The in-memory store in `apps/api/test` works it out the
+same way. While a location's scan is queued or running it already reads the next run, and after a
+run that failed it reads tomorrow's. `next_scan_on()`, the date that came before it (issue #382),
+is left for the Worker deployed before `next_scan_at` and is dropped later (issue #403).
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
@@ -2714,7 +2719,7 @@ whole organization through the caller's own token. It returns one `jsonb` value,
 API cap of 1,000 rows never cuts a list short, however long one is.
 
 `apps/api/src/export.ts` parses that value through `AccountExportSchema` (`version` 1; each list's
-rows are the wire types the app is sent, except that a location has no `next_scan_on`, which is
+rows are the wire types the app is sent, except that a location has no `next_scan_at`, which is
 worked out when it is read and not held) and writes the ZIP with `fflate`: a `README.txt`,
 `everything.json`, and one CSV for each list. A list with nothing in it still names its columns.
 A cell a spreadsheet would run as a formula is prefixed with an apostrophe. The response is
@@ -2808,9 +2813,9 @@ drop it.
 - **Queue delivery is at-least-once.** `runScan` is written to be safe to repeat.
 - **The cron queues at most 100 locations per run** (one `sendBatch`). They sort oldest-first, so
   none starve, but a daily cron cannot keep up with more than 100 daily locations. Run it more
-  often or page through the due list before that matters. A location's `next_scan_on` assumes
+  often or page through the due list before that matters. A location's `next_scan_at` assumes
   each run takes every location due, so when more than 100 are due, those left over are scanned a
-  day or more after the date they show.
+  day or more after the run they show.
 - **The database's API answers a request with at most 1,000 rows and says nothing when it leaves
   the rest out** (`max_rows` in `supabase/config.toml`, and the hosted default). A list read in one
   request is right until it is long and then short, with no error. So every list in the Supabase
@@ -2845,8 +2850,6 @@ drop it.
   A signed-in user cannot update a scan, so the request that hit the failure cannot clear it.
 - On a Supabase project that still signs tokens with a legacy shared secret, `getClaims` asks the
   Auth server on every request. Use asymmetric signing keys.
-- After the day's run has started, a location that is due still reads `next_scan_on` as today,
-  though tomorrow's run is the first that can take it.
 - Allowances limit little yet. Nine kinds of allowance exist (`ALLOWANCE_KINDS` and
   `allowance_kinds`): `drafts` and `review_requests`, counted, and `visits`, `wordpress`,
   `hosted_pages`, `stronger_models`, `google_results`, `standing_permission` and `fetches`, included

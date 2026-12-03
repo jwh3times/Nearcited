@@ -4,8 +4,9 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 /**
- * The date a location's next scheduled scan runs (issue #382): worked out by the same rule the
- * schedule uses to pick the locations it scans, so the two can't disagree.
+ * The moment a location's next scheduled scan runs (issues #382 and #402): the first daily run
+ * still to come at which it is due, worked out by the same rule the schedule uses to pick the
+ * locations it scans, so the two can't disagree.
  */
 
 const migrationsDir = join(import.meta.dirname, "../../../supabase/migrations");
@@ -57,35 +58,43 @@ async function locationOf(every = 7) {
   return { org, location };
 }
 
-/** The day `days` from today, in UTC, as the database writes a date. */
-const day = (days: number) =>
-  one<{ day: string }>("select ((now() at time zone 'utc')::date + $1::int)::text as day", [
-    days,
-  ]).then((row) => row.day);
+/** The day every reading below is taken on. */
+const readingDay = "2026-12-03";
+/** A moment on `day` at `time` UTC, as the readings below write it. */
+const utc = (time: string, day = readingDay) => `${day} ${time}:00`;
 
-/** What the owner, or with `role` the worker, reads as the location's next scan date. */
-const nextScanOn = (location: string, role: "authenticated" | "service_role" = "authenticated") =>
+/** What the owner reads, at the moment `at` (UTC), as the location's next scan. */
+const nextScanAfter = (location: string, at: string) =>
+  as("authenticated", owner, () =>
+    one<{ next: string | null }>(
+      `select (public.next_scan_after(l, $2::timestamp at time zone 'utc') at time zone 'utc')::text as next
+       from public.locations l where l.id = $1`,
+      [location, at],
+    ),
+  ).then((row) => row.next);
+
+/** What the owner, or with `role` the worker, reads now as the location's next scan. */
+const nextScanAt = (location: string, role: "authenticated" | "service_role" = "authenticated") =>
   as(role, role === "authenticated" ? owner : null, () =>
-    one<{ next_scan_on: string | null }>(
-      "select public.next_scan_on(l)::text as next_scan_on from public.locations l where l.id = $1",
+    one<{ next: string | null }>(
+      "select public.next_scan_at(l)::text as next from public.locations l where l.id = $1",
       [location],
     ),
-  ).then((row) => row.next_scan_on);
+  ).then((row) => row.next);
 
 /**
- * Sets the location's last scan so that it falls due `days` from today at `time` UTC: its last
- * scan the interval less 4 hours before then.
+ * Sets the location's last scan so that it falls due at `due` (UTC): its last scan the interval
+ * less 4 hours before then.
  */
-const dueAt = (location: string, days: number, time: string, every = 7) =>
+const dueAt = (location: string, due: string, every = 7) =>
   db.query(
     `update public.locations
-       set last_scanned_at = (((now() at time zone 'utc')::date + $2::int + $3::time) at time zone 'utc')
-         - make_interval(days => $4::int) + interval '4 hours'
+       set last_scanned_at = ($2::timestamp at time zone 'utc') - make_interval(days => $3::int) + interval '4 hours'
      where id = $1`,
-    [location, days, time, every],
+    [location, due, every],
   );
 
-describe("a location's next scan date", () => {
+describe("a location's next scan", () => {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(shim);
@@ -101,42 +110,74 @@ describe("a location's next scan date", () => {
     await db.query("delete from public.organizations");
   });
 
-  it("is today for a location never scanned", async () => {
+  it("is today's run for a location never scanned, until the run's time", async () => {
     const { location } = await locationOf();
-    expect(await nextScanOn(location)).toBe(await day(0));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00"));
+    expect(await nextScanAfter(location, utc("08:59"))).toBe(utc("09:00"));
   });
 
-  it("is today for a location due before today's run", async () => {
+  it("is tomorrow's run for a location never scanned, from the run's time on", async () => {
     const { location } = await locationOf();
-    await dueAt(location, 0, "08:00");
-    expect(await nextScanOn(location)).toBe(await day(0));
+    expect(await nextScanAfter(location, utc("09:00"))).toBe(utc("09:00", "2026-12-04"));
+    expect(await nextScanAfter(location, utc("23:00"))).toBe(utc("09:00", "2026-12-04"));
   });
 
-  it("is the later day a location falls due on", async () => {
+  it("is today's run for a location due before it, until the run's time", async () => {
     const { location } = await locationOf();
-    await dueAt(location, 3, "08:59");
-    expect(await nextScanOn(location)).toBe(await day(3));
+    await dueAt(location, utc("07:00"));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00"));
   });
 
-  it("is the next day for a location that falls due after today's run", async () => {
+  it("is tomorrow's run for a location due before today's, once today's has passed", async () => {
     const { location } = await locationOf();
-    await dueAt(location, 0, "10:00");
-    expect(await nextScanOn(location)).toBe(await day(1));
+    await dueAt(location, utc("07:00"));
+    expect(await nextScanAfter(location, utc("10:00"))).toBe(utc("09:00", "2026-12-04"));
+  });
+
+  it("is the run of the later day a location falls due on", async () => {
+    const { location } = await locationOf();
+    await dueAt(location, utc("08:59", "2026-12-06"));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00", "2026-12-06"));
+    expect(await nextScanAfter(location, utc("10:00"))).toBe(utc("09:00", "2026-12-06"));
+  });
+
+  it("is tomorrow's run for a location that falls due after today's", async () => {
+    const { location } = await locationOf();
+    await dueAt(location, utc("10:00"));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00", "2026-12-04"));
     // Due at the very time of the run is not due before it.
-    await dueAt(location, 0, "09:00");
-    expect(await nextScanOn(location)).toBe(await day(1));
+    await dueAt(location, utc("09:00"));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00", "2026-12-04"));
   });
 
-  it("is never a day in the past", async () => {
+  it("is never a run in the past", async () => {
     const { location } = await locationOf();
-    await dueAt(location, -2, "08:00");
-    expect(await nextScanOn(location)).toBe(await day(0));
+    await dueAt(location, utc("08:00", "2026-12-01"));
+    expect(await nextScanAfter(location, utc("08:00"))).toBe(utc("09:00"));
+    expect(await nextScanAfter(location, utc("10:00"))).toBe(utc("09:00", "2026-12-04"));
+  });
+
+  it("is read at the moment it is asked for", async () => {
+    const { location } = await locationOf();
+    const { next, now, time } = await as("authenticated", owner, () =>
+      one<{ next: string; now: string; time: string }>(
+        `select public.next_scan_at(l)::text as next, now()::text as now,
+                (public.next_scan_at(l) at time zone 'utc')::time::text as time
+         from public.locations l where l.id = $1`,
+        [location],
+      ),
+    );
+    // A location never scanned is taken by the first run still to come: after now, within a day.
+    expect(time).toBe("09:00:00");
+    expect(Date.parse(next)).toBeGreaterThan(Date.parse(now));
+    expect(Date.parse(next) - Date.parse(now)).toBeLessThanOrEqual(24 * 3_600_000);
   });
 
   it("is null for a location paused by its plan", async () => {
     const { location } = await locationOf();
     await db.query("update public.locations set paused_by_plan = true where id = $1", [location]);
-    expect(await nextScanOn(location)).toBeNull();
+    expect(await nextScanAt(location)).toBeNull();
+    expect(await nextScanAfter(location, utc("08:00"))).toBeNull();
   });
 
   it("is null for a location with no active prompt", async () => {
@@ -144,14 +185,26 @@ describe("a location's next scan date", () => {
     await db.query("update public.tracked_queries set is_active = false where location_id = $1", [
       location,
     ]);
-    expect(await nextScanOn(location)).toBeNull();
+    expect(await nextScanAt(location)).toBeNull();
   });
 
   it("is null for a location whose organization is closing", async () => {
     const { org, location } = await locationOf();
     // Read as the worker: the closing puts the organization out of its members' reach.
     await db.query("update public.organizations set closing_at = now() where id = $1", [org]);
-    expect(await nextScanOn(location, "service_role")).toBeNull();
+    expect(await nextScanAt(location, "service_role")).toBeNull();
+  });
+
+  it("leaves next_scan_on() for the Worker deployed before it", async () => {
+    // Dropped by #403, once no deployed Worker selects it.
+    const { location } = await locationOf();
+    const { next } = await as("authenticated", owner, () =>
+      one<{ next: string | null }>(
+        "select public.next_scan_on(l)::text as next from public.locations l where l.id = $1",
+        [location],
+      ),
+    );
+    expect(next).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("runs at the time of the Worker's daily cron", async () => {
@@ -170,7 +223,7 @@ describe("a location's next scan date", () => {
   });
 });
 
-/** The migration that brings in the date, applied in the middle of the next test. */
+/** The migration that brought in the due rule, applied in the middle of the next test. */
 const migration = "20261203000000_next_scan_on.sql";
 
 describe("the locations due for a scan", () => {
@@ -186,7 +239,7 @@ describe("the locations due for a scan", () => {
     await db.close();
   });
 
-  it("are the same set as before the date was worked out", async () => {
+  it("are the same set as before the due rule moved, with every migration since", async () => {
     const org = (every: number, closing = false) =>
       one<{ id: string }>(
         `insert into public.organizations (name, scan_every_days, closing_at, max_locations, max_queries_per_location)
@@ -250,7 +303,10 @@ describe("the locations due for a scan", () => {
     // beside an inactive one, and the daily one past 20 hours.
     expect(before).toHaveLength(5);
 
-    await db.exec(readFileSync(join(migrationsDir, migration), "utf8"));
+    for (const file of readdirSync(migrationsDir).sort()) {
+      if (file < migration) continue;
+      await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
+    }
     expect(await due()).toEqual(before);
   });
 });
