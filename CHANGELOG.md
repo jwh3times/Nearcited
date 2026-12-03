@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.51] - 2026-12-02
+
+### Changed
+
+- The glossary defines a position: where a check listed the business, as its rank in Google's map
+  pack or organic results, or its place among the businesses a written answer named.
+
 ## [1.7.50] - 2026-12-02
 
 ### Changed
@@ -700,7 +707,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.50...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.51...HEAD
+[1.7.51]: https://github.com/jwh3times/Nearcited/compare/v1.7.50...v1.7.51
 [1.7.50]: https://github.com/jwh3times/Nearcited/compare/v1.7.49...v1.7.50
 [1.7.49]: https://github.com/jwh3times/Nearcited/compare/v1.7.48...v1.7.49
 [1.7.48]: https://github.com/jwh3times/Nearcited/compare/v1.7.47...v1.7.48
