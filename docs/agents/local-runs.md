@@ -28,6 +28,51 @@ To screenshot a page of the web app headlessly on Windows:
 - Edge won't lay out narrower than about 500 px, so a phone width can't be checked this way. Say so
   when a view (a phone width, a signed-in page) wasn't seen.
 
+## The store integration test
+
+README "Integration tests" runs `scripts/integration-db.sh` with `psql` on the host and PostgREST
+on the host network, as CI does. The Windows machine has neither, so run both in Docker:
+
+- Make a user-defined Docker network and start `postgres:17` (`POSTGRES_PASSWORD=postgres`) on it,
+  with its port mapped to one no other project holds, such as 55432.
+- Load what `scripts/integration-db.sh` loads, in its order, by piping each file to `psql` inside
+  the container (`docker exec -i <pg> psql -U postgres -v ON_ERROR_STOP=1 < <file>`):
+  `packages/db/test/supabase-shim.sql`, every file in `supabase/migrations/` in name order, then the
+  script's closing insert of the three test users.
+- Then start `postgrest/postgrest:v13.0.4` on the same network, with its port mapped (such as
+  53000), `PGRST_DB_URI=postgres://authenticator:postgres@<pg>:5432/postgres` (`<pg>` is the
+  Postgres container's name), `PGRST_DB_SCHEMAS=public`, `PGRST_DB_ANON_ROLE=anon` and a
+  `PGRST_JWT_SECRET`. It needs the roles the migrations make, so it starts after them.
+- Run the test with a longer timeout:
+
+  ```sh
+  POSTGREST_URL=http://127.0.0.1:53000 POSTGREST_JWT_SECRET=<the same secret> \
+    pnpm --filter @nearcited/api exec vitest run test/supabase-store.integration.test.ts --testTimeout 120000
+  ```
+
+  Without `--testTimeout`, Vitest's 5-second default times out the round-trip test through Docker,
+  and the paging test then fails on the rows it left.
+- Remove both containers (`docker rm -f`, as `docs/agents/workspace.md` "Dev stack" says) and the
+  network afterwards.
+
+## The shell's `E2E_*` variables
+
+The maintainer's shell exports `E2E_SUPABASE_URL`, `E2E_SUPABASE_ANON_KEY`, `E2E_TEST_EMAIL` and
+`E2E_TEST_PASSWORD`, for runs against the deployment. The end-to-end tests take `E2E_SUPABASE_URL`
+over `apps/web/.env.local` (`apps/e2e/support/stack.ts`), so a local `pnpm e2e` signs in against
+the deployment with the local key and fails with 401 "Invalid API key".
+
+- Run local end-to-end tests with them unset:
+  `env -u E2E_SUPABASE_URL -u E2E_SUPABASE_ANON_KEY -u E2E_TEST_EMAIL -u E2E_TEST_PASSWORD pnpm e2e`.
+- Never print their values.
+
+## Adding a dependency
+
+On Windows, `pnpm install` drops the lockfile's `libc:` lines, so a plain install after adding a
+dependency rewrites entries the change has nothing to do with. Start from `main`'s
+`pnpm-lock.yaml`, add only the new package's entries (its importer, its `packages:` entry and its
+`snapshots:` entry), and confirm with `pnpm install --frozen-lockfile`, the install CI runs.
+
 ## The companion's wiki
 
 The private companion's wiki is turned on but has no pages yet, so cloning `<repo>.wiki.git` answers
