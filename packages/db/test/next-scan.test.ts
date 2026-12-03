@@ -195,16 +195,22 @@ describe("a location's next scan", () => {
     expect(await nextScanAt(location, "service_role")).toBeNull();
   });
 
-  it("leaves next_scan_on() for the Worker deployed before it", async () => {
-    // Dropped by #403, once no deployed Worker selects it.
-    const { location } = await locationOf();
-    const { next } = await as("authenticated", owner, () =>
-      one<{ next: string | null }>(
-        "select public.next_scan_on(l)::text as next from public.locations l where l.id = $1",
-        [location],
-      ),
-    );
-    expect(next).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  it("no longer has next_scan_on(), and keeps the rest of the rule", async () => {
+    // Dropped (#403) once no deployed Worker selected it.
+    const exists = (signature: string) =>
+      one<{ found: boolean }>("select to_regprocedure($1) is not null as found", [
+        `public.${signature}`,
+      ]).then((row) => row.found);
+    expect(await exists("next_scan_on(public.locations)")).toBe(false);
+    for (const kept of [
+      "next_scan_at(public.locations)",
+      "next_scan_after(public.locations, timestamptz)",
+      "location_due_at(public.locations)",
+      "daily_scan_time()",
+      "locations_due_for_scan(integer)",
+    ]) {
+      expect(await exists(kept), kept).toBe(true);
+    }
   });
 
   it("runs at the time of the Worker's daily cron", async () => {

@@ -145,8 +145,8 @@ stores it (see "Downloading everything"). The in-memory store in `apps/api/test`
 same way. Only a scan that finishes moves `last_scanned_at` on, so while a location's scan is
 queued or running it reads the next run as though that scan were not there (from 09:00,
 tomorrow's), and after a run that failed it reads tomorrow's, the run that will take it again.
-`next_scan_on()`, the date that came before it (issue #382), is left for the Worker deployed
-before `next_scan_at` and is dropped later (issue #403).
+`next_scan_at` replaced `next_scan_on()`, a date (issue #382), which was dropped once no
+deployed Worker selected it (issue #403).
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
