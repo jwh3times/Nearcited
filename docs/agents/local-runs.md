@@ -55,6 +55,18 @@ on the host network, as CI does. The Windows machine has neither, so run both in
 - Remove both containers (`docker rm -f`, as `docs/agents/workspace.md` "Dev stack" says) and the
   network afterwards.
 
+## A stack started from its backup
+
+`pnpm exec supabase start` on a stack that was stopped says it starts the database "from backup",
+and applies no migration added since it last ran. On 2026-12-03, after another project's stack had
+held its ports, it came up without that day's three migrations, and the browser tests failed with
+`column locations.next_scan_at does not exist` (a 500 from creating a location).
+
+- Before the browser tests on a restarted stack, run `pnpm exec supabase migration list` (reading
+  its `Target:` line, above). A local migration with no applied entry is pending: apply it with
+  `pnpm exec supabase migration up`, which keeps the data, as `docs/agents/workspace.md`
+  "Hook: after sync" offers. Never `supabase db reset`.
+
 ## The shell's `E2E_*` variables
 
 The maintainer's shell exports `E2E_SUPABASE_URL`, `E2E_SUPABASE_ANON_KEY`, `E2E_TEST_EMAIL` and
