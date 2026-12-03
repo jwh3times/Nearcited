@@ -40,6 +40,11 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
 - **A failure before any test ran is the runner's.** "End-to-end in a browser" failing at
   `supabase start` with `address already in use` on 54322 passed on `gh run rerun <id> --failed`.
   Read `gh run view <id> --log-failed` first.
+- **A slow apt mirror can time out the smoke test.** On 2026-12-03 Deploy's "Smoke test the
+  deployment" was cancelled at its 10-minute limit inside "Install the browser", with apt fetching
+  from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The deploy job
+  had already succeeded. The maintainer's `gh run rerun <id> --failed` re-ran only the smoke job,
+  which passed. An agent hands the maintainer that command and does not run it.
 - **`packages/shared`'s `test/drafts.test.ts` can time out at 5 s in a full `pnpm check` under load**
   and pass alone (`pnpm --filter @nearcited/shared exec vitest run test/drafts.test.ts`). When only
   that file fails that way, run it alone, rerun `pnpm check`, and name it as a known flake in the PR.
