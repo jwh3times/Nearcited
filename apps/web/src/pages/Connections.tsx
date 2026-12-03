@@ -44,7 +44,7 @@ export function Connections({ organization }: { organization: Organization }) {
     onSuccess: refresh,
   });
 
-  // The sidebar reads the same list, so this costs nothing more.
+  // The app bar reads the same list, so this costs nothing more.
   const locations = useQuery({
     queryKey: ["locations", organization.id],
     queryFn: () => api.listLocations(organization.id),

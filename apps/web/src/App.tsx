@@ -78,9 +78,9 @@ function SignedIn() {
     );
   }
 
-  // One organization per user for now. A switcher belongs in the sidebar when that changes.
+  // One organization per user for now. A switcher belongs in the app bar when that changes.
   const organization = me.data.organizations[0];
-  // The first run has nothing to put in a sidebar, so it gets the whole page. Someone invited
+  // The first run has nothing to put in an app bar, so it gets the whole page. Someone invited
   // is asked about that first: joining is what they most likely came for.
   if (!organization) {
     return me.data.invitations.length > 0 ? (
@@ -155,7 +155,7 @@ function ReturnToPlan() {
 }
 
 /**
- * A customer's account as the operator reads it: their sidebar and their pages, with nothing to
+ * A customer's account as the operator reads it: their app bar and their pages, with nothing to
  * change but the plan's limits.
  */
 function ReadThrough({ me, organizationId }: { me: Me; organizationId: string }) {

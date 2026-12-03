@@ -26,7 +26,7 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] }, grepInvert: /@phone/ },
-    // The same tests on a phone-sized touch screen, where the sidebar is a menu and tables stack.
+    // The same tests on a phone-sized touch screen, where the app bar is a menu and tables stack.
     { name: "phone", use: { ...devices["Pixel 7"] }, grep: /@phone/ },
   ],
   webServer: [

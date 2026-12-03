@@ -6,6 +6,7 @@ test("renames the organization from Account settings, everywhere at once", async
   await api(account, "POST", "/organizations", { name: "Raleigh Pizza Group" });
   await signIn(page, account);
 
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Account settings" }).click();
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
   // Nothing to save until the name is different.

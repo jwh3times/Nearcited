@@ -25,7 +25,7 @@ export function PausedByPlan({ location, organization, readOnly }: PausedByPlanP
   );
   const activate = useMutation({
     mutationFn: (insteadOf: string | null) => api.activateLocation(location.id, insteadOf),
-    // The sidebar, the list and this page all show which locations are in use.
+    // The location switcher, the list and this page all show which locations are in use.
     onSuccess: () => queryClient.invalidateQueries(),
   });
   const covered = organization.max_locations;

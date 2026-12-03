@@ -10,15 +10,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Nearcited</title>
     <script>
-      // Set the theme before the first paint, by the same rule as src/lib/theme.ts.
+      // Set a chosen theme before the first paint, by the same rule as src/lib/theme.ts. With
+      // no choice (Device) it sets nothing, and the stylesheet follows the device.
       (() => {
         let saved = null;
         try {
           saved = localStorage.getItem("nearcited:theme");
         } catch {}
-        const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme =
-          saved === "light" || saved === "dark" ? saved : dark ? "dark" : "light";
+        if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
       })();
     </script>
   </head>
