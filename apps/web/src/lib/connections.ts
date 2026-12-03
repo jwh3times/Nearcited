@@ -14,7 +14,7 @@ export const awaitingWorker = (connection: Connection): boolean =>
   (connection.status === "working" && connection.last_synced_at === null);
 
 /**
- * An organization's connections, read the same way by the page and by the sidebar. While the
+ * An organization's connections, read the same way by the page and by the app bar. While the
  * worker owes one something it is asked for again every couple of seconds, since the worker
  * does that on its own time.
  */
@@ -86,7 +86,7 @@ export function connectionNote(
   return null;
 }
 
-/** How many of an organization's connections are broken, for the sidebar to say so. */
+/** How many of an organization's connections are broken, for the app bar to say so. */
 export function brokenConnections(found: OrganizationConnections | undefined): number {
   return found?.connections.filter((connection) => connection.status === "broken").length ?? 0;
 }

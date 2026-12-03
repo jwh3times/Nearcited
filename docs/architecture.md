@@ -1526,7 +1526,7 @@ five can break or pause in practice.
 
 The Connections page is at `/connections`, and at `/operator/o/:organizationId/connections` for
 the operator reading through an account, where `can_manage` is false and nothing on it can be
-changed. The sidebar links to it once an account has been connected or one could be, and says how
+changed. The app bar links to it once an account has been connected or one could be, and says how
 many are not working. For each account the page says when it was last read and, once it has been,
 lists the locations: an owner or admin chooses which of the things the account reaches is each
 one's (what is another location's already is not offered), and anyone else reads the match. A
@@ -2192,7 +2192,7 @@ block is shown as code, with no text box),
 (at most 100 actions in all), with "Try again" on a failed one and "Take it back", behind a confirmation, on a done one of a kind that can be taken back. An approved review request says when it goes ("Goes on <day>, at 10:00 in this location's time zone."). The record shows what an action replaced ("What it replaced", or
 "What was there" for one that was not done), or "No longer kept" once it was dropped. While an action is approved the
 page asks again every couple of seconds. When the organization is held, a notice above the lists says
-so. A "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, says for each kind how many of the three needed count, offers the switch to an owner or admin once they do, and shows who gave a permission standing and when; a plan that does not include it is told so. The sidebar says how many are waiting at each location
+so. A "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, says for each kind how many of the three needed count, offers the switch to an owner or admin once they do, and shows who gave a permission standing and when; a plan that does not include it is told so. The location switcher says how many are waiting at each location
 (`GET /api/organizations/:organizationId/actions/waiting`, asked every 30 seconds). The operator
 reading through an account sees the tab and has no buttons.
 

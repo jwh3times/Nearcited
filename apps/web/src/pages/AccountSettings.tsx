@@ -441,7 +441,7 @@ function RenameOrganization({ organization }: { organization: Organization }) {
     mutationFn: () => api.renameOrganization(organization.id, name),
     onSuccess: async (renamed) => {
       setName(renamed.name);
-      // The sidebar and every page read the name from here.
+      // The app bar and every page read the name from here.
       await queryClient.invalidateQueries({ queryKey: ["me"] });
     },
   });
@@ -504,7 +504,7 @@ function AssistantChooser({
   const choose = useMutation({
     mutationFn: (surface: (typeof PLAN_ASSISTANTS)[number]) =>
       api.chooseAssistants(organization.id, [surface]),
-    // The sidebar, the location pages and this card all read the organization from here.
+    // The app bar, the location pages and this card all read the organization from here.
     onSuccess: () => queryClient.invalidateQueries(),
   });
 

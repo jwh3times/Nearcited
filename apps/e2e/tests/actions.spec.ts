@@ -65,8 +65,12 @@ test("shows what would be done, does it on a yes with the text changed, and keep
   const { account, locationId } = await withProposal();
   await openActions(page, account, locationId);
 
-  // The sidebar says where something is waiting.
-  await expect(page.getByRole("link", { name: /Joe's Pizza/ })).toContainText("1 waiting");
+  // The location switcher says where something is waiting.
+  await page.getByRole("button", { name: /Joe's Pizza/ }).click();
+  const listed = page.getByRole("navigation", { name: "Locations" });
+  await expect(listed.getByRole("link", { name: /Joe's Pizza/ })).toContainText("1 waiting");
+  await page.keyboard.press("Escape");
+  await expect(listed).toHaveCount(0);
   const proposal = page.getByRole("article", { name: SUMMARY });
   await expect(proposal).toContainText("What is there now");
   await expect(proposal).toContainText("Nothing");
@@ -88,7 +92,10 @@ test("shows what would be done, does it on a yes with the text changed, and keep
   // The record keeps what it replaced beside what it wrote.
   await expect(happened).toContainText("What it replaced");
   await page.reload();
-  await expect(page.getByRole("link", { name: /Joe's Pizza/ })).not.toContainText("waiting");
+  await page.getByRole("button", { name: /Joe's Pizza/ }).click();
+  await expect(
+    page.getByRole("navigation", { name: "Locations" }).getByRole("link", { name: /Joe's Pizza/ }),
+  ).not.toContainText("waiting");
 });
 
 test("takes back what was done, after asking, and keeps both in the record", async ({ page }) => {

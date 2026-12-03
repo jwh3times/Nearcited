@@ -25,7 +25,10 @@
     and "Private companion" for a script that manages `private/`;
   - CI, Dependabot, the ruleset or a workflow changes (`.github/`): "Repository automation";
   - a skill is added, removed or replaced (`.agents/skills/`, `skills-lock.json`): "Working with
-    coding agents" and Layout.
+    coding agents" and Layout;
+  - the app's navigation, where a page is linked from, or the theme choice changes
+    (`apps/web/src/components/Shell.tsx`, `apps/web/src/lib/theme.ts`): "How it works", where it
+    says what the app bar holds and where each page is linked from.
 - `docs/architecture.md` — developers: how a scan flows, failure handling, tenancy, Worker limits,
   known gaps, open product questions, and how each provider bills a check (a vendor's published
   rate may be quoted; never what a check was measured to use or cost). **When:**

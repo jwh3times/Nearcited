@@ -21,7 +21,7 @@ test("shows the operator every organization, and lets them read a customer's acc
   await grantRole(operator, "operator");
   await signIn(page, operator);
 
-  // The link is in the sidebar, and the page lists the customer among everyone.
+  // The link is in the app bar, and the page lists the customer among everyone.
   await page.getByRole("link", { name: "Operator", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Operator", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
@@ -38,12 +38,12 @@ test("shows the operator every organization, and lets them read a customer's acc
   await expect(row).toContainText("1 of");
   await expect(row).toContainText("Succeeded");
 
-  // Reading through: the customer's sidebar and pages, under a bar that says whose they are.
+  // Reading through: the customer's app bar and pages, under a bar that says whose they are.
   await row.click();
   await expect(page.getByRole("status").filter({ hasText: "as the operator" })).toContainText(
     customerName,
   );
-  await expect(page.locator(".org-card")).toContainText(customerName);
+  await expect(page.getByRole("button", { name: /All locations/ })).toContainText(customerName);
   await expect(page.getByRole("button", { name: "Add location" })).toBeHidden();
   await page
     .getByRole("link", { name: /Joe's Pizza/ })
@@ -67,7 +67,9 @@ test("shows the operator every organization, and lets them read a customer's acc
   // And back out to the operator's own account.
   await page.getByRole("link", { name: "Back to the operator view" }).click();
   await expect(page.getByRole("heading", { name: "Operator", level: 1 })).toBeVisible();
-  await expect(page.locator(".org-card")).toContainText("The operator's own");
+  await expect(page.getByRole("button", { name: /All locations/ })).toContainText(
+    "The operator's own",
+  );
 });
 
 test("lets the operator change a customer's limits, which the customer then has", async ({
@@ -182,7 +184,7 @@ test("has no operator page for anyone else", async ({ page }) => {
   const account = await createAccount();
   await api(account, "POST", "/organizations", { name: "Raleigh Pizza Group" });
   await signIn(page, account, "/operator");
-  // The address leads nowhere and the sidebar offers no way in.
+  // The address leads nowhere and the app bar offers no way in.
   await expect(page.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Operator", exact: true })).toHaveCount(0);
 });

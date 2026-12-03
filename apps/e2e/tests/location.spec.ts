@@ -275,14 +275,21 @@ test("marks the structured details as pasted, keeps that with the location, and 
 
 test("opens the menu on a phone, and stacks the tables @phone", async ({ page }) => {
   await signIn(page, account);
-  // The sidebar is folded away behind a button.
-  await expect(page.getByRole("link", { name: "Account settings" })).toBeHidden();
+  // The app bar is folded away behind a button, and its menus open stacked inside it.
+  const switcher = page.getByRole("button", { name: /All locations/ });
+  await expect(switcher).toBeHidden();
   await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByRole("link", { name: "Account settings" })).toBeVisible();
+  await switcher.click();
   await page.getByRole("navigation", { name: "Locations" }).getByText("Joe's Pizza").click();
 
   // Going somewhere closes it again, and nothing scrolls sideways.
   await expect(page.getByRole("heading", { name: "Joe's Pizza", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menu" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await expect(page.getByRole("link", { name: "Account settings" })).toBeHidden();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

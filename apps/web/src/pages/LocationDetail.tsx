@@ -91,7 +91,8 @@ export function LocationDetail() {
 
   const history = useQuery({ queryKey: historyKey, queryFn: () => api.listScans(id) });
   // The page above polls while a scan is under way. When it sees the scan end, the list of scans
-  // behind the score and its chart is stale too, here and in the sidebar, so it is fetched again.
+  // behind the score and its chart is stale too, here and in the location switcher, so it is
+  // fetched again.
   const latestScan = detail.data?.latest_scan;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the scan changing state is the trigger
   useEffect(() => {

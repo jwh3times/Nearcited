@@ -6,6 +6,7 @@ test("renames the organization from Account settings, everywhere at once", async
   await api(account, "POST", "/organizations", { name: "Raleigh Pizza Group" });
   await signIn(page, account);
 
+  await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("link", { name: "Account settings" }).click();
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
   // Nothing to save until the name is different.
@@ -19,10 +20,12 @@ test("renames the organization from Account settings, everywhere at once", async
   await name.fill("Triangle Pizza Group");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
-  await expect(page.locator(".org-card")).toContainText("Triangle Pizza Group");
+  // The app bar's switcher names the organization away from a location.
+  const switcher = page.getByRole("button", { name: /All locations/ });
+  await expect(switcher).toContainText("Triangle Pizza Group");
 
   await page.reload();
-  await expect(page.locator(".org-card")).toContainText("Triangle Pizza Group");
+  await expect(switcher).toContainText("Triangle Pizza Group");
   // What the plan allows is shown, and not offered for editing.
   await expect(page.getByText("Prompts and keywords")).toBeVisible();
   await expect(page.getByText("0 of 0 this month")).toBeVisible();
