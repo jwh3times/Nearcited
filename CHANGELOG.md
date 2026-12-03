@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.53] - 2026-12-03
+
+### Added
+
+- Each location the API returns carries `next_scan_on`: the day, in UTC, of the daily scheduled
+  run that will scan it next, worked out by the same rule the schedule picks locations with. It is
+  empty for a location its plan has paused, one with no active prompt, and one whose organization
+  is being closed. The date assumes each run takes every location due, so when more are due than
+  one run takes, the last of them slip a day. Nothing shows it yet; the account export leaves it
+  out, since it is worked out when a location is read.
+
 ## [1.7.52] - 2026-12-02
 
 ### Changed
@@ -720,7 +731,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.52...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.53...HEAD
+[1.7.53]: https://github.com/jwh3times/Nearcited/compare/v1.7.52...v1.7.53
 [1.7.52]: https://github.com/jwh3times/Nearcited/compare/v1.7.51...v1.7.52
 [1.7.51]: https://github.com/jwh3times/Nearcited/compare/v1.7.50...v1.7.51
 [1.7.50]: https://github.com/jwh3times/Nearcited/compare/v1.7.49...v1.7.50
