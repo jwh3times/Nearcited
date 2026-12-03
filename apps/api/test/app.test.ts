@@ -1138,7 +1138,7 @@ describe("organizations and locations", () => {
       postal_code: "M5H 2N2",
       country_code: "CA",
     };
-    // Made before its prompt, it had no next scan date; it has one now.
+    // Made before its prompt, it had no next scan; it has one now.
     expect(LocationSchema.parse(await response.json())).toEqual({
       ...location,
       ...saved,

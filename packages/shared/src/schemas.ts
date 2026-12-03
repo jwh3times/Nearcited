@@ -2863,7 +2863,7 @@ export const AccountExportSchema = z.object({
   organization: OrganizationSchema,
   subscription_status: z.string().nullable(),
   members: z.array(ExportMemberSchema),
-  /** What each location holds: not its next scan date, which is worked out when it is read. */
+  /** What each location holds: not its next scan, which is worked out when it is read. */
   locations: z.array(LocationSchema.omit({ next_scan_at: true })),
   prompts: z.array(TrackedQuerySchema),
   scans: z.array(ScanSchema),
