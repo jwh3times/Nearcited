@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.54] - 2026-12-03
+
+### Changed
+
+- `docs/agents/local-runs.md` records three more of the development machine's traps: running the
+  store integration test through Docker with a longer timeout, the shell's `E2E_SUPABASE_URL`
+  sending a local `pnpm e2e` to the deployment, and `pnpm install` dropping the lockfile's `libc:`
+  lines when a dependency is added. `AGENTS.md` names those as times to read it.
+- The focus-ring rule in `docs/agents/ui.md` names its two exceptions, which change only the
+  ring's colour or offset: the audit's dark footer and the count stepper.
+
 ## [1.7.53] - 2026-12-03
 
 ### Added
@@ -731,7 +742,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.53...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.54...HEAD
+[1.7.54]: https://github.com/jwh3times/Nearcited/compare/v1.7.53...v1.7.54
 [1.7.53]: https://github.com/jwh3times/Nearcited/compare/v1.7.52...v1.7.53
 [1.7.52]: https://github.com/jwh3times/Nearcited/compare/v1.7.51...v1.7.52
 [1.7.51]: https://github.com/jwh3times/Nearcited/compare/v1.7.50...v1.7.51
