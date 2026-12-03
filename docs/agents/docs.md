@@ -56,8 +56,9 @@
   `docs/agents/actions-and-drafts.md`, `docs/agents/scan-results.md`,
   `docs/agents/sites-and-pages.md`, `docs/agents/review-requests.md`, `docs/agents/ui.md` — coding
   agents: each area's project rules, which bind like the rules in `AGENTS.md`, whose "Area rules"
-  list says when to read each. **When:** a rule in that area is added or changed (and `docs/agents/open-pr.md`'s
-  `## Rule triggers`, and the PR template's checklist line), or a file it names is renamed.
+  list says when to read each. **When:** a rule in that area is added or changed (and
+  `docs/agents/open-pr.md`'s `## Rule triggers`, and the PR template's checklist line), or a file
+  it names is renamed.
 - `CLAUDE.md` — the `@AGENTS.md` import and Claude Code-only mechanics; never project rules.
   **When:** the skills mirror or subagent mechanics change.
 - `SECURITY.md` — security reporters: how to report, and which reports matter most. **When:** a

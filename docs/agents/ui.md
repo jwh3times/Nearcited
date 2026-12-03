@@ -33,6 +33,5 @@ this file before changing `apps/web/src/styles.css` or how a component looks.
 - **A confirmation is the `Dialog` component** (`apps/web/src/components/Dialog.tsx`), never the
   browser's `confirm()`. Its title is the question and its body is the sentence or sentences. The
   confirm button carries the action's own label, and the dismiss button reads "Cancel". Focus
-  lands on Cancel, and Escape dismisses it without acting. Six `window.confirm` calls are left
-  from before the redesign. Each one goes when the redesign slice that redraws its screen goes in
-  (#380). Add no new one.
+  lands on Cancel, and Escape dismisses it without acting. The `window.confirm` calls left from
+  before the redesign (#380) move onto `Dialog` when a change redraws their screen. Add no new one.
