@@ -668,6 +668,75 @@ describe("organizations and locations", () => {
     ]);
   });
 
+  it("gives no date before today, none without an active prompt, and none while closing", async () => {
+    db.now = "2026-12-02T12:00:00.000Z";
+    const { organization, location } = await seed();
+    const mine = db.organizations.find((row) => row.id === organization.id);
+    if (!mine) throw new Error("organization missing");
+    mine.max_locations = 2;
+    mine.scan_every_days = 7;
+    const stored = db.locations.find((row) => row.id === location.id);
+    if (!stored) throw new Error("location missing");
+    const read = async (id: string) =>
+      LocationDetailSchema.parse(await (await call(alice, "GET", `/locations/${id}`)).json())
+        .location.next_scan_on;
+
+    // Overdue by weeks: today, never a day gone by.
+    stored.last_scanned_at = "2026-10-01T10:00:00.000Z";
+    expect(await read(location.id)).toBe("2026-12-02");
+    // Due at 09:30 today, just after the 09:00 run: tomorrow.
+    stored.last_scanned_at = "2026-11-25T13:30:00.000Z";
+    expect(await read(location.id)).toBe("2026-12-03");
+
+    // A location whose only prompt is retired has none.
+    const second = LocationSchema.parse(
+      await (
+        await call(alice, "POST", `/organizations/${organization.id}/locations`, {
+          name: "Second Shop",
+          city: "Durham",
+        })
+      ).json(),
+    );
+    const prompt = TrackedQuerySchema.parse(
+      await (
+        await call(alice, "POST", `/locations/${second.id}/queries`, {
+          kind: "ai_prompt",
+          text: "pizza in Durham",
+        })
+      ).json(),
+    );
+    expect(await read(second.id)).toBe("2026-12-02");
+    await call(alice, "PATCH", `/queries/${prompt.id}`, { is_active: false });
+    expect(await read(second.id)).toBeNull();
+
+    // Brought back from a pause, it has its date again.
+    stored.paused_by_plan = true;
+    expect(await read(location.id)).toBeNull();
+    const activated = LocationSchema.parse(
+      await (await call(alice, "POST", `/locations/${location.id}/activate`, {})).json(),
+    );
+    expect(activated.next_scan_on).toBe("2026-12-03");
+
+    // The operator's list of every location carries it, and an organization being closed, which
+    // only the operator still reads, has none.
+    const operator = "c0000000-0000-4000-8000-000000000003";
+    db.operators.add(operator);
+    const dates = async () =>
+      (await memoryStore(db, operator).listEveryLocation()).map((row) => [
+        row.name,
+        row.next_scan_on,
+      ]);
+    expect(await dates()).toEqual([
+      ["Joe's Pizza", "2026-12-03"],
+      ["Second Shop", null],
+    ]);
+    await memoryStore(db, alice).requestClosing(organization.id, organization.name);
+    expect(await dates()).toEqual([
+      ["Joe's Pizza", null],
+      ["Second Shop", null],
+    ]);
+  });
+
   it("counts only active prompts toward the limit, so retiring one makes room", async () => {
     const { location, query } = await seed();
     const organization = db.organizations.find((o) => o.id === location.organization_id);
