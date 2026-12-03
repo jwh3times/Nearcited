@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.59] - 2026-12-03
+
+### Changed
+
+- `docs/agents/local-runs.md` records a trap in running the browser tests locally. A stopped
+  Supabase stack restarts from its backup without the migrations added since it last ran, and the
+  tests then fail on a missing column. List the migrations before the tests, and apply what is
+  pending with `supabase migration up`, which keeps the data.
+
 ## [1.7.58] - 2026-12-03
 
 ### Changed
@@ -792,7 +801,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.58...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.59...HEAD
+[1.7.59]: https://github.com/jwh3times/Nearcited/compare/v1.7.58...v1.7.59
 [1.7.58]: https://github.com/jwh3times/Nearcited/compare/v1.7.57...v1.7.58
 [1.7.57]: https://github.com/jwh3times/Nearcited/compare/v1.7.56...v1.7.57
 [1.7.56]: https://github.com/jwh3times/Nearcited/compare/v1.7.55...v1.7.56
