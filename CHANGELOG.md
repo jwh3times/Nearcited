@@ -14,6 +14,26 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.58] - 2026-12-03
+
+### Changed
+
+- The web app's sidebar gives way to an app bar across the top, so every signed-in page has the
+  full width. The bar holds:
+  - a location switcher, which names the open location, where it is and its place in the list
+    ("2 of 4"), or All locations and the organization on other pages. It opens the list of every
+    location with its score, whether it is paused and how many actions wait there, with All
+    locations and Add location.
+  - links to All locations (with how many locations the plan allows), Connections (with how many
+    are not working) and, for the operator, Operator.
+  - an account menu with the email, the role in the organization, Account settings, Plans and
+    pricing, the theme, the policy links with Contact, and Sign out.
+- The theme is chosen as Device, Light or Dark in place of the two-way toggle. Device follows the
+  device's own setting, from the first paint and whenever the device changes, and is kept as no
+  choice at all. A Light or Dark already chosen in a browser stays chosen.
+- At phone width the app bar folds into a menu, and the switcher and account menu open stacked
+  inside it. The operator's read-only bar and the sample-data banner show as before.
+
 ## [1.7.57] - 2026-12-03
 
 ### Changed
@@ -772,7 +792,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.57...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.58...HEAD
+[1.7.58]: https://github.com/jwh3times/Nearcited/compare/v1.7.57...v1.7.58
 [1.7.57]: https://github.com/jwh3times/Nearcited/compare/v1.7.56...v1.7.57
 [1.7.56]: https://github.com/jwh3times/Nearcited/compare/v1.7.55...v1.7.56
 [1.7.55]: https://github.com/jwh3times/Nearcited/compare/v1.7.54...v1.7.55
