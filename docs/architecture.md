@@ -33,7 +33,8 @@ Everything below is the main one.
   account"), and tells the owners of each
   answer subdomain just paused when its pages stop being served as they are and when it will be
   removed (`tellPausedAnswerSubdomains`), so they hear the day it happens.
-  Once a day it also asks Postgres which locations are due (`locations_due_for_scan`), creates a
+  Once a day, at 09:00 UTC, it also asks Postgres which locations are due
+  (`locations_due_for_scan`; see "How a scan runs"), creates a
   `scheduled` scan row for each, and puts the scan IDs on the queue. It also queues a sync for each
   connection that is due (`enqueueDueSyncs`). It also lapses the proposals that waited fourteen
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
@@ -123,6 +124,22 @@ POST /api/locations/:id/scans          cron
         listAlertsToTell() -> notify(): the report, with the alerts not yet told first
         markAlertsTold() only if the report went to someone
 ```
+
+**The schedule takes a location once it is due.** `location_due_at()` says when: at once for a
+location never scanned, otherwise once its last scan is the organization's `scan_every_days` less 4
+hours old. It is null when no scheduled run would scan it: the location is paused by its plan, has
+no active prompt, or its organization is closing. The daily run starts at 09:00 UTC, which
+`daily_scan_time()` says too; a test in `packages/db` fails when it and the cron in
+`apps/api/wrangler.jsonc` differ. That run takes, through `locations_due_for_scan`, each location
+whose due time has passed and that has no scan queued or running from the last six hours, those
+never scanned first and then the longest since their last scan, at most 100 (see "Limits to design
+around").
+
+Every read of a location carries `next_scan_on`, the day in UTC of the first daily run, today or
+later, that will take it, or null when `location_due_at()` is. `next_scan_on()` works it out from
+the same rule when the row is read (the Supabase store names it among the location's columns), so
+the date shown and the scan that runs agree. Nothing stores it (see "Downloading everything"). The
+in-memory store in `apps/api/test` works it out the same way.
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
@@ -2697,7 +2714,8 @@ whole organization through the caller's own token. It returns one `jsonb` value,
 API cap of 1,000 rows never cuts a list short, however long one is.
 
 `apps/api/src/export.ts` parses that value through `AccountExportSchema` (`version` 1; each list's
-rows are the wire types the app is sent) and writes the ZIP with `fflate`: a `README.txt`,
+rows are the wire types the app is sent, except that a location has no `next_scan_on`, which is
+worked out when it is read and not held) and writes the ZIP with `fflate`: a `README.txt`,
 `everything.json`, and one CSV for each list. A list with nothing in it still names its columns.
 A cell a spreadsheet would run as a formula is prefixed with an apostrophe. The response is
 `application/zip`, an attachment, and `Cache-Control: private, no-store`.
@@ -2790,7 +2808,9 @@ drop it.
 - **Queue delivery is at-least-once.** `runScan` is written to be safe to repeat.
 - **The cron queues at most 100 locations per run** (one `sendBatch`). They sort oldest-first, so
   none starve, but a daily cron cannot keep up with more than 100 daily locations. Run it more
-  often or page through the due list before that matters.
+  often or page through the due list before that matters. A location's `next_scan_on` assumes
+  each run takes every location due, so when more than 100 are due, those left over are scanned a
+  day or more after the date they show.
 - **The database's API answers a request with at most 1,000 rows and says nothing when it leaves
   the rest out** (`max_rows` in `supabase/config.toml`, and the hosted default). A list read in one
   request is right until it is long and then short, with no error. So every list in the Supabase
@@ -2825,6 +2845,8 @@ drop it.
   A signed-in user cannot update a scan, so the request that hit the failure cannot clear it.
 - On a Supabase project that still signs tokens with a legacy shared secret, `getClaims` asks the
   Auth server on every request. Use asymmetric signing keys.
+- After the day's run has started, a location that is due still reads `next_scan_on` as today,
+  though tomorrow's run is the first that can take it.
 - Allowances limit little yet. Nine kinds of allowance exist (`ALLOWANCE_KINDS` and
   `allowance_kinds`): `drafts` and `review_requests`, counted, and `visits`, `wordpress`,
   `hosted_pages`, `stronger_models`, `google_results`, `standing_permission` and `fetches`, included

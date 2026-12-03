@@ -47,6 +47,7 @@ const location = (
   time_zone: null,
   paused_by_plan: false,
   last_scanned_at: ago(2),
+  next_scan_on: null,
   created_at: ago(24 * 20),
   ...change,
 });

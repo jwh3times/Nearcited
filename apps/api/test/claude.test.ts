@@ -103,6 +103,7 @@ const location: Location = {
   time_zone: null,
   paused_by_plan: false,
   last_scanned_at: null,
+  next_scan_on: null,
   created_at: "2026-10-01T00:00:00Z",
 };
 

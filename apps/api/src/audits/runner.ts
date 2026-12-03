@@ -55,6 +55,7 @@ function standIns(audit: AuditJob, prompt: string, at: Date) {
     time_zone: null,
     paused_by_plan: false,
     last_scanned_at: null,
+    next_scan_on: null,
     created_at: at.toISOString(),
   };
   const query: TrackedQuery = {

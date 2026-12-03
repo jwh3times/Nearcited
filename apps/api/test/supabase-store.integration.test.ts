@@ -408,7 +408,12 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       google_place_id: null,
       primary_category: null,
     });
-    expect(location).toMatchObject({ organization_id: organization.id, last_scanned_at: null });
+    // No prompt yet, so no scheduled run would scan it.
+    expect(location).toMatchObject({
+      organization_id: organization.id,
+      last_scanned_at: null,
+      next_scan_on: null,
+    });
     expect(await aliceStore.listLocations(organization.id)).toEqual([location]);
 
     // Matching a location to what a connected account reaches is the owner's, from what the
@@ -689,7 +694,14 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await bobStore.listLocations(organization.id)).toEqual([]);
     expect(await bobStore.deleteLocation(location.id)).toBe(false);
     // An edit replaces what a user may set; a stranger's edit finds no row and changes nothing.
-    const { id: _locationId, organization_id, last_scanned_at, created_at, ...fields } = location;
+    const {
+      id: _locationId,
+      organization_id,
+      last_scanned_at,
+      next_scan_on: _nextScan,
+      created_at,
+      ...fields
+    } = location;
     expect(await bobStore.updateLocation(location.id, { ...fields, name: "Defaced" })).toBeNull();
     expect(
       await aliceStore.updateLocation(location.id, { ...fields, phone: "919-555-0100" }),
@@ -723,7 +735,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     ).rejects.toThrow();
     expect(await aliceStore.updateLocation(location.id, fields)).toEqual(location);
     await expect(
-      bobStore.createLocation(organization.id, { ...location, name: "Planted" }),
+      bobStore.createLocation(organization.id, { ...fields, name: "Planted" }),
     ).rejects.toMatchObject({ kind: "forbidden" });
 
     // Tracked queries
@@ -741,6 +753,11 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
 
     // Scheduling sees the location as due, then not once a scan is in flight.
     expect(await worker.listLocationsDueForScan(100)).toContain(location.id);
+    // Never scanned and with a prompt now, it is read as due today: the day before or after the
+    // read, so that a read across midnight UTC passes.
+    const dayBefore = new Date().toISOString().slice(0, 10);
+    const nextScanOn = (await aliceStore.getLocation(location.id))?.next_scan_on;
+    expect([dayBefore, new Date().toISOString().slice(0, 10)]).toContain(nextScanOn);
     await expect(aliceStore.listLocationsDueForScan(100)).rejects.toMatchObject({
       kind: "forbidden",
     });
@@ -1326,6 +1343,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       id: _id,
       organization_id: _org,
       last_scanned_at: _scanned,
+      next_scan_on: _next,
       created_at: _at,
       ...input
     } = location;
