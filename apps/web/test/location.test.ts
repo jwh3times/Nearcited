@@ -28,7 +28,7 @@ const location: Location = {
   time_zone: "America/New_York",
   paused_by_plan: false,
   last_scanned_at: "2026-10-07T09:00:00.000Z",
-  next_scan_on: null,
+  next_scan_at: null,
   created_at: "2026-10-04T00:00:00.000Z",
 };
 

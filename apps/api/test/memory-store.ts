@@ -101,8 +101,8 @@ import { atLocalTime, nextSameTime, twelveMonthsBefore } from "./zoned-time";
 /** The order of `member_role` in the database. */
 const ROLE_ORDER = ["owner", "admin", "member"] as const;
 
-/** A location as the database holds it: its next scan date is worked out when it is read. */
-export type StoredLocation = Omit<Location, "next_scan_on">;
+/** A location as the database holds it: its next scan is worked out when it is read. */
+export type StoredLocation = Omit<Location, "next_scan_at">;
 
 export interface MemoryDb {
   organizations: Organization[];
@@ -897,28 +897,33 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
   /** The day a visit is counted under: the database's own, in UTC. */
   const today = () => (db.now ?? new Date().toISOString()).slice(0, 10);
   /**
-   * Mirrors next_scan_on(): the day of the first daily run, today or later, that takes the
-   * location. The run starts at 09:00 UTC, as daily_scan_time() says, and takes a location due
-   * before it: one never scanned, or one whose last scan is the interval less 4 hours old.
+   * Mirrors next_scan_at(), which is next_scan_after() read at now (here `db.now`): the first
+   * daily run still to come that takes the location. The run starts at 09:00 UTC, as
+   * daily_scan_time() says, and has passed from that moment on. It takes a location due before
+   * it: one never scanned, or one whose last scan is the interval less 4 hours old.
    */
-  const nextScanOn = (location: StoredLocation): string | null => {
+  const nextScanAt = (location: StoredLocation): string | null => {
     if (location.paused_by_plan || closing(location.organization_id)) return null;
     if (!db.queries.some((q) => q.location_id === location.id && q.is_active)) return null;
-    if (location.last_scanned_at === null) return today();
     const hour = 3_600_000;
+    const day = 24 * hour;
     const dailyRunHour = 9;
     const earlyHours = 4;
+    const now = Date.parse(db.now ?? new Date().toISOString());
     const due =
-      Date.parse(location.last_scanned_at) +
-      limits(location.organization_id).scan_every_days * 24 * hour -
-      earlyHours * hour;
-    const runDay = new Date(due - dailyRunHour * hour + 24 * hour).toISOString().slice(0, 10);
-    return runDay > today() ? runDay : today();
+      location.last_scanned_at === null
+        ? Number.NEGATIVE_INFINITY
+        : Date.parse(location.last_scanned_at) +
+          limits(location.organization_id).scan_every_days * day -
+          earlyHours * hour;
+    // The first run after whichever is later, now or the due time.
+    const runDay = Math.floor((Math.max(now, due) - dailyRunHour * hour) / day) + 1;
+    return new Date(runDay * day + dailyRunHour * hour).toISOString();
   };
-  /** A location as a read returns it, with its next scan date. */
+  /** A location as a read returns it, with its next scan. */
   const shownLocation = (location: StoredLocation): Location => ({
     ...location,
-    next_scan_on: nextScanOn(location),
+    next_scan_at: nextScanAt(location),
   });
   /**
    * Mirrors counts_visits(): the location a key is the line of, when a visit reported from
