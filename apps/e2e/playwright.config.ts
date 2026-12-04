@@ -20,7 +20,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: "http://localhost:5573",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -41,7 +41,7 @@ export default defineConfig({
     },
     {
       command: "pnpm --filter @nearcited/web dev",
-      url: "http://localhost:5173",
+      url: "http://localhost:5573",
       reuseExistingServer: !CI,
       timeout: 120_000,
     },

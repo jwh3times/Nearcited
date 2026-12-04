@@ -29,7 +29,7 @@ function webEnv(): Record<string, string> {
 const deployed = process.env.E2E_APP_URL?.replace(/\/$/, "");
 const local = deployed ? {} : webEnv();
 
-export const APP_URL = deployed ?? "http://localhost:5173";
+export const APP_URL = deployed ?? "http://localhost:5573";
 export const API_URL = deployed ? `${deployed}/api` : "http://127.0.0.1:8787/api";
 /**
  * Where the web app is served as it was last built. Locally that is the Worker: the pages under
@@ -44,7 +44,7 @@ if (!SUPABASE_URL || !PUBLISHABLE_KEY) {
 }
 
 /** The local stack's mail catcher, which receives every email Auth sends. */
-export const MAILBOX_URL = "http://127.0.0.1:54324";
+export const MAILBOX_URL = "http://127.0.0.1:54334";
 
 /** The key supabase-js keeps the session under: `sb-<first label of the host>-auth-token`. */
 export const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;

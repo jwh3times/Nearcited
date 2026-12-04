@@ -14,7 +14,8 @@ hosted pages on businesses' answer subdomains, and Supabase for Postgres and aut
 - `pnpm check`: lint, typecheck, test, build. Must pass before a change is done.
 - `pnpm format`: apply Biome fixes.
 - `pnpm --filter @nearcited/<api|web|shared|pages|db> test`: one package's tests.
-- `pnpm dev`: Worker on 8787, Vite on 5173.
+- `pnpm dev`: Worker on 8787, Vite on 5573. Use only this project's ports, listed in
+  `docs/agents/local-runs.md` "Ports"; other projects share the machine.
 - `pnpm e2e`: browser tests; needs `pnpm exec supabase start` and the env files. `pnpm check`
   skips them.
 - `pnpm smoke`: the smoke test against a deployment; needs `E2E_*` and `TEST_ACCOUNT_*` set.

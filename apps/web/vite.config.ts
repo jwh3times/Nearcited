@@ -13,10 +13,15 @@ export default defineConfig({
     // file does not, so the file above would not carry them.
     rolldownOptions: { output: { comments: { legal: true } } },
   },
+  // This project's ports on a shared machine (`docs/agents/local-runs.md` "Ports"). `strictPort`
+  // makes a taken port an error instead of a quiet move to the next one, which auth redirects
+  // would miss.
   server: {
-    port: 5173,
-    // The API is the Worker, run by `wrangler dev` on its default port, and so is the question a
+    port: 5573,
+    strictPort: true,
+    // The API is the Worker, run by `wrangler dev` on 8787, and so is the question a
     // review request's link opens on the way to the review form.
     proxy: { "/api": "http://localhost:8787", "/r/": "http://localhost:8787" },
   },
+  preview: { port: 4573, strictPort: true },
 });

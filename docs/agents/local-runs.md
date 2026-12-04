@@ -15,6 +15,30 @@ project's `workerd`, not only Nearcited's.
   and `migration list` once read another project's database and reported a migration history that
   looked badly wrong.
 
+## Ports
+
+So every project can run at once, each holds its own host ports. Nearcited has slot 4 (the
+standard web-stack ports), Supabase block 54330–54339 and private block 41400–41499. Use only
+these. A new port takes the lowest unused number in the private block and is added here in the
+same change. On the maintainer's Windows machine the machine-wide map is `C:\dev\PORTS.md`; other
+checkouts may not have it, and this list stands on its own.
+
+| Port | What | Set in |
+| --- | --- | --- |
+| 5573 | Vite dev server (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`), `supabase/config.toml` `site_url` and redirect URLs, `apps/e2e`, `APP_URL` in `apps/api/.dev.vars` |
+| 4573 | Vite preview (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`) |
+| 8787 | The Worker, `wrangler dev` | `apps/api/package.json` `dev`, Vite's proxy, the redirect URLs |
+| 8788 | The Pages Worker, `wrangler dev` | `apps/pages/package.json` `dev` |
+| 54330–54339 | The Supabase stack: shadow DB 54330, API 54331, DB 54332, Studio 54333, mail catcher 54334 (SMTP 54335, POP3 54336), analytics 54337, edge-function inspector 54338, pooler 54339 | `supabase/config.toml`; the URLs in the env files and `apps/e2e/support/stack.ts` |
+| 5833 | Postgres for the store integration test, run in Docker | below, `scripts/integration-db.sh` |
+| 41400 | The Worker's devtools inspector | `apps/api/package.json` `--inspector-port` |
+| 41401 | The Pages Worker's devtools inspector | `apps/pages/package.json` `--inspector-port` |
+| 41402 | PostgREST for the store integration test, run in Docker | below |
+
+Reserved for slot 4 and unused: 5832 (Postgres), 5834 (end-to-end Postgres), 5450 (pgAdmin), 8084
+(an app or container). Never use 9229, the default inspector port, or another project's port.
+Vite and both Workers fail on a taken port rather than move to the next one.
+
 ## Looking at a page without a browser session
 
 To screenshot a page of the web app headlessly on Windows:
@@ -34,19 +58,19 @@ README "Integration tests" runs `scripts/integration-db.sh` with `psql` on the h
 on the host network, as CI does. The Windows machine has neither, so run both in Docker:
 
 - Make a user-defined Docker network and start `postgres:17` (`POSTGRES_PASSWORD=postgres`) on it,
-  with its port mapped to one no other project holds, such as 55432.
+  with its port mapped to 5833 (`-p 5833:5432`, [Ports](#ports)).
 - Load what `scripts/integration-db.sh` loads, in its order, by piping each file to `psql` inside
   the container (`docker exec -i <pg> psql -U postgres -v ON_ERROR_STOP=1 < <file>`):
   `packages/db/test/supabase-shim.sql`, every file in `supabase/migrations/` in name order, then the
   script's closing insert of the three test users.
-- Then start `postgrest/postgrest:v13.0.4` on the same network, with its port mapped (such as
-  53000), `PGRST_DB_URI=postgres://authenticator:postgres@<pg>:5432/postgres` (`<pg>` is the
-  Postgres container's name), `PGRST_DB_SCHEMAS=public`, `PGRST_DB_ANON_ROLE=anon` and a
+- Then start `postgrest/postgrest:v13.0.4` on the same network, with its port mapped to 41402
+  (`-p 41402:3000`), `PGRST_DB_URI=postgres://authenticator:postgres@<pg>:5432/postgres`
+  (`<pg>` is the Postgres container's name), `PGRST_DB_SCHEMAS=public`, `PGRST_DB_ANON_ROLE=anon` and a
   `PGRST_JWT_SECRET`. It needs the roles the migrations make, so it starts after them.
 - Run the test with a longer timeout:
 
   ```sh
-  POSTGREST_URL=http://127.0.0.1:53000 POSTGREST_JWT_SECRET=<the same secret> \
+  POSTGREST_URL=http://127.0.0.1:41402 POSTGREST_JWT_SECRET=<the same secret> \
     pnpm --filter @nearcited/api exec vitest run test/supabase-store.integration.test.ts --testTimeout 120000
   ```
 
