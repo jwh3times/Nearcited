@@ -14,6 +14,12 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.63] - 2026-12-04
+
+### Changed
+
+- Bump the `minor-and-patch` group with 2 updates (#412)
+
 ## [1.7.62] - 2026-12-04
 
 ### Changed
@@ -853,7 +859,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.62...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.63...HEAD
+[1.7.63]: https://github.com/jwh3times/Nearcited/compare/v1.7.62...v1.7.63
 [1.7.62]: https://github.com/jwh3times/Nearcited/compare/v1.7.61...v1.7.62
 [1.7.61]: https://github.com/jwh3times/Nearcited/compare/v1.7.60...v1.7.61
 [1.7.60]: https://github.com/jwh3times/Nearcited/compare/v1.7.59...v1.7.60
