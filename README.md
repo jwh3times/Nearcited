@@ -505,12 +505,18 @@ pnpm local:env
 # 3. Build the web app once. The Worker's config points at apps/web/dist.
 pnpm build
 
-# 4. Run the Worker (port 8787) and Vite (port 5173) together.
+# 4. Run the Worker (port 8787) and Vite (port 5573) together.
 pnpm dev
 ```
 
-Open http://localhost:5173 and sign in with any email address. Locally the sign-in link is not
-sent anywhere; read it in the mail catcher at http://127.0.0.1:54324.
+Open http://localhost:5573 and sign in with any email address. Locally the sign-in link is not
+sent anywhere; read it in the mail catcher at http://127.0.0.1:54334.
+
+The ports are not the tools' defaults, so this stack runs beside other projects' on one machine:
+Vite on 5573 (preview 4573), the Supabase stack on 54330–54339 (API 54331, database 54332, Studio
+54333), and the Worker's and Pages Worker's devtools inspectors on 41400 and 41401. Vite and both
+Workers stop with an error if a port is taken. The full list is in
+[`docs/agents/local-runs.md`](docs/agents/local-runs.md#ports).
 
 With `PROVIDER_MODE=mock` (or in a test organization), "Run scan" returns generated results within a few seconds and the
 app shows a banner saying so. To fire the daily schedule by hand:
@@ -834,8 +840,8 @@ reaches across organizations one row to a page and checks that it is the list th
 It is skipped unless `POSTGREST_URL` is set. CI runs it; to run it yourself, start Postgres and PostgREST, then:
 
 ```sh
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres scripts/integration-db.sh
-POSTGREST_URL=http://127.0.0.1:3000 POSTGREST_JWT_SECRET=<the secret PostgREST was started with> \
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5833/postgres scripts/integration-db.sh
+POSTGREST_URL=http://127.0.0.1:41402 POSTGREST_JWT_SECRET=<the secret PostgREST was started with> \
   pnpm --filter @nearcited/api exec vitest run test/supabase-store.integration.test.ts
 ```
 

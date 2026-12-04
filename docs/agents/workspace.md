@@ -47,7 +47,7 @@ mode without it.
 
 - **Show:** `pnpm exec supabase status` (the local stack, `project_id = "nearcited"`; containers
   `supabase_*_nearcited` in `docker ps`); `docker ps --filter name=postgrest` for a store
-  integration-test PostgREST; listeners on 8787 (Worker), 5173 (Vite) and 8788 (Pages Worker)
+  integration-test PostgREST; listeners on 8787 (Worker), 5573 (Vite) and 8788 (Pages Worker)
   (`ss -ltn` on Linux).
 - **Stop:** `pnpm exec supabase stop` — keeps the local data; the stack stays up unless the user
   asks. `pnpm dev` and `wrangler dev` from the terminal that started them. A Postgres or PostgREST

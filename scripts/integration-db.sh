@@ -2,7 +2,10 @@
 # Turns an empty Postgres database into a stand-in for a Supabase project, for the store
 # integration tests: API roles and auth shim, then the real migrations, then two test users.
 #
-#   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/nearcited_test scripts/integration-db.sh
+#   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5833/nearcited_test scripts/integration-db.sh
+#
+# (5833 is this project's local test-database port, `docs/agents/local-runs.md` "Ports"; CI's
+# service container listens on 5432 on its own runner.)
 #
 # Point PostgREST at the same database as the `authenticator` role (password `postgres`).
 set -euo pipefail

@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --test-scheduled",
+    "dev": "wrangler dev --test-scheduled --port 8787 --inspector-port 41400",
     "deploy": "wrangler deploy ${COMMIT:+--var COMMIT:$COMMIT}",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
