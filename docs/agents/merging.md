@@ -19,12 +19,28 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
 - **A Dependabot PR catches up with `@dependabot rebase`**, never `gh pr update-branch` or a merge of
   `main`: a merge commit pushed to its branch stops Dependabot from rebasing it later. Comment
   `gh pr comment <n> --body "@dependabot rebase"`, wait for the head sha to change and CI to rerun,
-  then merge. It writes no fragment, and its merge gets a section from its PR title.
+  then merge. It writes no fragment, and its merge gets a section from its PR title. The one
+  exception, when Dependabot answers no command, is the maintainer's to choose (below).
 - **`@dependabot rebase` can go unanswered.** Dependabot reacts to a command it takes within about a
-  minute; with no reaction after a few minutes, post it once more. It may instead close the PR
-  ("Looks like these dependencies are updatable in another way") and open a replacement that is
-  already current with `main` and may carry more bumps: merge the replacement, after reading its
-  diff again for new packages.
+  minute; with no reaction after a few minutes, post it once more. Whether a command started
+  anything shows in `gh run list --event dynamic`, where a Dependabot job is listed as
+  "npm_and_yarn in /. - Update #<n>": no such run after the command means Dependabot has not picked
+  it up. It may instead close the PR ("Looks like these dependencies are updatable in another way")
+  and open a replacement that is already current with `main` and may carry more bumps: merge the
+  replacement, after reading its diff again for new packages.
+- **Dependabot can ignore every command.** On 2026-12-04 it answered none of three on #412
+  (`@dependabot rebase` at 17:24 and 17:29 UTC, `@dependabot recreate` at 18:04): no reaction, no
+  replacement PR, and no Dependabot run in `gh run list --event dynamic` after the scheduled one
+  that opened the PR, while githubstatus.com reported all systems operational. The PR sat `BEHIND`
+  with green checks for about 50 minutes. Then `gh pr update-branch <n>` is a fallback the
+  maintainer may choose for that PR; an agent asks first and never takes it by default. Its merge
+  commit costs something only while the PR stays open (CI goes red after the update), since
+  Dependabot will not rebase it again, so merge as soon as the required checks pass on the new head.
+  On #412, with the maintainer's word, that landed it with no problem.
+- **`gh pr update-branch` can report that it did nothing when it did.** On #412 it printed
+  "✓ PR branch already up-to-date" although it had just pushed a merge commit (new head `d0c565a`,
+  whose parents are the old head and `main`'s tip). Read the PR's head sha and commits afterwards
+  (`gh pr view <n> --json headRefOid,commits`), not the message.
 
 ## Reading CI
 
@@ -64,7 +80,9 @@ environment, so a missing variable is no safeguard.
 ## Dependabot catch-up
 
 `gh pr comment <n> --body "@dependabot rebase"` — never `gh pr update-branch`, whose merge commit
-stops Dependabot from rebasing the PR later (see "Merging" above).
+stops Dependabot from rebasing the PR later (see "Merging" above). When Dependabot answers no
+command, `gh pr update-branch <n>` is the maintainer's fallback for that PR: ask first, and merge as
+soon as the required checks pass on the new head.
 
 ## Deploys
 
