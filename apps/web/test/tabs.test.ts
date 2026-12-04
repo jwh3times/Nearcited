@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { neighbour, tabFrom, tabsFor } from "../src/lib/tabs";
+import { neighbour, tabBadges, tabFrom, tabsFor } from "../src/lib/tabs";
 
 describe("tabFrom", () => {
   it("reads the tab from the address, and opens the first for anything else", () => {
@@ -27,5 +27,28 @@ describe("neighbour", () => {
     expect(neighbour("overview", 1, tabsFor(true))).toBe("actions");
     expect(neighbour("overview", -1)).toBe("settings");
     expect(neighbour("settings", 1)).toBe("overview");
+  });
+});
+
+describe("tabBadges", () => {
+  const prompt = { kind: "ai_prompt" as const, is_active: true };
+  const keyword = { kind: "search_keyword" as const, is_active: true };
+  const retired = { kind: "ai_prompt" as const, is_active: false };
+
+  it("counts the actions waiting for a yes, the active prompts, and the failed site checks", () => {
+    expect(
+      tabBadges({
+        waiting: 2,
+        queries: [prompt, prompt, keyword, retired],
+        site: { checks: [{ passed: true }, { passed: false }, { passed: false }] },
+      }),
+    ).toEqual({ actions: 2, prompts: 3, website: 2 });
+  });
+
+  it("leaves out a count of none, and a website not checked yet", () => {
+    expect(tabBadges({ waiting: 0, queries: [retired], site: null })).toEqual({});
+    expect(tabBadges({ waiting: 0, queries: [], site: { checks: [{ passed: true }] } })).toEqual(
+      {},
+    );
   });
 });

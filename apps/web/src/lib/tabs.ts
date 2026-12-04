@@ -1,4 +1,4 @@
-import type { ActionPlanStep } from "@nearcited/shared";
+import type { ActionPlanStep, TrackedQuery } from "@nearcited/shared";
 
 export const TABS = [
   "overview",
@@ -27,6 +27,27 @@ export const TAB_LABELS: Record<Tab, string> = {
  */
 export function tabsFor(hasActions: boolean): Tab[] {
   return TABS.filter((tab) => tab !== "actions" || hasActions);
+}
+
+/**
+ * The counts beside a tab's name, so the bar says where to look from any tab: the actions
+ * waiting for a yes, the prompts and keywords still asked, and the website's failed checks.
+ */
+export function tabBadges({
+  waiting,
+  queries,
+  site,
+}: {
+  waiting: number;
+  queries: readonly Pick<TrackedQuery, "is_active">[];
+  site: { checks: readonly { passed: boolean }[] } | null;
+}): Partial<Record<Tab, number>> {
+  const counts: [Tab, number][] = [
+    ["actions", waiting],
+    ["prompts", queries.filter((query) => query.is_active).length],
+    ["website", site?.checks.filter((check) => !check.passed).length ?? 0],
+  ];
+  return Object.fromEntries(counts.filter(([, count]) => count > 0));
 }
 
 /** The tab named in the address, or the first one when it names none that is shown. */

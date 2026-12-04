@@ -32,14 +32,14 @@ export function PausedByPlan({ location, organization, readOnly }: PausedByPlanP
   const room = inUse.length < covered;
 
   return (
-    <div className="card notice paused-by-plan" role="status">
+    <div className="paused-by-plan" role="status">
       <p>
         <strong>This location is paused.</strong> Your plan covers {covered}{" "}
         {covered === 1 ? "location" : "locations"}, so this one is not being scanned. Everything
         measured so far is still here.
       </p>
       {!readOnly && locations.data && (
-        <div className="head-actions">
+        <div className="paused-choices">
           {room ? (
             <button
               type="button"

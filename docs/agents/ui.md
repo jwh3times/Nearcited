@@ -22,8 +22,8 @@ this file before changing `apps/web/src/styles.css` or how a component looks.
 - **The focus ring.** Every interactive element shows a 2px solid `--ink` outline, offset 2px,
   when focused from the keyboard (`:focus-visible`). Never remove it or hide it under
   `outline: none`. Where the ring would not show, change only its colour or offset: it is `--bg`
-  on the audit's dark footer (`.audit-cta`), and drawn inside the count stepper (offset -2px),
-  whose edges would clip it.
+  on the audit's dark footer (`.audit-cta`), and drawn inside the count stepper and a location's
+  tabs (offset -2px), whose edges, and the tab bar's scrolling edge, would clip it.
 - **44px targets.** Buttons and fields are at least 44px tall. A smaller control gets a 44px
   height or hit area on a touch screen (`@media (pointer: coarse)`). A link inside a sentence is
   exempt.
