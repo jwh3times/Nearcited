@@ -27,6 +27,9 @@ export function plainText(text: string): string {
   return text.replace(/\*\*|__/g, "");
 }
 
+/** "1 scan", "7 scans". */
+export const scanCount = (count: number): string => `${count} ${count === 1 ? "scan" : "scans"}`;
+
 /** "A", "A and B", "A, B and C". */
 export function listOf(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
