@@ -5,6 +5,7 @@ import {
   formatMonth,
   listOf,
   plainText,
+  scanCount,
   sourceLabel,
 } from "../src/lib/format";
 
@@ -28,6 +29,14 @@ describe("cadence", () => {
     expect(cadence(2)).toBe("every 2 days");
     expect(cadence(7)).toBe("weekly");
     expect(cadence(14)).toBe("every 14 days");
+  });
+});
+
+describe("scanCount", () => {
+  it("counts one scan in the singular and any other number in the plural", () => {
+    expect(scanCount(1)).toBe("1 scan");
+    expect(scanCount(7)).toBe("7 scans");
+    expect(scanCount(0)).toBe("0 scans");
   });
 });
 

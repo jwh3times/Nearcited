@@ -64,6 +64,10 @@ test("shows what would be done, does it on a yes with the text changed, and keep
 }) => {
   const { account, locationId } = await withProposal();
   await openActions(page, account, locationId);
+  // The tab counts what waits for a yes, so it is seen from any tab.
+  await expect(
+    page.getByRole("tab", { name: /Actions/ }).getByText("1", { exact: true }),
+  ).toBeVisible();
 
   // The location switcher says where something is waiting.
   await page.getByRole("button", { name: /Joe's Pizza/ }).click();
@@ -85,6 +89,7 @@ test("shows what would be done, does it on a yes with the text changed, and keep
 
   // The worker carries it out without the page being reloaded.
   await expect(page.getByText("Nothing is waiting.")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Actions/ })).toHaveText("Actions");
   const happened = page.getByRole("region", { name: "What happened" });
   await expect(happened).toContainText("Done on", { timeout: 30_000 });
   await expect(happened).toContainText(`Approved by ${account.email}, who changed the text.`);

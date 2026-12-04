@@ -2,7 +2,9 @@ import { type Location, LocationInputSchema } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
 import {
   googlePointLine,
+  inFlight,
   locationFormValues,
+  scanningLine,
   startingKind,
   wantsGoogleKeyword,
 } from "../src/lib/location";
@@ -188,5 +190,82 @@ describe("startingKind", () => {
       "ai_prompt",
     );
     expect(startingKind(["chatgpt"], [prompt])).toBe("ai_prompt");
+  });
+});
+
+describe("scanningLine", () => {
+  const prompt = { kind: "ai_prompt" as const, is_active: true };
+  const keyword = { kind: "search_keyword" as const, is_active: true };
+
+  it("names the assistants and counts the prompts asked of them", () => {
+    expect(
+      scanningLine({
+        assistants: ["ChatGPT (stronger)", "Claude"],
+        surfaces: ["chatgpt", "claude"],
+        queries: [prompt, prompt, prompt, prompt, prompt],
+      }),
+    ).toBe("Asking ChatGPT (stronger) and Claude your 5 prompts.");
+  });
+
+  it("adds Google's search for the keywords, counted apart from the prompts", () => {
+    expect(
+      scanningLine({
+        assistants: ["ChatGPT", "Claude"],
+        surfaces: ["chatgpt", "claude", "google_local_pack", "google_organic"],
+        queries: [prompt, prompt, prompt, keyword, keyword],
+      }),
+    ).toBe("Asking ChatGPT and Claude your 3 prompts, and searching Google for your 2 keywords.");
+  });
+
+  it("leaves out the keywords where Google is not checked", () => {
+    expect(
+      scanningLine({
+        assistants: ["ChatGPT"],
+        surfaces: ["chatgpt"],
+        queries: [prompt, prompt, keyword],
+      }),
+    ).toBe("Asking ChatGPT your 2 prompts.");
+  });
+
+  it("says only the search where there are no prompts", () => {
+    expect(
+      scanningLine({
+        assistants: ["ChatGPT"],
+        surfaces: ["chatgpt", "google_local_pack"],
+        queries: [keyword, keyword, keyword, { ...prompt, is_active: false }],
+      }),
+    ).toBe("Searching Google for your 3 keywords.");
+  });
+
+  it("counts one prompt and one keyword in the singular", () => {
+    const google = ["claude", "google_organic"] as const;
+    expect(
+      scanningLine({ assistants: ["Claude"], surfaces: google, queries: [prompt, keyword] }),
+    ).toBe("Asking Claude your 1 prompt, and searching Google for your 1 keyword.");
+    expect(scanningLine({ assistants: ["Claude"], surfaces: google, queries: [keyword] })).toBe(
+      "Searching Google for your 1 keyword.",
+    );
+  });
+
+  it("says nothing where nothing is asked or searched", () => {
+    expect(
+      scanningLine({ assistants: ["ChatGPT"], surfaces: ["chatgpt"], queries: [keyword] }),
+    ).toBeNull();
+  });
+
+  it("speaks of the assistants in general before their names are known", () => {
+    expect(scanningLine({ assistants: [], surfaces: [], queries: [prompt, prompt] })).toBe(
+      "Asking the assistants your 2 prompts.",
+    );
+  });
+});
+
+describe("inFlight", () => {
+  it("is true while a scan waits for the worker or runs, and false once it ends", () => {
+    expect(inFlight({ status: "queued" })).toBe(true);
+    expect(inFlight({ status: "running" })).toBe(true);
+    expect(inFlight({ status: "succeeded" })).toBe(false);
+    expect(inFlight({ status: "failed" })).toBe(false);
+    expect(inFlight(null)).toBe(false);
   });
 });

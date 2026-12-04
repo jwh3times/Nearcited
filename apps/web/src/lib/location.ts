@@ -6,9 +6,11 @@ import {
   needsPoint,
   normalizeTimeZone,
   type QueryKind,
+  type ScanWithResults,
   type Surface,
   type TrackedQuery,
 } from "@nearcited/shared";
+import { listOf } from "./format";
 
 /**
  * A location as the edit form starts: every field a user may set, blank where none is on file.
@@ -80,6 +82,35 @@ export function googlePointLine(location: Location): string {
   }
   return `Neither ${street} nor ${city} could be found on the map, so Google results aren't checked. Check the address.`;
 }
+
+/**
+ * What a running scan is asking, for the line in the location's header: its prompts of the
+ * assistants, by the names given (each with its tier), and its keywords of Google where Google
+ * is checked. A keyword is searched, not asked, so it is never counted as a prompt. Null when
+ * the scan has nothing to ask or search: only keywords, where Google is not checked.
+ */
+export function scanningLine({
+  assistants,
+  surfaces,
+  queries,
+}: {
+  assistants: readonly string[];
+  surfaces: readonly Surface[];
+  queries: readonly Pick<TrackedQuery, "kind" | "is_active">[];
+}): string | null {
+  const count = (kind: QueryKind) =>
+    queries.filter((query) => query.is_active && query.kind === kind).length;
+  const prompts = count("ai_prompt");
+  const keywords = surfaces.some(isGoogle) ? count("search_keyword") : 0;
+  const yourKeywords = `your ${keywords} ${keywords === 1 ? "keyword" : "keywords"}`;
+  if (prompts === 0) return keywords > 0 ? `Searching Google for ${yourKeywords}.` : null;
+  const asking = `Asking ${listOf(assistants) || "the assistants"} your ${prompts} ${prompts === 1 ? "prompt" : "prompts"}`;
+  return keywords > 0 ? `${asking}, and searching Google for ${yourKeywords}.` : `${asking}.`;
+}
+
+/** True while a scan is waiting for the worker or under way. */
+export const inFlight = (scan: Pick<ScanWithResults, "status"> | null) =>
+  scan?.status === "queued" || scan?.status === "running";
 
 /**
  * The kind the form to add a prompt or keyword starts on: a Google keyword where Google is

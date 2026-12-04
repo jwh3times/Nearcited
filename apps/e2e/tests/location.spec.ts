@@ -52,6 +52,34 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
   await expect(panel.locator("mark").first()).toHaveText("Joe's Pizza");
 });
 
+test("counts the active prompts and the failed site checks on their tabs", async ({ page }) => {
+  const locationId = locationPath.replace("/locations/", "");
+  await withUncheckedDetails(account, locationId);
+  // A keyword is searched on Google, not asked of the assistants, so it is not a prompt counted.
+  await api(account, "POST", `/locations/${locationId}/queries`, {
+    kind: "search_keyword",
+    text: "pizza near me",
+  });
+  await signIn(page, account, locationPath);
+  const tabs = page.getByRole("tablist");
+  await expect(
+    tabs.getByRole("tab", { name: /Prompts/ }).getByText("3", { exact: true }),
+  ).toBeVisible();
+  // One of the seven checks failed: the structured details.
+  await expect(
+    tabs.getByRole("tab", { name: /Website/ }).getByText("1", { exact: true }),
+  ).toBeVisible();
+  // A tab with nothing to count carries no number.
+  await expect(tabs.getByRole("tab", { name: "Sources" })).toHaveText("Sources");
+
+  // A retired prompt is no longer asked, so it no longer counts.
+  await tabs.getByRole("tab", { name: /Prompts/ }).click();
+  await page.getByRole("button", { name: 'Retire "Who makes the best pizza in Raleigh?"' }).click();
+  await expect(
+    tabs.getByRole("tab", { name: /Prompts/ }).getByText("2", { exact: true }),
+  ).toBeVisible();
+});
+
 test("adds a prompt, refuses one that says nothing, and retires and restores one", async ({
   page,
 }) => {

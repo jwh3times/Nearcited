@@ -29,6 +29,10 @@ package's own Vitest through `npx`.
   local Supabase stack, the env files from `pnpm local:env` and an installed browser, or a deployed
   stack and its `E2E_*` and `TEST_ACCOUNT_*` values.
 
+In every Vitest command, `<name>` is the test's own name, the string its `test` or `it` call is
+given, without the `describe` names around it: under Vitest 5.1.2,
+`-t "<describe> <test name>"` matched no tests and `-t "<test name>"` matched the one test.
+
 ## Guide
 
 none

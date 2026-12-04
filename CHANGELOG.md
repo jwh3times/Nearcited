@@ -14,6 +14,43 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.62] - 2026-12-04
+
+### Changed
+
+- `docs/agents/local-runs.md` records three more traps of running the app on the maintainer's
+  machine:
+  - **Screenshots:** a signed-in page or a phone width is screenshotted with a throwaway Playwright
+    spec against the local stack, in light and dark. Edge with canned responses stays for a page
+    whose responses are easier to write by hand, and can't lay out a phone width.
+  - **A missing key:** an `apps/api/.dev.vars` written before the example had a `CONNECTIONS_KEY`
+    line has no key. Every browser test that connects something then fails in its setup with 503
+    `connections_unavailable`. `pnpm local:env` leaves an existing file alone, so the file is given
+    a key by hand, and only when it has none.
+  - **The clipboard on Windows:** text of more than one line read back from the clipboard gains
+    four spaces at the end of each line. Four copy tests fail locally that way, and pass in CI.
+- `docs/agents/test-proof.md` says that Vitest's `-t` takes the test's own name, without the
+  `describe` names around it, which matched no tests.
+
+## [1.7.61] - 2026-12-04
+
+### Changed
+
+- A location's page opens on one header that every tab shares, in the redesign's look. It holds a
+  breadcrumb back to Locations, the location's name, its place and website, when it was last
+  scanned, how often it is scanned and on which assistants (with their tiers), and Run scan. The
+  same header says when a scan is running, when the last one failed and why, and when the plan has
+  paused the location, with the choice to scan it in place of another.
+- The line shown while a scan runs counts prompts and keywords apart: "Asking ChatGPT and Claude
+  your 3 prompts, and searching Google for your 2 keywords." It leaves out the keywords where
+  Google is not checked, and says only "Searching Google for your 2 keywords." where there are no
+  prompts. It used to name Google among the assistants and count keywords as prompts.
+- The tab bar stays at the top of the page as it scrolls, and scrolls sideways at phone width.
+  Beside each tab's name is what it holds that needs a look:
+  - Actions: the actions waiting for a yes, now drawn in the highlighter colour.
+  - Prompts: the prompts still asked, which no longer counts the keywords.
+  - Website: the checks of the website that failed, which is new.
+
 ## [1.7.60] - 2026-12-03
 
 ### Changed
@@ -816,7 +853,9 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.60...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.62...HEAD
+[1.7.62]: https://github.com/jwh3times/Nearcited/compare/v1.7.61...v1.7.62
+[1.7.61]: https://github.com/jwh3times/Nearcited/compare/v1.7.60...v1.7.61
 [1.7.60]: https://github.com/jwh3times/Nearcited/compare/v1.7.59...v1.7.60
 [1.7.59]: https://github.com/jwh3times/Nearcited/compare/v1.7.58...v1.7.59
 [1.7.58]: https://github.com/jwh3times/Nearcited/compare/v1.7.57...v1.7.58

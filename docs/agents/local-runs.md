@@ -41,7 +41,25 @@ Vite and both Workers fail on a taken port rather than move to the next one.
 
 ## Looking at a page without a browser session
 
-To screenshot a page of the web app headlessly on Windows:
+Two ways to screenshot a page of the web app headlessly on Windows. To see a signed-in page or a
+phone width, use Playwright against the local stack; Edge with canned responses suits a page
+whose responses are easier to write by hand.
+
+### Playwright against the local stack
+
+It needs the local stack running, the env files written and the shell's `E2E_*` variables unset
+([below](#the-shells-e2e_-variables)).
+
+- Write a throwaway spec in `apps/e2e/tests/` and delete it after the run. Set up with
+  `createAccount`, `withScannedLocation`, `signIn` and `api` from `apps/e2e/support/account.ts`.
+- For a phone, `test.use` Playwright's `devices["Pixel 7"]` without its `defaultBrowserType`; for
+  dark, `colorScheme: "dark"`. Leave `@phone` out of the test's title, as the `desktop` project
+  skips those.
+- Catch a state that a mock scan passes through too fast with `page.route`, rewriting the
+  response that shows it.
+- Run it alone: `pnpm exec playwright test <file> --project=desktop`, from `apps/e2e`.
+
+### Edge with canned responses
 
 - Serve the **built** app (`apps/web/dist`, from `pnpm check` or `pnpm build`) and canned `/api/*`
   responses from one small Node server on its own port. The dev server plus a separate stand-in API
@@ -49,8 +67,8 @@ To screenshot a page of the web app headlessly on Windows:
 - Run Edge with `--headless=new --user-data-dir=<a fresh folder each run> --virtual-time-budget=7000
   --screenshot=<Windows path>`. Without a fresh profile it often exits without writing a file, so try
   two or three profiles and stop at the first that writes.
-- Edge won't lay out narrower than about 500 px, so a phone width can't be checked this way. Say so
-  when a view (a phone width, a signed-in page) wasn't seen.
+- Edge won't lay out narrower than about 500 px, so a phone width can't be checked this way; use
+  Playwright above. Say so when a view wasn't seen.
 
 ## The store integration test
 
@@ -101,6 +119,35 @@ the deployment with the local key and fails with 401 "Invalid API key".
 - Run local end-to-end tests with them unset:
   `env -u E2E_SUPABASE_URL -u E2E_SUPABASE_ANON_KEY -u E2E_TEST_EMAIL -u E2E_TEST_PASSWORD pnpm e2e`.
 - Never print their values.
+
+## An env file with no `CONNECTIONS_KEY`
+
+`pnpm local:env` makes a `CONNECTIONS_KEY` only in a file it writes, and it leaves a file that is
+already there alone (`scripts/local-env.mjs`). An `apps/api/.dev.vars` written before the example
+had the line has no key, and every browser test that connects something fails in its setup with
+503 `connections_unavailable` ("Nothing can be connected here: this deployment has no key to keep
+a sign-in with."): the four in `actions.spec.ts` and "connects a sample account…" in
+`connections.spec.ts`.
+
+- Never `--force` it: that rewrites every env file with a new key (`docs/agents/workspace.md`).
+- Give the file a key only when it has none, no line or a blank `CONNECTIONS_KEY=`: 32 random
+  bytes in base64, on that blank line or as one added line, written straight into the file
+  without printing it. That loses nothing, since no sign-in could be sealed without a key.
+  The file is a protected path (`docs/agents/guard.md`), so ask the user first.
+
+## Clipboard reads on Windows
+
+On the maintainer's Windows machine, a browser test that copies text of more than one line and
+reads it back with `navigator.clipboard.readText()` gets four extra spaces at the end of each line,
+and fails. A single-line copy reads back as written, and the same tests pass in CI on Linux. Four
+fail this way locally, which is not a regression:
+
+- `asking.spec.ts`: "hands over a request to send once the link is kept, and copies it whole" and
+  "asks on the site the task is for, with its review form where that is known";
+- `drafts.spec.ts`: "writes a draft for a task once the business has said what it does, and keeps
+  it";
+- `pages.spec.ts`: "writes the copy for a page that answers a prompt, and counts the answers once
+  it is up".
 
 ## Adding a dependency
 
