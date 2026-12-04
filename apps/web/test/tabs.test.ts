@@ -42,11 +42,11 @@ describe("tabBadges", () => {
         queries: [prompt, prompt, keyword, retired],
         site: { checks: [{ passed: true }, { passed: false }, { passed: false }] },
       }),
-    ).toEqual({ actions: 2, prompts: 3, website: 2 });
+    ).toEqual({ actions: 2, prompts: 2, website: 2 });
   });
 
   it("leaves out a count of none, and a website not checked yet", () => {
-    expect(tabBadges({ waiting: 0, queries: [retired], site: null })).toEqual({});
+    expect(tabBadges({ waiting: 0, queries: [retired, keyword], site: null })).toEqual({});
     expect(tabBadges({ waiting: 0, queries: [], site: { checks: [{ passed: true }] } })).toEqual(
       {},
     );

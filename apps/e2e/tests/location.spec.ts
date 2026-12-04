@@ -53,7 +53,13 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
 });
 
 test("counts the active prompts and the failed site checks on their tabs", async ({ page }) => {
-  await withUncheckedDetails(account, locationPath.replace("/locations/", ""));
+  const locationId = locationPath.replace("/locations/", "");
+  await withUncheckedDetails(account, locationId);
+  // A keyword is searched on Google, not asked of the assistants, so it is not a prompt counted.
+  await api(account, "POST", `/locations/${locationId}/queries`, {
+    kind: "search_keyword",
+    text: "pizza near me",
+  });
   await signIn(page, account, locationPath);
   const tabs = page.getByRole("tablist");
   await expect(
