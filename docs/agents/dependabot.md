@@ -114,3 +114,12 @@ Read the install output for unmet peers against the same install on `main`.
   `checkout`'s `fetch-depth: 0`, `ref`, `token`, `repository`, `ssh-key`, `path`,
   `persist-credentials`; `create-github-app-token`'s `client-id`, `private-key`,
   `permission-contents`; `upload-artifact`'s `name`, `path`, `retention-days`). Name the step.
+- A security alert with no PR, on a transitive package: its parent pins it exactly, so the security
+  update cannot move it. The failed job is in `gh run list --event dynamic` as
+  "npm_and_yarn in /. for <package> - Update #<n>", and its log ends "The latest possible version of
+  <package> that can be installed is X. The earliest fixed version is Y." The fix is a release of
+  the parent that pins a patched version, bumped by hand on a `chore/` branch: `wrangler` 4.171.0,
+  whose `miniflare` takes `ws` to 8.23.1 (#424). Do not wait for the version run, which may hold
+  that release back ("Filtered out N versions due to cooldown" in its job's log), and add no pnpm
+  override forcing the child past the parent's exact pin. Keep the lockfile as
+  `docs/agents/local-runs.md` "Adding a dependency" says.
