@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.65] - 2026-12-04
+
+### Fixed
+
+- An API test of review requests failed for every branch from 2026-12-05. It pinned the test
+  store's clock to 2026-11-04, while the receipts page counts dropped receipts over 30 days from
+  the real date, so the day's drop fell out of the count. The test now sets the real clock to the
+  store's, and checks the count's edge: a dropped receipt is still counted 30 days on, and not 31.
+  Nothing the product does changed.
+
 ## [1.7.64] - 2026-12-04
 
 ### Changed
@@ -875,7 +885,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.64...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.65...HEAD
+[1.7.65]: https://github.com/jwh3times/Nearcited/compare/v1.7.64...v1.7.65
 [1.7.64]: https://github.com/jwh3times/Nearcited/compare/v1.7.63...v1.7.64
 [1.7.63]: https://github.com/jwh3times/Nearcited/compare/v1.7.62...v1.7.63
 [1.7.62]: https://github.com/jwh3times/Nearcited/compare/v1.7.61...v1.7.62
