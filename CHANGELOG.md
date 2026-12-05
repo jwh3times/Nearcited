@@ -14,6 +14,23 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.70] - 2026-12-04
+
+### Changed
+
+- `docs/agents/dependabot.md` records what to do with a security alert that has no pull request,
+  on a package another one pins exactly, as `miniflare` pinned `ws` (#424):
+  - **Spotting it:** Dependabot's security update for it fails, listed in
+    `gh run list --event dynamic` as "npm_and_yarn in /. for <package>", and its log ends by naming
+    the latest version that can be installed and the earliest fixed one.
+  - **The fix:** a release of the parent that pins a patched version, bumped by hand, without
+    waiting for the version run's cooldown, and with no override forcing the child past the pin.
+- `docs/agents/local-runs.md` "Adding a dependency" says how to bump a package already in the
+  lockfile on Windows: run the install, put back each `libc:` line from `main`'s lockfile, and
+  confirm with `pnpm install --frozen-lockfile`.
+- The Doc map in `docs/agents/docs.md` sends a fixed Dependabot alert, as well as a fixed pull
+  request, to `docs/agents/dependabot.md`.
+
 ## [1.7.69] - 2026-12-04
 
 ### Security
@@ -947,7 +964,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.69...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.70...HEAD
+[1.7.70]: https://github.com/jwh3times/Nearcited/compare/v1.7.69...v1.7.70
 [1.7.69]: https://github.com/jwh3times/Nearcited/compare/v1.7.68...v1.7.69
 [1.7.68]: https://github.com/jwh3times/Nearcited/compare/v1.7.67...v1.7.68
 [1.7.67]: https://github.com/jwh3times/Nearcited/compare/v1.7.66...v1.7.67
