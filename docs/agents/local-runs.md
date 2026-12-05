@@ -8,7 +8,8 @@ Other projects run their own local Supabase stacks and Workers on the same machi
 project's stack has held 54321 and 54322, and `taskkill /F /IM workerd.exe` once stopped every
 project's `workerd`, not only Nearcited's.
 
-- Stop a Worker by the PID listening on its own port (8787, 8788), never by image name.
+- Stop a Worker by the PID listening on its own port (8787, 8788), never by image name, after the
+  `wrangler` that started it ([below](#stopping-and-rebuilding-the-worker)).
 - Before touching a container or port, check its name is `supabase_*_nearcited`; ask about anything
   else.
 - Read a Supabase command's `Target:` line before believing its output: a bare `db push --dry-run`
@@ -38,6 +39,21 @@ checkouts may not have it, and this list stands on its own.
 Reserved for slot 4 and unused: 5832 (Postgres), 5834 (end-to-end Postgres), 5450 (pgAdmin), 8084
 (an app or container). Never use 9229, the default inspector port, or another project's port.
 Vite and both Workers fail on a taken port rather than move to the next one.
+
+## Stopping and rebuilding the Worker
+
+`pnpm dev` and `pnpm --filter @nearcited/api dev` run `wrangler dev`, a Node process that starts
+the `workerd` listening on 8787 and starts it again when it exits. Stopping only the PID on 8787
+leaves the `wrangler` processes running, and a new runtime is soon listening on 8787 again.
+
+- Stop the `wrangler` node processes first, found by a command line that names this checkout's path
+  and `wrangler` (on Windows, `Get-CimInstance Win32_Process -Filter "Name = 'node.exe'"` and its
+  `CommandLine`), never every `node`. Then stop the PID still listening on the port, and confirm the
+  port is free before starting anything on it.
+- Stop the Worker before rebuilding the web app it serves. Running
+  `pnpm --filter @nearcited/web build` while the Worker served `apps/web/dist` crashed it ("The
+  Workers runtime crashed unexpectedly and is being restarted"), and the restarted runtime stopped
+  answering. Stop it, build, then start it again.
 
 ## Looking at a page without a browser session
 
