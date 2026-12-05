@@ -61,6 +61,16 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The deploy job
   had already succeeded. The maintainer's `gh run rerun <id> --failed` re-ran only the smoke job,
   which passed. An agent hands the maintainer that command and does not run it.
+- **No pull request check runs the smoke test.** `apps/e2e/smoke/deployment.spec.ts` runs only in
+  Deploy, after the release, so a class, label or phrase a change removes from the web app can
+  break it unseen: #419 removed the Overview's `.score-card` class, and the smoke test after the
+  v1.7.66 deploy failed although the deploy had succeeded (#420). A change to a page the smoke
+  spec reads changes the spec with it, finding elements by role and name as the browser tests do.
+  To run it before merging, against the local stack: `pnpm build`, the Worker on 8787 (it serves
+  the built app), a local test account from `pnpm test-account:create` with `SUPABASE_URL`,
+  `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` set to the local stack's, then `pnpm smoke`
+  with `E2E_APP_URL=http://127.0.0.1:8787`, `E2E_SUPABASE_URL` and `E2E_SUPABASE_PUBLISHABLE_KEY`
+  from the local stack, and `TEST_ACCOUNT_EMAIL` and `TEST_ACCOUNT_PASSWORD` set.
 - **`packages/shared`'s `test/drafts.test.ts` can time out at 5 s in a full `pnpm check` under load**
   and pass alone (`pnpm --filter @nearcited/shared exec vitest run test/drafts.test.ts`). When only
   that file fails that way, run it alone, rerun `pnpm check`, and name it as a known flake in the PR.
