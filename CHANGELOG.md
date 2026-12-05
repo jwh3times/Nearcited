@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.68] - 2026-12-04
+
+### Changed
+
+- `docs/agents/local-runs.md` records how to stop the local Worker and rebuild what it serves:
+  - **Stopping:** `pnpm dev` and `pnpm --filter @nearcited/api dev` run `wrangler dev`, which
+    starts a new runtime on 8787 when the one there stops. Stop this checkout's `wrangler`
+    processes first, found by a command line naming the checkout, then the PID still on the port,
+    and confirm the port is free.
+  - **Rebuilding:** building the web app while the Worker served it crashed the runtime, and the
+    restarted one stopped answering. Stop the Worker, build, then start it again.
+  - README's browser-test paragraph and the guard's reason for refusing to stop `workerd` by image
+    name say the same.
+
 ## [1.7.67] - 2026-12-04
 
 ### Fixed
@@ -922,7 +936,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.67...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.68...HEAD
+[1.7.68]: https://github.com/jwh3times/Nearcited/compare/v1.7.67...v1.7.68
 [1.7.67]: https://github.com/jwh3times/Nearcited/compare/v1.7.66...v1.7.67
 [1.7.66]: https://github.com/jwh3times/Nearcited/compare/v1.7.65...v1.7.66
 [1.7.65]: https://github.com/jwh3times/Nearcited/compare/v1.7.64...v1.7.65
