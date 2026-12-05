@@ -111,7 +111,43 @@ export function whatItReplaced(action: Action, day: (iso: string) => string): st
     return `No longer kept. It was dropped on ${day(action.seen_dropped_at)}.`;
   }
   if (action.seen === null) return null;
-  return action.seen.text ?? "Nothing";
+  return action.seen.text ?? NOTHING_WAS_THERE;
+}
+
+/**
+ * The record's word for an action that found nothing where it wrote. A proposal still waiting
+ * says "Nothing" beside "What is there now".
+ */
+export const NOTHING_WAS_THERE = "Nothing was there.";
+
+/** The tag a proposal carries, naming its kind. */
+const KIND_TAGS: Record<ActionKind, string> = {
+  sample: "Sample listing",
+  wordpress_details: "Business details",
+  wordpress_page: "Publish a page",
+  hosted_page: "Publish a page",
+  review_request: "Review request",
+};
+
+/** The tag a proposal carries on the Actions tab, naming its kind. */
+export const kindTag = (kind: ActionKind): string => KIND_TAGS[kind];
+
+/** The line above the button that approves every listed review request at once. */
+export const readyLine = (count: number): string => `${count} review requests are ready`;
+
+/** The button that approves every listed review request at once. */
+export const approveAllLabel = (count: number): string =>
+  `Approve all ${count} review requests listed`;
+
+/** What the record calls what was there: what it replaced once done, what was there otherwise. */
+export const replacedLabel = (action: Pick<Action, "status">): string =>
+  action.status === "done" ? "What it replaced" : "What was there";
+
+/** A question the Actions tab asks before a step: the title, the sentence under it, the button. */
+export interface Ask {
+  title: string;
+  body: string;
+  confirm: string;
 }
 
 /** Whether a member may change what an action would put there before saying yes. */
@@ -138,9 +174,19 @@ export function approvableTogether(waiting: readonly Action[]): Action[] {
   return requests.length >= 2 ? requests : [];
 }
 
+/**
+ * What the page says of taking an action back: under the question that asks first, and under the
+ * record of what happened.
+ */
+export const TAKE_BACK_SAYS =
+  "Nearcited will put back what was there before, as long as nobody has changed it since. Your organization's owners are told, as for anything else Nearcited does.";
+
 /** What the page asks before taking an action back. */
-export const TAKE_BACK_QUESTION =
-  "Take this back? Nearcited will put back what was there before, as long as nobody has changed it since. Your organization's owners are told, as for anything else Nearcited does.";
+export const TAKE_BACK_ASK: Ask = {
+  title: "Take this back?",
+  body: TAKE_BACK_SAYS,
+  confirm: "Take it back",
+};
 
 /** Whether what an action puts there is a page's copy: prose of some length, laid out in blocks. */
 export const isPage = (action: Pick<Action, "kind">): boolean =>
@@ -178,9 +224,15 @@ export const standingLine = (permission: StandingPermission, day: (iso: string) 
   } on ${day(permission.given_at)}. Your organization's owners are told of each one afterwards.`;
 
 /** What the page asks before giving standing permission. */
-export const giveQuestion = (kind: ActionKind) =>
-  `Let Nearcited ${ACTION_KIND_DOING[kind]} without waiting for a yes, at every location of your organization? Your organization's owners are told of each one afterwards, and an owner or admin can switch this off at any time.`;
+export const giveAsk = (kind: ActionKind): Ask => ({
+  title: `Let Nearcited ${ACTION_KIND_DOING[kind]} without waiting for a yes, at every location of your organization?`,
+  body: "Your organization's owners are told of each one afterwards, and an owner or admin can switch this off at any time.",
+  confirm: "Do these without asking",
+});
 
 /** What the page asks before ending it. */
-export const END_QUESTION =
-  "Switch this off? Anything of this kind not yet carried out waits for a yes again.";
+export const END_ASK: Ask = {
+  title: "Switch this off?",
+  body: "Anything of this kind not yet carried out waits for a yes again.",
+  confirm: "Switch it off",
+};
