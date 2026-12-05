@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.67] - 2026-12-04
+
+### Fixed
+
+- The smoke test that runs after each deploy failed from v1.7.66 although the deploy succeeded. It
+  looked for the Overview's score by a style the redrawn Overview no longer has. It now finds the
+  score by its "Visibility" heading, as a reader does.
+
 ## [1.7.66] - 2026-12-04
 
 ### Added
@@ -914,7 +922,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.66...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.67...HEAD
+[1.7.67]: https://github.com/jwh3times/Nearcited/compare/v1.7.66...v1.7.67
 [1.7.66]: https://github.com/jwh3times/Nearcited/compare/v1.7.65...v1.7.66
 [1.7.65]: https://github.com/jwh3times/Nearcited/compare/v1.7.64...v1.7.65
 [1.7.64]: https://github.com/jwh3times/Nearcited/compare/v1.7.63...v1.7.64
