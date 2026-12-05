@@ -72,7 +72,10 @@ test("a signed-in account can add a location, scan it, read the results and remo
   await page.getByRole("button", { name: "Run scan" }).click();
   await page.getByRole("tab", { name: "Overview" }).click();
   await expect(page.getByText("/ 100")).toBeVisible({ timeout: 90_000 });
-  await expect(page.locator(".score-card")).toContainText(/Named in \d+ of \d+ answers/);
+  // Found as a reader finds it, by its heading, so a redrawn page does not lose it.
+  await expect(page.getByRole("region", { name: "Visibility" })).toContainText(
+    /Named in \d+ of \d+ answers/,
+  );
 
   // What was scanned was generated, never a real assistant's answer.
   const detail = await api<{ latest_scan: { status: string; sample_data: boolean } }>(
