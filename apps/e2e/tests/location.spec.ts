@@ -5,6 +5,7 @@ import {
   createAccount,
   onPlan,
   signIn,
+  withCounted,
   withDrop,
   withNewBusiness,
   withOtherNumber,
@@ -133,6 +134,42 @@ test("checks a location's details beside each field, and saves them tidied", asy
   );
   // How often it is scanned is the plan's to say: the page states it and offers no setting.
   await expect(page.getByRole("group", { name: "Scheduled scans" })).toHaveCount(0);
+});
+
+test("puts the score first, and reads the website's counts once for the Overview and the Website tab", async ({
+  page,
+}) => {
+  const locationId = locationPath.replace("/locations/", "");
+  // What the line on the site reported, on a plan that counts visits.
+  await withCounted(locationId, [{ ago: 1, assistant: "chatgpt", path: "/menu", count: 6 }]);
+  const asked = { visits: 0, fetches: 0 };
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith(`/locations/${locationId}/visits`)) asked.visits += 1;
+    if (path.endsWith(`/locations/${locationId}/fetches`)) asked.fetches += 1;
+  });
+  await signIn(page, account, locationPath);
+  const panel = page.getByRole("tabpanel");
+
+  await expect(panel.getByRole("img", { name: /^Visibility \d+(\.\d+)? of 100$/ })).toBeVisible();
+  await expect(panel.getByText(/^Latest scan · ChatGPT/)).toBeVisible();
+  await expect(panel.getByText(/Ticks are kept in this browser\.$/)).toBeVisible();
+
+  const website = panel.getByRole("region", { name: "From your website" });
+  await expect(website).toContainText(
+    "At least 6 visits from assistants in the last 30 days, counted by the line on your site",
+  );
+  expect(asked).toEqual({ visits: 1, fetches: 1 });
+
+  await website.getByRole("button", { name: "Open the Website tab" }).click();
+  await expect(page.getByRole("tab", { name: /Website/ })).toHaveAttribute("aria-selected", "true");
+  await expect(panel).toContainText(
+    "Your site reported 6 visits from assistants in the last 30 days.",
+  );
+  // The Website tab read the counts the Overview had already fetched, and asks for nothing more
+  // once it has settled.
+  await page.waitForLoadState("networkidle");
+  expect(asked).toEqual({ visits: 1, fetches: 1 });
 });
 
 test("ticks a step of the plan off, and remembers it in this browser", async ({ page }) => {

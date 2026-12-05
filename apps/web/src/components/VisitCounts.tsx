@@ -1,11 +1,16 @@
 import { type LocationVisits, PAGES_SHOWN } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { api } from "../lib/api";
-import { COUNT_WORDS, formatDay, type VisitsShown, visitsKey, visitsShown } from "../lib/visits";
+import {
+  COUNT_WORDS,
+  formatDay,
+  formatCount as number,
+  type VisitsShown,
+  visitsQuery,
+  visitsShown,
+  visitsWorthShowing,
+} from "../lib/visits";
 import { ErrorNote } from "./ErrorNote";
-
-const number = (count: number) => count.toLocaleString("en-US");
 
 interface VisitCountsProps {
   locationId: string;
@@ -23,16 +28,13 @@ interface VisitCountsProps {
  * reads a zero as "no visits" or a number as exact.
  */
 export function VisitCounts({ locationId, kept = false }: VisitCountsProps) {
-  const visits = useQuery({
-    queryKey: visitsKey(locationId),
-    queryFn: () => api.getVisits(locationId),
-  });
+  const visits = useQuery(visitsQuery(locationId));
   if (visits.isPending) return kept ? null : <p className="status">Loading the visits</p>;
   if (visits.isError) return <ErrorNote error={visits.error} />;
 
   const shown = visitsShown(visits.data);
   const { total } = shown;
-  if (kept && total === 0) return null;
+  if (!visitsWorthShowing(kept, total)) return null;
 
   return (
     <div className="visit-counts">

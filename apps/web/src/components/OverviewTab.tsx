@@ -1,7 +1,13 @@
-import { type LocationDetail, needsBusinessBlock } from "@nearcited/shared";
+import {
+  type Allowances,
+  type LocationActions,
+  type LocationDetail,
+  needsBusinessBlock,
+} from "@nearcited/shared";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { scanCount } from "../lib/format";
+import { windowChip } from "../lib/overview";
 import { namedInsteadCard, noScoreReason, windowRate } from "../lib/summary";
 import type { Tab } from "../lib/tabs";
 import type { TrendPoint } from "../lib/trend";
@@ -10,13 +16,18 @@ import { Alerts } from "./Alerts";
 import { BusinessBlock } from "./BusinessBlock";
 import { ErrorNote } from "./ErrorNote";
 import { NamedInstead } from "./NamedInstead";
-import { ScoreCard } from "./ScoreCard";
+import { WaitingCard, WebsiteCard } from "./OverviewSide";
+import { ScoreCard, VisibilityHero } from "./ScoreCard";
 import { Tasks } from "./Tasks";
 
 interface OverviewTabProps {
   detail: LocationDetail;
   /** The location's scores scan by scan, oldest first, for the score card. */
   trend: TrendPoint[];
+  /** What waits for a yes here and what was done, as the Actions tab reads it. */
+  actions: LocationActions | undefined;
+  /** What the organization's plan includes. Undefined until the organization has loaded. */
+  allowances: Allowances | undefined;
   /** True while the operator is reading a customer's account, where nothing is changed. */
   readOnly: boolean;
   onChanged: () => unknown;
@@ -25,10 +36,15 @@ interface OverviewTabProps {
   onOpenSettings: (() => void) | undefined;
 }
 
-/** A location's Overview: what changed, what to do next, and the score. */
+/**
+ * A location's Overview: the score first, at full width, then what changed and what to do about
+ * it, with what waits for a yes, who is named instead and what the website shows beside them.
+ */
 export function OverviewTab({
   detail,
   trend,
+  actions,
+  allowances,
   readOnly,
   onChanged,
   onOpenTab,
@@ -71,11 +87,20 @@ export function OverviewTab({
   }
 
   return (
-    <div className="overview">
-      <div>
-        <Alerts alerts={alerts} onChanged={onChanged} readOnly={readOnly} onOpenTab={onOpenTab} />
-        {steps.length > 0 ? (
-          <>
+    <div className="ov">
+      {noScore ? (
+        <VisibilityHero score={null} line={<p className="muted">{noScore}</p>} />
+      ) : (
+        <ScoreCard
+          trend={trend}
+          named={windowRate(scanWindow.cells)}
+          windowLabel={windowChip(scanWindow)}
+        />
+      )}
+      <div className="ov-columns">
+        <div className="ov-main">
+          <Alerts alerts={alerts} onChanged={onChanged} readOnly={readOnly} onOpenTab={onOpenTab} />
+          {steps.length > 0 ? (
             <ActionPlan
               locationId={location.id}
               steps={steps}
@@ -91,47 +116,43 @@ export function OverviewTab({
                   />
                 )
               }
+              footnote={
+                <>
+                  Worked out by rule from the answers of the last {scanCount(scanWindow.scans)} and
+                  the latest check of your website. Each step says what was seen, so later scans
+                  show whether it moved.
+                  {/* The ticks are the reader's own, so whoever is only reading has none. */}
+                  {!readOnly && " Ticks are kept in this browser."}
+                </>
+              }
             />
-            <p className="footnote">
-              Worked out by rule from the answers of the last {scanCount(scanWindow.scans)} and the
-              latest check of your website. Each step says what was seen, so later scans show
-              whether it moved.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2>What to do next</h2>
-            <p className="lede">
-              Nothing yet. Steps appear here once the answers and the website check give a reason
-              for one.
-            </p>
-          </>
-        )}
-        {tasks.length > 0 && (
-          <Tasks
-            tasks={tasks}
-            location={location}
-            drafts={drafts}
-            onChanged={onChanged}
-            readOnly={readOnly}
-          />
-        )}
-        {open.length > 0 && (
-          <Recommendations items={open} onChanged={onChanged} readOnly={readOnly} />
-        )}
-      </div>
-      <div>
-        {noScore ? (
-          <div className="card score-card">
-            <div className="top">
-              <span>Visibility</span>
-            </div>
-            <p className="small muted">{noScore}</p>
-          </div>
-        ) : (
-          <ScoreCard trend={trend} named={windowRate(scanWindow.cells)} />
-        )}
-        {namedCard && <NamedInstead card={namedCard} />}
+          ) : (
+            <section className="card ov-card" aria-labelledby="plan-title">
+              <h2 id="plan-title">What to do next</h2>
+              <p className="muted">
+                Nothing yet. Steps appear here once the answers and the website check give a reason
+                for one.
+              </p>
+            </section>
+          )}
+          {tasks.length > 0 && (
+            <Tasks
+              tasks={tasks}
+              location={location}
+              drafts={drafts}
+              onChanged={onChanged}
+              readOnly={readOnly}
+            />
+          )}
+          {open.length > 0 && (
+            <Recommendations items={open} onChanged={onChanged} readOnly={readOnly} />
+          )}
+        </div>
+        <div className="ov-side">
+          <WaitingCard actions={actions} onOpenTab={onOpenTab} />
+          {namedCard && <NamedInstead card={namedCard} />}
+          <WebsiteCard detail={detail} allowances={allowances} onOpenTab={onOpenTab} />
+        </div>
       </div>
     </div>
   );
@@ -146,19 +167,22 @@ function FirstScan({
   onOpenTab: (tab: Tab) => void;
 }) {
   return (
-    <>
-      <h2>No scans yet</h2>
-      <p className="lede">
+    <section className="ov-empty" aria-labelledby="first-title">
+      <span className="ov-empty-mark" aria-hidden="true">
+        +
+      </span>
+      <h2 id="first-title">No scans yet</h2>
+      <p className="muted">
         {hasPrompts
           ? "Run a scan to see how often this location is named, who is named instead, and what to do about it."
           : "Add a prompt a customer would ask an assistant, then run a scan."}
       </p>
       {!hasPrompts && (
-        <button type="button" className="go" onClick={() => onOpenTab("prompts")}>
-          Add prompts →
+        <button type="button" onClick={() => onOpenTab("prompts")}>
+          Add prompts <span aria-hidden="true">→</span>
         </button>
       )}
-    </>
+    </section>
   );
 }
 
@@ -180,9 +204,9 @@ function Recommendations({
   });
 
   return (
-    <>
-      <h3>Also worth doing</h3>
-      <ul className="steps">
+    <section className="ov-section" aria-labelledby="also-title">
+      <h3 id="also-title">Also worth doing</h3>
+      <ul className="ov-list">
         {items.map((item) => (
           <li key={item.id} className="card also">
             <div>
@@ -213,6 +237,6 @@ function Recommendations({
         ))}
       </ul>
       <ErrorNote error={update.error} />
-    </>
+    </section>
   );
 }

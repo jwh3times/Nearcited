@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { type Account, api, createAccount, onPlan, signIn } from "../support/account";
+import { type Account, api, createAccount, onPlan, scanFinished, signIn } from "../support/account";
 
 const LINE = "Joe's Pizza in Raleigh: open every day. Call ahead for large orders.";
 const SUMMARY = "Set the opening line of Sample listing: Riverside";
@@ -58,6 +58,29 @@ const openActions = async (page: Page, account: Account, locationId: string) => 
   await signIn(page, account, `/locations/${locationId}?tab=actions`);
   await expect(page.getByRole("tab", { name: /Actions/ })).toHaveAttribute("aria-selected", "true");
 };
+
+test("names what waits for a yes on the Overview, and leads to the Actions tab", async ({
+  page,
+}) => {
+  const { account, locationId } = await withProposal();
+  // The Overview has its cards once the location has been scanned.
+  await api(account, "POST", `/locations/${locationId}/queries`, {
+    kind: "ai_prompt",
+    text: "Who makes the best pizza in Raleigh?",
+  });
+  await api(account, "POST", `/locations/${locationId}/scans`);
+  await scanFinished(account, locationId);
+
+  await signIn(page, account, `/locations/${locationId}`);
+  const waiting = page.getByRole("region", { name: "Waiting for your yes" });
+  await expect(waiting.getByRole("listitem")).toHaveText([SUMMARY]);
+  await expect(waiting).toContainText(
+    "Nothing here is done until someone in your organization approves it.",
+  );
+  await waiting.getByRole("button", { name: "Open Actions" }).click();
+  await expect(page.getByRole("tab", { name: /Actions/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("article", { name: SUMMARY })).toBeVisible();
+});
 
 test("shows what would be done, does it on a yes with the text changed, and keeps the record", async ({
   page,

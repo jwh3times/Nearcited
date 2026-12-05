@@ -11,6 +11,8 @@ import {
   LOOKING_MS,
   lineKey,
   lineStanding,
+  plansNeeded,
+  plansQuery,
   visitsOffer,
 } from "../lib/visits";
 import { VisitSources } from "./AnalyticsCounts";
@@ -32,12 +34,7 @@ interface VisitLineProps {
  * and still shows what was counted while one did.
  */
 export function VisitLine({ location, allowances, onOpenSettings, readOnly }: VisitLineProps) {
-  const plans = useQuery({
-    queryKey: ["plans"],
-    queryFn: api.plans,
-    staleTime: 300_000,
-    enabled: allowances !== undefined && visitsOffer(allowances, undefined) !== "included",
-  });
+  const plans = useQuery({ ...plansQuery, enabled: plansNeeded(allowances) });
   // The way to the plans is the owner's, and the account page has already asked who that is.
   const account = useQuery({
     queryKey: ["account", location.organization_id],

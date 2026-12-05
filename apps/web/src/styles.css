@@ -1339,56 +1339,12 @@ button.loc-tab:focus-visible {
   color: var(--muted);
 }
 
-/* Overview */
-
-.overview {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(21.25rem, 1fr));
-  gap: 1.5rem;
-  align-items: start;
-}
-
-.overview > div {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
+/* What the Overview's cards share with the Website tab and the audit */
 
 .steps {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
-}
-
-.step {
-  display: flex;
-  gap: 1rem;
-  padding: 1.125rem 1.25rem;
-}
-
-.step.done {
-  opacity: 0.55;
-}
-
-.step.done h3 {
-  text-decoration: line-through;
-}
-
-button.check {
-  width: 1.625rem;
-  height: 1.625rem;
-  flex: none;
-  padding: 0;
-  border: 1.5px solid var(--ink);
-  border-radius: 50%;
-  background: none;
-  color: var(--onaccent);
-  font-size: 0.8125rem;
-}
-
-button.check[aria-pressed="true"] {
-  background: var(--ink);
 }
 
 .step-body {
@@ -1405,13 +1361,6 @@ button.check[aria-pressed="true"] {
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-}
-
-.kind {
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 .step-body > p {
@@ -1470,11 +1419,6 @@ button.go {
   gap: 0.5rem;
 }
 
-/* Something got worse, or a competitor arrived: edged as the bar for a failed scan is. */
-.also.alert {
-  border-color: var(--danger);
-}
-
 .also .task-proof {
   color: var(--ink);
 }
@@ -1500,22 +1444,6 @@ button.go {
   height: 2.25rem;
   padding: 0 0.75rem;
   font-size: 0.8125rem;
-}
-
-.score-card,
-.bars-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-  padding: 1.375rem;
-}
-
-.score-card .top {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: 0.875rem;
-  color: var(--muted);
 }
 
 .score-big {
@@ -1545,27 +1473,21 @@ button.go {
 }
 
 .chart-area {
-  fill: var(--soft);
+  fill: color-mix(in srgb, var(--ok) 14%, transparent);
 }
 
 .chart-line {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
+  stroke: var(--ok);
+  stroke-width: 3;
   stroke-linejoin: round;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
 
-.chart-dot {
-  fill: var(--ink);
-  stroke: var(--surface);
-  stroke-width: 2;
-}
-
 /* Where an assistant's model changed, and the score started again for it. */
 .chart-mark {
-  stroke: var(--muted);
+  stroke: var(--ink);
   stroke-width: 1;
   stroke-dasharray: 3 3;
   vector-effect: non-scaling-stroke;
@@ -1574,13 +1496,6 @@ button.go {
 .chart-notes {
   margin: 0.5rem 0 0;
   padding-left: 1rem;
-}
-
-.chart-dates {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.6875rem;
-  color: var(--muted);
 }
 
 .split {
@@ -1610,14 +1525,6 @@ details.as-table td {
   border-top: 1px solid var(--line);
   text-align: left;
   font-weight: 400;
-}
-
-.card-title {
-  font-size: 0.8125rem;
-  font-weight: 400;
-  line-height: 1.5;
-  letter-spacing: 0;
-  color: var(--muted);
 }
 
 .bars li {
@@ -1655,6 +1562,490 @@ details.as-table td {
 
 .bar.ink i {
   background: var(--ink);
+}
+
+/*
+ * Overview: the score at full width, then the main column (what changed, what to do next, the
+ * tasks) beside the side column (what waits for a yes, who is named instead, the website). The
+ * two columns stack at phone width.
+ */
+
+.ov {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ov-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.ov-main,
+.ov-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ov-main {
+  flex: 2 1 35rem;
+}
+
+.ov-side {
+  flex: 1 1 20rem;
+}
+
+.ov-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ov-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.5rem;
+}
+
+.ov-side-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.ov-foot {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.ov-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+/* What a step or a task is about, beside its title. */
+.tag {
+  padding: 0.125rem 0.5625rem;
+  border-radius: var(--r-xs);
+  background: var(--soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* The score: a ring, the line under it, and the chart beside them. */
+
+.vis-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border-radius: var(--r-2xl);
+}
+
+.vis-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.75rem;
+}
+
+.vis-ring {
+  flex: none;
+  width: 9.25rem;
+  height: 9.25rem;
+}
+
+.vis-ring-track,
+.vis-ring-fill {
+  fill: none;
+  stroke-width: 16;
+}
+
+.vis-ring-track {
+  stroke: var(--soft);
+}
+
+.vis-ring-fill {
+  stroke: var(--ok);
+  stroke-linecap: round;
+}
+
+/* In the ring's own units, so the number keeps its place in it at any text size. */
+.vis-ring-score {
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.vis-ring-of {
+  font-size: 13px;
+  fill: var(--muted);
+}
+
+.vis-words {
+  flex: 1 1 21rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.vis-line {
+  font-family: var(--display);
+  font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.vis-share {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.vis-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.vis-chip {
+  padding: 0.3125rem 0.75rem;
+  border-radius: var(--r-xs);
+  background: var(--soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.vis-change.up {
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.vis-change.down {
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.vis-chart {
+  flex: 1 1 20rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.vis-chart .chart {
+  height: 7.5rem;
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.vis-hero details.as-table {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+/* What changed: one card for each alert, its kind over its title. */
+
+.ov-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ov-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1.125rem;
+}
+
+.ov-alert-mark {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.ov-alert.bad .ov-alert-mark {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ov-alert-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.ov-alert-kind {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ov-alert.bad .ov-alert-kind {
+  color: var(--danger);
+}
+
+.ov-alert-body > p {
+  font-size: 0.875rem;
+}
+
+.ov-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 1rem;
+}
+
+/* What to do next: the steps as rows of one card, each with its tick. */
+
+.ov-plan {
+  display: flex;
+  flex-direction: column;
+}
+
+.ov-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.ov-step.done {
+  opacity: 0.6;
+}
+
+.ov-step.done h3 {
+  text-decoration: line-through;
+}
+
+button.ov-tick {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-top: 0.125rem;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  font-weight: 800;
+}
+
+button.ov-tick[aria-pressed="true"] {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--onaccent);
+}
+
+.ov-step-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.ov-step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ov-step-body > p {
+  font-size: 0.875rem;
+}
+
+/* A task inside the tasks card. */
+.ov-task {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--softer);
+}
+
+/* Waiting for your yes: the one card in ink, since it is the one that needs the reader. */
+
+.ov-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 1.375rem;
+  border-radius: var(--r-xl);
+  background: var(--accent);
+  color: var(--onaccent);
+}
+
+/* The ring is drawn in ink, which this card is, so it takes the card's own text colour. */
+.ov-waiting :focus-visible {
+  outline-color: var(--onaccent);
+}
+
+.ov-waiting-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ov-waiting .ov-side-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.ov-count {
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--r-xs);
+  background: var(--mark);
+  color: var(--onmark);
+  font-family: var(--display);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.ov-waiting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.ov-waiting > p {
+  font-size: 0.875rem;
+}
+
+.ov-waiting > p.small {
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+button.ov-waiting-open {
+  border-color: var(--onaccent);
+  background: var(--onaccent);
+  color: var(--accent);
+}
+
+/* Named instead: a bar for the business and each business named in its place. */
+
+.ov-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.ov-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.ov-bars li.you {
+  font-weight: 800;
+}
+
+.ov-bars .mono {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ov-bars .bar {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+}
+
+/* From your website: a tile for each count. */
+
+.ov-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.625rem;
+}
+
+.ov-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--softer);
+}
+
+.ov-big {
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* A location with no scan yet. */
+
+.ov-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 3rem 1.5rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  text-align: center;
+}
+
+.ov-empty-mark {
+  width: 3.25rem;
+  height: 3.25rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  button.ov-tick {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .vis-hero details.as-table summary {
+    padding: 0.75rem 0;
+  }
 }
 
 /* Prompts */
@@ -2975,17 +3366,6 @@ mark {
   button.go {
     min-height: 0;
     padding-block: 0.625rem;
-  }
-
-  button.check {
-    position: relative;
-    min-height: 0;
-  }
-
-  button.check::after {
-    content: "";
-    position: absolute;
-    inset: -0.625rem;
   }
 
   .segmented button,

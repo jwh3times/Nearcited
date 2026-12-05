@@ -10,7 +10,7 @@ import {
   sourcesDiffer,
 } from "../lib/analytics-visits";
 import { api } from "../lib/api";
-import { visitsKey, visitsShown } from "../lib/visits";
+import { visitsQuery, visitsShown } from "../lib/visits";
 import { ErrorNote } from "./ErrorNote";
 import { CountTables, VisitCounts } from "./VisitCounts";
 
@@ -31,10 +31,7 @@ export function VisitSources({ locationId, kept = false }: VisitSourcesProps) {
     queryKey: analyticsVisitsKey(locationId),
     queryFn: () => api.getAnalyticsVisits(locationId),
   });
-  const line = useQuery({
-    queryKey: visitsKey(locationId),
-    queryFn: () => api.getVisits(locationId),
-  });
+  const line = useQuery(visitsQuery(locationId));
 
   const total = analytics.data ? analyticsShown(analytics.data).total : 0;
   if (!analytics.data || !analyticsVisible(analytics.data.source, total)) {
