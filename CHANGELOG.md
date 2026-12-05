@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.69] - 2026-12-04
+
+### Security
+
+- `wrangler` 4.169.1 → 4.171.0, in `apps/api` and `apps/pages`. It brings `miniflare`
+  5.20261201.0-beta, which takes `ws` from 8.21.0 to 8.23.1, past GHSA-37g9-w4hg-h9qr (memory
+  exhaustion through unbounded pong responses). `ws` ran only in the local dev server, CI and the
+  bundle check, never in a deployed Worker. The earlier `miniflare` pinned `ws` exactly, so
+  Dependabot's security update could not move it.
+- `@cloudflare/workers-types` 5.20261129.1 → 5.20261203.1, the range `wrangler` 4.171.0 asks for.
+
 ## [1.7.68] - 2026-12-04
 
 ### Changed
@@ -936,7 +947,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.68...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.69...HEAD
+[1.7.69]: https://github.com/jwh3times/Nearcited/compare/v1.7.68...v1.7.69
 [1.7.68]: https://github.com/jwh3times/Nearcited/compare/v1.7.67...v1.7.68
 [1.7.67]: https://github.com/jwh3times/Nearcited/compare/v1.7.66...v1.7.67
 [1.7.66]: https://github.com/jwh3times/Nearcited/compare/v1.7.65...v1.7.66
