@@ -32,8 +32,8 @@ everywhere. Each heading is a setting defined in `.agents/skills/open-pr/setting
   leaves `.claude/skills/` linked to its source instead of copied. Re-run the `npx skills add`
   commands in `AGENTS.md`, then `pnpm sync:agents`.
 - `^(taskkill\b.*\s[/-][iI][mM]\s+workerd|stop-process\b.*\s-[nN]ame\s+workerd|(pkill|killall)\b.*\sworkerd)\b` — stopping
-  `workerd` by image name stops every project's Worker. Stop the PID listening on the Worker's own
-  port (8787, 8788).
+  `workerd` by image name stops every project's Worker. Stop this checkout's `wrangler` processes,
+  then the PID listening on the Worker's own port (8787, 8788) (`docs/agents/local-runs.md`).
 
 ## Ask commands
 
