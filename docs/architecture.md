@@ -1140,10 +1140,11 @@ visits: one more for that location, day (UTC), assistant and page
   data and for a test organization the route returns what the site really reported, so the card
   has nothing to show there until a line really reports a visit.
 - **The card shows the counts first.** `apps/web/src/components/VisitCounts.tsx` heads the card,
-  above the line. It begins with one sentence holding the total over the last thirty days ("Your
-  site reported 7 visits from assistants in the last 30 days.", or "Your site has reported no visit
-  from an assistant in the last 30 days."). Where there are visits it then shows three native
-  tables. By assistant, the one with the most first. By day, newest first, with which assistants a
+  above the line. It begins with the total over the last thirty days as a big figure with the words
+  under it ("7 visits in the last 30 days", `lineHeadline`), or, with none, the sentence "Your site
+  has reported no visit from an assistant in the last 30 days.". Where there are visits it then
+  shows three native tables: by assistant, and folded under it, behind "By day · By page landed
+  on", by day and by page. By assistant, the one with the most first. By day, newest first, with which assistants a
   day's visits came from, and a note on a day that reached 1,000 (`MOST_VISITS_A_DAY`), the most
   counted in a day, which may therefore have had more. By page landed on, the ten with the most,
   and an "Other pages" row for the visits to pages past the fiftieth of their day. Under them it
@@ -1152,7 +1153,8 @@ visits: one more for that location, day (UTC), assistant and page
   does; an assistant's app may say nothing of where a visitor came from; and a browser may block
   the line. The second is that anyone who reads the key can send made-up visits, so nothing else
   is worked out from the count, and that a day is a day in UTC. The adding-up for the page and its
-  wording are in `apps/web/src/lib/visits.ts` (`visitsShown`, `COUNT_WORDS`, `assistantName`).
+  wording are in `apps/web/src/lib/visits.ts` (`visitsShown`, `lineHeadline`, `COUNT_WORDS`,
+  `assistantName`).
 - **The card is `apps/web/src/components/VisitLine.tsx`**, titled "Visits from assistants", on
   the location page's Website tab. It is shown where the organization's allowances include
   `visits` (`visitsOffer`, `apps/web/src/lib/visits.ts`). Where they do not, it says "Your plan
@@ -1169,13 +1171,14 @@ visits: one more for that location, day (UTC), assistant and page
   opens the website on file with `#nearcited-check` on the end (`checkAddress`) in a new tab; from
   then the page asks the route every three seconds (`LOOKING_MS`) for up to two minutes
   (`LOOKING_FOR_MS`) whether the line has answered, stops when it has, and says the day, in UTC, it
-  last did. For an owner or admin there is also "Replace the key", behind a confirm that says the
-  line on the site stops counting until the new one is pasted. A location with no website on file
+  last did. For an owner or admin there is also "Replace the key", which asks first in the page's
+  dialog ("Replace the key?", `REPLACE_KEY_ASK`, through `Asking`) and says the line on the site
+  stops counting until the new one is pasted. A location with no website on file
   is asked for it first, because a visit counts only on that website, and a location paused by its
   plan is told its visits are not counted. The operator reading a customer's account sees the counts, the line and
   the check, and no way to replace the key. The counts come through `VisitSources`, which gives
-  Google Analytics a section of its own where there is one to show (see "Sessions from assistants,
-  read from Google Analytics"), and otherwise shows what is described here.
+  the line and Google Analytics a column each, side by side, where there is one to show (see
+  "Sessions from assistants, read from Google Analytics"), and otherwise shows the line's alone.
 - **The Overview gives the totals too.** Its "From your website" card (`WebsiteCard`,
   `apps/web/src/components/OverviewSide.tsx`) says at least how many visits the line counted, about
   how many times the assistants' fetchers read the site (see "Fetches of a business's own site";
@@ -1719,7 +1722,8 @@ record_connection_sync(), once every read has worked
   `no_website`, `not_connected`, `broken`, `not_in_zone`, or `waiting` (never read yet, or a zone
   that holds the website, which the next read will match).
 - **The section is `apps/web/src/components/SiteFetches.tsx`**, "Fetches of your website", on the
-  location page's Website tab beside the visits. It shows the zone, then the assistants' fetchers
+  location page's Website tab, a card under the visits beside "How customers say they found you".
+  It shows the zone, then the assistants' fetchers
   and the search engines' crawlers apart, each fetcher with its total, its days and its pages fetched
   most, every count said as "about" (`apps/web/src/lib/fetches.ts`, `FETCH_WORDS`). Under them it
   always says only the website's own address is counted, that each figure is an estimate, that
@@ -1836,9 +1840,9 @@ record_connection_sync(), once every read has worked
   come from: `counted`, `elsewhere` (another location with this website holds the property; it is named
   and no count is sent), or why there are none: `sample`, `not_on_plan`, `no_website`, `not_connected`,
   `broken`, `not_matched`, `waiting`. `VisitSources` (`apps/web/src/components/AnalyticsCounts.tsx`) gives
-  each source a section with its own total, tables and statement of what it leaves out, with one
-  sentence on why they differ where both have counts (`sourcesDiffer`), and adds nothing up. A location
-  with only the line looks as it did.
+  each source a column, side by side, with its own total, tables and statement of what it leaves out,
+  with one sentence on why they differ where both have counts (`sourcesDiffer`), and adds nothing up. A
+  location with only the line has its column alone.
 - **Removal takes the access back.** `removeConnection` posts the refresh token to Google's revoke
   endpoint, then deletes it here. One already gone counts as taken back; one Google could not be asked
   about is still deleted here, and the outcome says so. Google's notes on revoking suggest it can take
@@ -2370,8 +2374,11 @@ On the Overview tab each task card shows its draft (`TaskDraft`). The Website ta
 the same card, which for page copy shows it as a page, offers "Copy the page" and "Mark published"
 (which marks the task done) and, once marked, asks "Where is the page?". While the site is connected
 and the copy is written it says instead that Nearcited asks to publish the page, to be approved or
-changed on the Actions tab, and a page the product published shows "Published by Nearcited at" its
-link, with no Change or Remove. "Write a draft" asks for one; if the
+changed on the Actions tab, which its link opens, and a page the product published shows "Published by Nearcited at" its
+link, with no Change or Remove. A marked page task carries a "Published" chip and, under the line
+saying who marked it ("Marked done" or "Done by Nearcited", `markedDone`), the counts before and
+since as tiles: "Before", "Since" the day, and "Cited the page" once the page's address is kept and
+there are answers enough to say (`pageProof`, `apps/web/src/lib/pages.ts`). "Write a draft" asks for one; if the
 location has not said what the business does, the card asks first, under "What we do", and saves
 it to the location (`PATCH /api/locations/:id`) before asking. While a draft is `asked` the card says one
 is being written and the location page asks again every two seconds. A written draft is shown with a

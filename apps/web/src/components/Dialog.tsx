@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import type { Ask } from "../lib/dialog";
 
 interface DialogProps {
   /** Whether the dialog is showing. The page that opens it closes it, from `onConfirm` or `onCancel`. */
@@ -78,5 +79,39 @@ export function Dialog({
         </button>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * A step's question, asked in the page's dialog before the step goes ahead. Either answer closes
+ * it; only the step's own button goes ahead.
+ */
+export function Asking({
+  ask,
+  open,
+  destructive,
+  onClose,
+  onConfirm,
+}: {
+  ask: Ask;
+  open: boolean;
+  destructive?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={ask.title}
+      confirm={ask.confirm}
+      destructive={destructive}
+      onConfirm={() => {
+        onClose();
+        onConfirm();
+      }}
+      onCancel={onClose}
+    >
+      <p>{ask.body}</p>
+    </Dialog>
   );
 }

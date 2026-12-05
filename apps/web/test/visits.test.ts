@@ -6,8 +6,9 @@ import {
   COUNT_WORDS,
   formatDay,
   LINE_WORDS,
+  lineHeadline,
   lineStanding,
-  visitsOf,
+  REPLACE_KEY_ASK,
   visitsOffer,
   visitsShown,
 } from "../src/lib/visits";
@@ -79,8 +80,15 @@ describe("the words around the line", () => {
   });
 
   it("tell an owner what replacing the key costs before they do it", () => {
-    expect(LINE_WORDS.confirm).toMatch(/stops counting until you paste the new one/);
     expect(LINE_WORDS.replacing).toMatch(/counts nothing until you paste the new one/);
+  });
+
+  it("ask before the key is replaced, in today's question and sentence, on the step's own button", () => {
+    expect(REPLACE_KEY_ASK).toEqual({
+      title: "Replace the key?",
+      body: "The line on your site stops counting until you paste the new one in its place.",
+      confirm: "Replace the key",
+    });
   });
 });
 
@@ -133,15 +141,20 @@ describe("a location's visits as its page lays them out", () => {
 });
 
 describe("the words around the counts", () => {
-  it("say how many, in the singular for one", () => {
-    expect(visitsOf(1)).toBe("1 visit");
-    expect(visitsOf(1177)).toBe("1,177 visits");
-    expect(COUNT_WORDS.some(1)).toBe(
-      "Your site reported 1 visit from assistants in the last 30 days.",
-    );
+  it("say when the site reported no visit", () => {
     expect(COUNT_WORDS.none).toBe(
       "Your site has reported no visit from an assistant in the last 30 days.",
     );
+  });
+
+  it("give the line's total as a figure, with the words for it in the singular for one", () => {
+    expect(lineHeadline(63)).toEqual({ figure: "63", words: "visits in the last 30 days" });
+    expect(lineHeadline(1)).toEqual({ figure: "1", words: "visit in the last 30 days" });
+    expect(lineHeadline(1177)).toEqual({ figure: "1,177", words: "visits in the last 30 days" });
+  });
+
+  it("give no figure for no visit, which keeps its own sentence", () => {
+    expect(lineHeadline(0)).toBeNull();
   });
 
   it("say what the count leaves out and that it can be padded, and claim no cause", () => {

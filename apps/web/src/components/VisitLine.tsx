@@ -13,9 +13,11 @@ import {
   lineStanding,
   plansNeeded,
   plansQuery,
+  REPLACE_KEY_ASK,
   visitsOffer,
 } from "../lib/visits";
 import { VisitSources } from "./AnalyticsCounts";
+import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 
 interface VisitLineProps {
@@ -45,10 +47,8 @@ export function VisitLine({ location, allowances, onOpenSettings, readOnly }: Vi
   if (allowances === undefined || offer === "nowhere") return null;
 
   return (
-    <section className="visits" aria-labelledby="visits-title">
-      <div className="section-head">
-        <h2 id="visits-title">{LINE_WORDS.title}</h2>
-      </div>
+    <section className="card web-card" aria-labelledby="visits-title">
+      <h2 id="visits-title">{LINE_WORDS.title}</h2>
       {offer === "included" ? (
         <>
           <VisitSources locationId={location.id} />
@@ -56,7 +56,7 @@ export function VisitLine({ location, allowances, onOpenSettings, readOnly }: Vi
         </>
       ) : (
         <>
-          <p className="lede">
+          <p className="web-sub">
             {LINE_WORDS.notOnPlan}{" "}
             {account.data?.billing != null && <Link to="/pricing">See plans</Link>}
           </p>
@@ -91,6 +91,7 @@ function TheLine({ location, onOpenSettings, readOnly }: Omit<VisitLineProps, "a
   }, [answeredToday]);
 
   const { copied, copy } = useCopy();
+  const [asking, setAsking] = useState(false);
   const replace = useMutation({
     mutationFn: () => api.replaceSiteKey(location.id),
     onSuccess: (replaced) => queryClient.setQueryData(lineKey(location.id), replaced),
@@ -98,7 +99,8 @@ function TheLine({ location, onOpenSettings, readOnly }: Omit<VisitLineProps, "a
   const address = checkAddress(location.website);
 
   return (
-    <div className="paste-block">
+    <div className="paste-block web-inner">
+      <h3>{LINE_WORDS.line}</h3>
       <p>{LINE_WORDS.about}</p>
       {location.paused_by_plan ? (
         <p>{LINE_WORDS.paused}</p>
@@ -170,12 +172,17 @@ function TheLine({ location, onOpenSettings, readOnly }: Omit<VisitLineProps, "a
                     type="button"
                     className="secondary"
                     disabled={replace.isPending}
-                    onClick={() => {
-                      if (window.confirm(LINE_WORDS.confirm)) replace.mutate();
-                    }}
+                    onClick={() => setAsking(true)}
                   >
                     {LINE_WORDS.replace}
                   </button>
+                  <Asking
+                    ask={REPLACE_KEY_ASK}
+                    open={asking}
+                    destructive
+                    onClose={() => setAsking(false)}
+                    onConfirm={() => replace.mutate()}
+                  />
                   <span role="status">
                     {replace.isSuccess &&
                       "The key was replaced. Paste the new line into your site."}

@@ -245,22 +245,30 @@ test("replaces the key when its owner asks, and the line with the old one counts
   await expect(card(page)).toContainText("counts nothing until you paste the new one");
   const replace = card(page).getByRole("button", { name: "Replace the key" });
 
-  // Asked first, and nothing happens on a no.
-  page.once("dialog", (dialog) => dialog.dismiss());
+  // Asked first, in the page's own dialog, which starts on Cancel. Nothing happens on a no,
+  // whether Cancel or Escape says it.
+  const asked = page.getByRole("dialog", { name: "Replace the key?" });
   await replace.click();
+  await expect(asked).toBeVisible();
+  await expect(asked).toHaveAccessibleDescription(
+    "The line on your site stops counting until you paste the new one in its place.",
+  );
+  await expect(asked.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await asked.getByRole("button", { name: "Cancel" }).click();
+  await expect(asked).toBeHidden();
+  await replace.click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toBeHidden();
   await expect(shown).toHaveText(old);
   expect((await lineOf(locationId)).key).toBe(key);
 
-  let asked = "";
-  page.once("dialog", (dialog) => {
-    asked = dialog.message();
-    return dialog.accept();
-  });
   await replace.click();
+  await asked.getByRole("button", { name: "Replace the key" }).click();
+  await expect(asked).toBeHidden();
   await expect(
     card(page).getByText("The key was replaced. Paste the new line into your site."),
   ).toBeVisible();
-  expect(asked).toContain("stops counting until you paste the new one");
   const replaced = (await lineOf(locationId)).key;
   expect(replaced).not.toBe(key);
   await expect(shown).toHaveText(old.replace(key, replaced));
@@ -344,9 +352,7 @@ test("keeps what was counted readable after a plan stops counting, and counts no
   await signIn(page, account, websiteTab());
 
   await expect(card(page)).toContainText("Your plan does not count visits from assistants.");
-  await expect(card(page)).toContainText(
-    "Your site reported 6 visits from assistants in the last 30 days.",
-  );
+  await expect(card(page)).toContainText("6 visits in the last 30 days");
   await expect(
     card(page).getByRole("table", { name: "By assistant" }).getByRole("row").nth(1),
   ).toHaveText(/ChatGPT\s*6/);
@@ -390,12 +396,12 @@ test("shows what the site reported, by assistant, day and page, and what the cou
   ]);
   await page.reload();
 
-  await expect(card(page)).toContainText(
-    "Your site reported 7 visits from assistants in the last 30 days.",
-  );
+  await expect(card(page)).toContainText("7 visits in the last 30 days");
   await expect(card(page).getByRole("table", { name: "By assistant" }).getByRole("row")).toHaveText(
     [/Assistant\s*Visits/, /Claude\s*4/, /ChatGPT\s*2/, /Perplexity\s*1/],
   );
+  // By day and by page are folded under the assistants, each still a table with its caption.
+  await card(page).getByText("By day · By page landed on").click();
   await expect(card(page).getByRole("table", { name: "By day" }).getByRole("row")).toHaveText([
     /Day\s*Visits\s*From/,
     new RegExp(`${day(0)}\\s*3\\s*ChatGPT 2, Perplexity 1`),
@@ -430,9 +436,8 @@ test("says when a day reached the most that is counted, and counts the rest of a
   ]);
   await signIn(page, account, websiteTab());
 
-  await expect(card(page)).toContainText(
-    "Your site reported 1,177 visits from assistants in the last 30 days.",
-  );
+  await expect(card(page)).toContainText("1,177 visits in the last 30 days");
+  await card(page).getByText("By day · By page landed on").click();
   const days = card(page).getByRole("table", { name: "By day" }).getByRole("row");
   await expect(days.nth(2)).toContainText(
     "ChatGPT 1,000. 1,000 is the most counted in a day, so this day may have had more.",
@@ -458,7 +463,7 @@ test("fits the visits and the line on a phone @phone", async ({ page }) => {
     { ago: 1, assistant: "perplexity", path: "/", count: 1 },
   ]);
   await signIn(page, account, websiteTab());
-  await expect(card(page)).toContainText("Your site reported 3 visits from assistants");
+  await expect(card(page)).toContainText("3 visits in the last 30 days");
   await card(page).getByText("See the line").click();
   await card(page).getByText("Where that is in WordPress, Wix, Squarespace and Shopify").click();
   await expect(card(page).getByText("Shopify.", { exact: true })).toBeVisible();
@@ -484,7 +489,7 @@ test("shows the operator a customer's line and visits, and no way to replace its
   await expect(card(page).getByRole("link", { name: "Check the line" })).toBeVisible();
   await expect(card(page).getByText("Replace the key")).toHaveCount(0);
   // And what the customer's site reported.
-  await expect(card(page)).toContainText("Your site reported 5 visits from assistants");
+  await expect(card(page)).toContainText("5 visits in the last 30 days");
   await expect(
     card(page).getByRole("table", { name: "By assistant" }).getByRole("row").nth(1),
   ).toHaveText(/Claude\s*5/);

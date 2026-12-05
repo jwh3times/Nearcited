@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   COUNT_WORDS,
   formatDay,
+  lineHeadline,
   formatCount as number,
   type VisitsShown,
   visitsQuery,
@@ -36,9 +37,18 @@ export function VisitCounts({ locationId, kept = false }: VisitCountsProps) {
   const { total } = shown;
   if (!visitsWorthShowing(kept, total)) return null;
 
+  const headline = lineHeadline(total);
+
   return (
     <div className="visit-counts">
-      <p className="lede">{total === 0 ? COUNT_WORDS.none : COUNT_WORDS.some(total)}</p>
+      {headline ? (
+        <p className="web-total">
+          <span className="numeral web-big">{headline.figure}</span>{" "}
+          <span className="small muted">{headline.words}</span>
+        </p>
+      ) : (
+        <p className="lede">{COUNT_WORDS.none}</p>
+      )}
       {total > 0 && (
         <CountTables
           shown={shown}
@@ -57,7 +67,10 @@ export function VisitCounts({ locationId, kept = false }: VisitCountsProps) {
   );
 }
 
-/** The three tables of a source's counts: by assistant, by day and by page landed on. */
+/**
+ * The three tables of a source's counts: by assistant, and folded under it by day and by page
+ * landed on, each with its caption and headers.
+ */
 export function CountTables({
   shown,
   pages,
@@ -84,41 +97,44 @@ export function CountTables({
           </tr>
         ))}
       </Counted>
-      <Counted caption="By day" head={["Day", noun, "From"]}>
-        {shown.days.map((row) => (
-          <tr key={row.day}>
-            <td className="counts-cell counts-day">{formatDay(row.day)}</td>
-            <td className="counts-cell counts-number">{number(row.count)}</td>
-            <td className="counts-cell muted">
-              {row.from}
-              {row.full && `. ${COUNT_WORDS.full}`}
-            </td>
-          </tr>
-        ))}
-      </Counted>
-      <Counted
-        caption={
-          pages.length === PAGES_SHOWN
-            ? `By page landed on: the ${PAGES_SHOWN} with the most`
-            : "By page landed on"
-        }
-        head={["Page", noun]}
-      >
-        {pages.map((row) => (
-          <tr key={row.path}>
-            <td className="counts-cell counts-path mono">{row.path}</td>
-            <td className="counts-cell counts-number">{number(row.count)}</td>
-          </tr>
-        ))}
-        {otherPages > 0 && (
-          <tr>
-            <td className="counts-cell">
-              {otherPagesLabel} <span className="muted">{otherPagesAbout}</span>
-            </td>
-            <td className="counts-cell counts-number">{number(otherPages)}</td>
-          </tr>
-        )}
-      </Counted>
+      <details className="web-more">
+        <summary>{COUNT_WORDS.more}</summary>
+        <Counted caption="By day" head={["Day", noun, "From"]}>
+          {shown.days.map((row) => (
+            <tr key={row.day}>
+              <td className="counts-cell counts-day">{formatDay(row.day)}</td>
+              <td className="counts-cell counts-number">{number(row.count)}</td>
+              <td className="counts-cell muted">
+                {row.from}
+                {row.full && `. ${COUNT_WORDS.full}`}
+              </td>
+            </tr>
+          ))}
+        </Counted>
+        <Counted
+          caption={
+            pages.length === PAGES_SHOWN
+              ? `By page landed on: the ${PAGES_SHOWN} with the most`
+              : "By page landed on"
+          }
+          head={["Page", noun]}
+        >
+          {pages.map((row) => (
+            <tr key={row.path}>
+              <td className="counts-cell counts-path mono">{row.path}</td>
+              <td className="counts-cell counts-number">{number(row.count)}</td>
+            </tr>
+          ))}
+          {otherPages > 0 && (
+            <tr>
+              <td className="counts-cell">
+                {otherPagesLabel} <span className="muted">{otherPagesAbout}</span>
+              </td>
+              <td className="counts-cell counts-number">{number(otherPages)}</td>
+            </tr>
+          )}
+        </Counted>
+      </details>
     </>
   );
 }

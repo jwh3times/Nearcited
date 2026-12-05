@@ -52,6 +52,8 @@ describe("a location's found answers", () => {
   it("says it is what customers tapped, that anyone could, and that it is not a visit", () => {
     expect(FOUND_WORDS.tapped).toMatch(/tapped/);
     expect(FOUND_WORDS.anyone).toMatch(/anyone/i);
-    expect(FOUND_WORDS.apart).toMatch(/never added to the visits/);
+    expect(FOUND_WORDS.apart).toBe(
+      "Kept apart from the visits from assistants and never added: a customer counted here may also be one of them.",
+    );
   });
 });

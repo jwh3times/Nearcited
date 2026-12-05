@@ -173,6 +173,12 @@ export function LocationDetail() {
             readOnly={readOnly}
             onChanged={refresh}
             onOpenSettings={openSettings}
+            onOpenActions={() => {
+              // The page's draft may have landed since the actions were read, and with it the
+              // action that asks to publish it: read them again, so the tab is there to open.
+              queryClient.invalidateQueries({ queryKey: ["actions", id] });
+              openTab("actions");
+            }}
           />
         )}
         {tab === "answers" && <AnswersTab detail={detail.data} />}

@@ -12,6 +12,7 @@ import {
   type StandingPermission,
 } from "@nearcited/shared";
 import { api } from "./api";
+import type { Ask } from "./dialog";
 
 /** How often the page asks again while the worker is carrying something out. */
 const WAITING_MS = 2000;
@@ -142,13 +143,6 @@ export const approveAllLabel = (count: number): string =>
 /** What the record calls what was there: what it replaced once done, what was there otherwise. */
 export const replacedLabel = (action: Pick<Action, "status">): string =>
   action.status === "done" ? "What it replaced" : "What was there";
-
-/** A question the Actions tab asks before a step: the title, the sentence under it, the button. */
-export interface Ask {
-  title: string;
-  body: string;
-  confirm: string;
-}
 
 /** Whether a member may change what an action would put there before saying yes. */
 export const editable = (action: Pick<Action, "kind">): boolean =>

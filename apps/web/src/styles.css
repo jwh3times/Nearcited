@@ -2047,6 +2047,10 @@ button.ov-waiting-open {
     padding: 0.75rem 0;
   }
 
+  details.web-more > summary {
+    padding: 0.75rem 0;
+  }
+
   .vis-hero details.as-table summary {
     padding: 0.75rem 0;
   }
@@ -2354,8 +2358,7 @@ button.ov-waiting-open {
 .visit-counts {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: 0.75rem;
 }
 
 .counts-table {
@@ -2402,9 +2405,175 @@ button.ov-waiting-open {
   overflow-wrap: anywhere;
 }
 
-/* A second subject on a tab, under the first. */
-.visits {
-  margin-top: 2rem;
+/*
+ * The Website tab: the site's checks, the pages that answer prompts, the two ways of publishing
+ * side by side, the visits with each source in its own column, and the customers' found answers
+ * beside the fetches. Pairs and columns stack on a phone.
+ */
+
+.web {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.web-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.5rem;
+}
+
+.web-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.web-sub {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Two cards in a row. A pair with neither in it takes no room. */
+.web-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.web-pair:empty {
+  display: none;
+}
+
+.web-pair > .web-card {
+  flex: 1 1 26.25rem;
+}
+
+/* A part of a card set apart: a page task, a source's column, the line. */
+.web-inner {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--softer);
+}
+
+.web-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.125rem;
+}
+
+.web-columns > .web-inner {
+  flex: 1 1 23.75rem;
+}
+
+/* Where a column's numbers come from, over them. */
+h3.web-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.web-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+
+.web-big {
+  font-size: 2.25rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.web-task-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.web-task-title {
+  flex: 1 1 16rem;
+}
+
+/* A page Nearcited asks to publish, and where that is answered. */
+.web-note {
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  font-size: 0.875rem;
+}
+
+.web-done {
+  font-size: 0.875rem;
+}
+
+/* What the scans saw before the page went up, since, and how many answers cited it. */
+.web-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.25rem, 1fr));
+  gap: 0.625rem;
+}
+
+.web-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+
+.web-tile dt {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.web-tile dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* What a card's counts leave out, under a rule. */
+.web-foot {
+  max-width: 70ch;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.web-connected {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 0.875rem;
+}
+
+details.web-more > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.web-more .counts-table {
+  margin-top: 0.75rem;
 }
 
 .paste-actions {

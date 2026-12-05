@@ -9,6 +9,7 @@ import {
   type VisitLine,
 } from "@nearcited/shared";
 import { api } from "./api";
+import type { Ask } from "./dialog";
 
 /** The cache key of a location's line. */
 export const lineKey = (locationId: string) => ["line", locationId] as const;
@@ -91,6 +92,7 @@ export function lineStanding(line: Pick<VisitLine, "checked_on">): string {
 
 export const LINE_WORDS = {
   title: "Visits from assistants",
+  line: "The line",
   about:
     "Paste one line into your website and it counts the visitors who arrive from an AI assistant such as ChatGPT. It reports nothing about any other visitor, sets no cookie, and keeps nothing about anyone: only how many came, on which day, from which assistant, to which page.",
   copy: "Copy the line",
@@ -108,9 +110,14 @@ export const LINE_WORDS = {
   replace: "Replace the key",
   replacing:
     "The line carries a key that says the visits are yours. Anyone who reads your site's source can read it and send made-up visits. If the count looks wrong, replace the key: the line on your site then counts nothing until you paste the new one.",
-  confirm:
-    "Replace the key? The line on your site stops counting until you paste the new one in its place.",
 } as const;
+
+/** Asked before the key is replaced, in the words the browser's confirm used. */
+export const REPLACE_KEY_ASK: Ask = {
+  title: "Replace the key?",
+  body: "The line on your site stops counting until you paste the new one in its place.",
+  confirm: LINE_WORDS.replace,
+};
 
 /**
  * Where header code goes in the four site builders most small businesses use, in each one's own
@@ -145,10 +152,6 @@ export const BUILDERS: readonly { name: string; where: string }[] = [
 /** An assistant's name, or its key as it came where this build does not know the assistant. */
 export const assistantName = (assistant: string): string =>
   (VISIT_ASSISTANT_LABELS as Record<string, string>)[assistant] ?? assistant;
-
-/** How many, with the word for them: "1 visit", "12 visits". */
-export const visitsOf = (count: number) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? "visit" : "visits"}`;
 
 /** A location's visits as its page lays them out. */
 export interface VisitsShown {
@@ -193,10 +196,21 @@ export function visitsShown(visits: Pick<LocationVisits, "days">): VisitsShown {
   return { total: assistants.reduce((sum, row) => sum + row.count, 0), assistants, days };
 }
 
+/**
+ * The line's total as the figure that leads its column, with the words under it. The column's
+ * heading says the count is the line's on your site. No visit keeps its own sentence, which says
+ * the site reported none, so it has no figure.
+ */
+export function lineHeadline(total: number): { figure: string; words: string } | null {
+  if (total === 0) return null;
+  return {
+    figure: formatCount(total),
+    words: `${total === 1 ? "visit" : "visits"} in the last ${VISITS_SHOWN_DAYS} days`,
+  };
+}
+
 export const COUNT_WORDS = {
   none: `Your site has reported no visit from an assistant in the last ${VISITS_SHOWN_DAYS} days.`,
-  some: (total: number) =>
-    `Your site reported ${visitsOf(total)} from assistants in the last ${VISITS_SHOWN_DAYS} days.`,
   floor:
     "Read the count as at least this many. A visit is counted only where it says where it came from. Google's AI Overviews and AI Mode, and Copilot inside Bing, arrive as any search does and cannot be told apart. An assistant's app may say nothing of where a visitor came from, and a browser may block the line.",
   padded:
@@ -204,5 +218,6 @@ export const COUNT_WORDS = {
   full: `${MOST_VISITS_A_DAY.toLocaleString("en-US")} is the most counted in a day, so this day may have had more.`,
   otherPages: "Other pages",
   otherPagesAbout: "Visits to pages past the fiftieth of their day are counted together.",
+  more: "By day · By page landed on",
   days: "A day here is a day in UTC.",
 } as const;

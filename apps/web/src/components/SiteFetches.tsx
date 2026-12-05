@@ -100,23 +100,21 @@ export function SiteFetches({ location, base }: SiteFetchesProps) {
   }
 
   return (
-    <section className="visits" aria-labelledby="fetches-title">
-      <div className="section-head">
+    <section className="card web-card" aria-labelledby="fetches-title">
+      <div className="web-head">
         <h2 id="fetches-title">{FETCH_WORDS.title}</h2>
         {source.state === "counted" && <span className="mono">{source.zone}</span>}
       </div>
-      <div className="visit-counts">
-        <p className="muted">{FETCH_WORDS.about}</p>
-        {note}
-        {countsShown && (
-          <>
-            <p className="lede">{fetchesLede(shown)}</p>
-            <FetcherGroup title={FETCH_WORDS.assistants} fetchers={shown.assistant.fetchers} />
-            <FetcherGroup title={FETCH_WORDS.search} fetchers={shown.search.fetchers} />
-          </>
-        )}
-        <p className="footnote">{FETCH_WORDS.notCounted}</p>
-      </div>
+      <p className="web-sub">{FETCH_WORDS.about}</p>
+      {note}
+      {countsShown && (
+        <>
+          <p className="lede">{fetchesLede(shown)}</p>
+          <FetcherGroup title={FETCH_WORDS.assistants} fetchers={shown.assistant.fetchers} />
+          <FetcherGroup title={FETCH_WORDS.search} fetchers={shown.search.fetchers} />
+        </>
+      )}
+      <p className="web-foot">{FETCH_WORDS.notCounted}</p>
     </section>
   );
 }

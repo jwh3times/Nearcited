@@ -45,9 +45,7 @@ test("writes the copy for a page that answers a prompt, and counts the answers o
   await signIn(page, account, `/locations/${locationId}?tab=website`);
 
   await expect(page.getByRole("heading", { name: "Pages that answer your prompts" })).toBeVisible();
-  const task = page
-    .getByRole("listitem")
-    .filter({ hasText: `Publish a page that answers “${prompt}”` });
+  const task = page.getByRole("article", { name: `Publish a page that answers “${prompt}”` });
   await expect(task.getByText("1 of 1 left this month")).toBeVisible();
   // Not listed a second time with the other recommendations.
   await page.getByRole("tab", { name: "Overview" }).click();
@@ -87,10 +85,15 @@ test("writes the copy for a page that answers a prompt, and counts the answers o
   await expect(
     task.getByRole("link", { name: "https://joespizza.example/late-night-pizza" }),
   ).toBeVisible();
-  const proof = task.locator(".task-proof");
-  await expect(proof).toContainText(/^Marked done /);
-  await expect(proof).toContainText("Before: named in");
-  await expect(proof).toContainText("Since: too early to say. No answer to it yet.");
+  // Marked, and the scans before set beside those since, as tiles under the line saying who did it.
+  await expect(task.getByText("Published", { exact: true })).toBeVisible();
+  await expect(task.getByText(/^Marked done /)).toBeVisible();
+  await expect(task.getByRole("term")).toHaveText(["Before", /^Since \S/]);
+  await expect(task.getByRole("definition")).toHaveText([
+    /^Named in \d+ of \d+ answers? to this prompt\.$/,
+    "Too early to say. No answer to it yet.",
+  ]);
+  await expect(page.getByText(/so a change is not proof the page caused it\.$/)).toBeVisible();
 
   // It is kept.
   await page.reload();

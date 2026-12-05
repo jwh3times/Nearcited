@@ -78,10 +78,8 @@ export function HostedPages({
   const preview = answerHostname(label, location.website);
 
   return (
-    <section className="visits" aria-labelledby="hosted-title">
-      <div className="section-head">
-        <h2 id="hosted-title">{HOSTED_WORDS.title}</h2>
-      </div>
+    <section className="card web-card" aria-labelledby="hosted-title">
+      <h2 id="hosted-title">{HOSTED_WORDS.title}</h2>
       {subdomain ? (
         <div className="paste-block">
           {subdomain.status === "removing" ? (

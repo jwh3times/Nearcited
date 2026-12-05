@@ -163,9 +163,9 @@ test("puts the score first, and reads the website's counts once for the Overview
 
   await website.getByRole("button", { name: "Open the Website tab" }).click();
   await expect(page.getByRole("tab", { name: /Website/ })).toHaveAttribute("aria-selected", "true");
-  await expect(panel).toContainText(
-    "Your site reported 6 visits from assistants in the last 30 days.",
-  );
+  const visits = panel.getByRole("region", { name: "Visits from assistants" });
+  await expect(visits.getByRole("heading", { name: "From the line on your site" })).toBeVisible();
+  await expect(visits).toContainText("6 visits in the last 30 days");
   // The Website tab read the counts the Overview had already fetched, and asks for nothing more
   // once it has settled.
   await page.waitForLoadState("networkidle");
