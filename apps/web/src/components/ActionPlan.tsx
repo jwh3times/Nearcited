@@ -11,6 +11,8 @@ interface ActionPlanProps {
   readOnly?: boolean;
   /** Something to do the website step's work with, shown on that step: the block to paste. */
   websiteFix?: ReactNode;
+  /** What the plan is worked out from, under it. */
+  footnote: ReactNode;
 }
 
 /** A step's evidence. The links are pages the assistants cited, which their terms require shown. */
@@ -44,54 +46,56 @@ export function ActionPlan({
   onOpenTab,
   readOnly,
   websiteFix,
+  footnote,
 }: ActionPlanProps) {
   const [done, toggle] = useDone(locationId);
   const finished = steps.filter((step) => done.has(stepKey(step))).length;
 
   return (
-    <>
+    <section className="card ov-card" aria-labelledby="plan-title">
       <div className="section-head">
-        <h2>What to do next</h2>
+        <h2 id="plan-title">What to do next</h2>
         {!readOnly && (
           <span className="mono">
             {finished} of {steps.length} done
           </span>
         )}
       </div>
-      <ol className="steps">
+      <ol className="ov-plan">
         {steps.map((step) => {
           const place = STEP_PLACE[step.id];
           // The ticks live in the reader's browser, so the operator has none of the customer's.
           const ticked = !readOnly && done.has(stepKey(step));
           return (
-            <li key={step.id} className={`card step${ticked ? " done" : ""}`}>
+            <li key={step.id} className={`ov-step${ticked ? " done" : ""}`}>
               {!readOnly && (
                 <button
                   type="button"
-                  className="check"
+                  className="ov-tick"
                   aria-pressed={ticked}
                   aria-label={`Mark "${step.title}" as done`}
                   onClick={() => toggle(stepKey(step))}
                 >
-                  {ticked ? "✓" : ""}
+                  <span aria-hidden="true">✓</span>
                 </button>
               )}
-              <div className="step-body">
-                <div className="step-title">
+              <div className="ov-step-body">
+                <div className="ov-step-title">
                   <h3>{step.title}</h3>
-                  <span className="kind">{place.kind}</span>
+                  <span className="tag">{place.kind}</span>
                 </div>
-                <p>{step.summary}</p>
+                <p className="muted">{step.summary}</p>
                 <StepItems items={step.items} />
                 {step.id === "fix_website" && websiteFix}
                 <button type="button" className="go" onClick={() => onOpenTab(place.tab)}>
-                  {place.link} →
+                  {place.link} <span aria-hidden="true">→</span>
                 </button>
               </div>
             </li>
           );
         })}
       </ol>
-    </>
+      <p className="ov-foot">{footnote}</p>
+    </section>
   );
 }

@@ -8,12 +8,51 @@ import {
   VISITS_SHOWN_DAYS,
   type VisitLine,
 } from "@nearcited/shared";
+import { api } from "./api";
 
 /** The cache key of a location's line. */
 export const lineKey = (locationId: string) => ["line", locationId] as const;
 
 /** The cache key of a location's visits, added up. */
 export const visitsKey = (locationId: string) => ["visits", locationId] as const;
+
+/**
+ * How long a location's counts are kept as read before a page that shows them asks again. They
+ * change by the day, and the Overview and the Website tab both show them: opening one after the
+ * other reads what the first fetched.
+ */
+export const COUNTS_FRESH_MS = 300_000;
+
+/** A location's visits, added up: the one query the Overview and the Website tab both read. */
+export const visitsQuery = (locationId: string) => ({
+  queryKey: visitsKey(locationId),
+  queryFn: () => api.getVisits(locationId),
+  staleTime: COUNTS_FRESH_MS,
+});
+
+/** The plans on sale, which say whether another plan counts visits where this one does not. */
+export const plansQuery = {
+  queryKey: ["plans"],
+  queryFn: api.plans,
+  staleTime: COUNTS_FRESH_MS,
+} as const;
+
+/**
+ * Whether the plans on sale must be read to say where the organization's plan stands with visits:
+ * only where its own plan does not count them.
+ */
+export const plansNeeded = (allowances: Allowances | undefined): boolean =>
+  allowances !== undefined && visitsOffer(allowances, undefined) !== "included";
+
+/**
+ * Whether a location's visit counts are shown. Where the plan no longer counts them, what was
+ * counted while one did is shown, and nothing where none was: nobody is told that a site reported
+ * no visits when nothing was listening.
+ */
+export const visitsWorthShowing = (kept: boolean, total: number): boolean => !kept || total > 0;
+
+/** A count as the page writes it. */
+export const formatCount = (count: number) => count.toLocaleString("en-US");
 
 /** How often the page asks whether the line has answered, once its owner has gone to look. */
 export const LOOKING_MS = 3000;

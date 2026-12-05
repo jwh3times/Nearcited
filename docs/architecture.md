@@ -339,7 +339,11 @@ Each cell also carries its `history`, what each check in the window found (`name
 `not_shown`, oldest first), which the grid draws as a strip of dots, a dashed one for a search that
 showed nothing. The chart of the score over time on the location page plots
 each successful scan's `visibility_score` from `GET /api/locations/:id/scans`, on a fixed 0 to
-100 axis, and only for scans of the same kind as the latest one.
+100 axis, and only for scans of the same kind as the latest one. It sits in the score card at the
+head of the Overview (`apps/web/src/components/ScoreCard.tsx`), beside how many of the window's
+answers named the business (`windowRate`) and what the score was counted over: the window's scans
+and the surfaces its cells checked, in the usual order with Google's named once ("Last 7 scans ·
+ChatGPT, Claude, Google", or "Latest scan"; `windowChip`, `apps/web/src/lib/overview.ts`).
 
 Who else the checks named is counted over the same pool, once, in the API. The location route
 tallies the businesses named in every check of the window that showed something (`isCounted`),
@@ -906,7 +910,9 @@ and never what to do, and no model writes one.
   it does. The Overview tab lists them under "Alerts", above "What to do next". The drops one scan
   raised on one surface are one card (`groupAlerts`), because a surface that stops naming the
   business does so for every prompt at once; a first sighting and a phone number each stand alone.
-  Each says what was counted and since when, links to where its evidence is (a drop to the Prompts
+  Each is headed by its kind, "Dropped", "First sighting" (a business or a site) or "Phone number"
+  (`ALERT_KINDS`, `apps/web/src/lib/overview.ts`). Each says what was counted and since when,
+  links to where its evidence is (a drop to the Prompts
   tab, a business or a phone number to the Answers tab, a site to the Sources tab, and a site also
   to the page that was cited), and has a Dismiss that dismisses the whole card. On a phone number
   the button reads "This number is ours", since that is what dismissing it says. The locations
@@ -1170,6 +1176,16 @@ visits: one more for that location, day (UTC), assistant and page
   the check, and no way to replace the key. The counts come through `VisitSources`, which gives
   Google Analytics a section of its own where there is one to show (see "Sessions from assistants,
   read from Google Analytics"), and otherwise shows what is described here.
+- **The Overview gives the totals too.** Its "From your website" card (`WebsiteCard`,
+  `apps/web/src/components/OverviewSide.tsx`) says at least how many visits the line counted, about
+  how many times the assistants' fetchers read the site (see "Fetches of a business's own site";
+  the search engines' crawlers are left out) and how many of the website checks passed. Each
+  figure is there only where the Website tab shows it, under the same plan rules
+  (`websiteFigures`, `apps/web/src/lib/overview.ts`, which goes by `visitsWorthShowing` and
+  `fetchesInView`), and the card is left out where it would have none. It never adds Google
+  Analytics' sessions. The Overview and the Website tab read the counts through one query each
+  (`visitsQuery` in `apps/web/src/lib/visits.ts`, `fetchesQuery` in `apps/web/src/lib/fetches.ts`), kept as read for
+  five minutes (`COUNTS_FRESH_MS`), so opening one after the other asks each route once.
 - **`visits` is an allowance that is included or not.** It is in `allowance_kinds` (not counted)
   and `ALLOWANCE_KINDS`, and `VISITS_ALLOWANCE` is its key. Every paid plan includes it and the
   free plan does not (see "Tenancy"). Counting a visit takes nothing from a month.
@@ -1708,7 +1724,9 @@ record_connection_sync(), once every read has worked
   most, every count said as "about" (`apps/web/src/lib/fetches.ts`, `FETCH_WORDS`). Under them it
   always says only the website's own address is counted, that each figure is an estimate, that
   anyone can claim a fetcher's name and that a day is a day in UTC. On a plan that never counted
-  fetches it shows nothing; on one that stopped, what was counted. The Connections page has the
+  fetches it shows nothing; on one that stopped, what was counted (`fetchesInView`). The
+  Overview's "From your website" card gives the assistants' total under the same rule (see
+  "Visits from assistants"). The Connections page has the
   token form (`CLOUDFLARE_WORDS`) and, for each Cloudflare connection, its zones and the location
   each is counted for.
 - **`fetches` is an allowance that is included or not.** It is in `allowance_kinds` and
@@ -2194,7 +2212,10 @@ block is shown as code, with no text box),
 page asks again every couple of seconds. When the organization is held, a notice above the lists says
 so. A "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, says for each kind how many of the three needed count, offers the switch to an owner or admin once they do, and shows who gave a permission standing and when; a plan that does not include it is told so. The location switcher says how many are waiting at each location
 (`GET /api/organizations/:organizationId/actions/waiting`, asked every 30 seconds). The operator
-reading through an account sees the tab and has no buttons.
+reading through an account sees the tab and has no buttons. The Overview's "Waiting for your yes"
+card (`WaitingCard`, `apps/web/src/components/OverviewSide.tsx`) lists each waiting action by its
+summary, or says nothing is waiting, and leads to the tab; like the tab, it is left out where
+nothing was ever proposed (`waitingCard`, `apps/web/src/lib/overview.ts`).
 
 ## Drafts
 

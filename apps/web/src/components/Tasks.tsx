@@ -50,8 +50,8 @@ export function Tasks({ tasks, location, drafts, onChanged, readOnly }: TasksPro
   const offered = plans.data?.some((plan) => plan.allowances[DRAFTS_ALLOWANCE] !== undefined);
 
   return (
-    <>
-      <h3>Your tasks</h3>
+    <section className="card ov-card" aria-labelledby="tasks-title">
+      <h2 id="tasks-title">Your tasks</h2>
       {withoutDrafts && offered && (
         <p className="footnote">
           Your plan does not include drafts written for you.{" "}
@@ -62,11 +62,11 @@ export function Tasks({ tasks, location, drafts, onChanged, readOnly }: TasksPro
         {tasks.map((task) => {
           const lines = proof(task);
           return (
-            <li key={task.id} className="card also">
+            <li key={task.id} className="also ov-task">
               <div className="task-body">
                 <div className="step-title">
                   <h3>{task.title}</h3>
-                  <span className="kind">{KIND_LABELS[task.kind]}</span>
+                  <span className="tag">{KIND_LABELS[task.kind]}</span>
                 </div>
                 <p>{task.summary}</p>
                 <p>{task.detail}</p>
@@ -119,12 +119,12 @@ export function Tasks({ tasks, location, drafts, onChanged, readOnly }: TasksPro
           );
         })}
       </ul>
-      <p className="footnote">
+      <p className="ov-foot">
         The counts are what the scans saw before you marked a task done and what they have seen
         since. Answers vary from one asking to the next, so a change is not proof the task caused
         it.
       </p>
       <ErrorNote error={mark.error} />
-    </>
+    </section>
   );
 }

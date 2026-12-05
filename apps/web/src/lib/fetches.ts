@@ -5,9 +5,18 @@ import {
   PAGE_FETCHERS,
   type PageFetcher,
 } from "@nearcited/shared";
+import { api } from "./api";
+import { COUNTS_FRESH_MS } from "./visits";
 
 /** The cache key of a location's fetches, added up. */
 export const fetchesKey = (locationId: string) => ["fetches", locationId] as const;
+
+/** A location's fetches, added up: the one query the Overview and the Website tab both read. */
+export const fetchesQuery = (locationId: string) => ({
+  queryKey: fetchesKey(locationId),
+  queryFn: () => api.getFetches(locationId),
+  staleTime: COUNTS_FRESH_MS,
+});
 
 /** Where a Cloudflare API token is made. */
 export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
@@ -74,6 +83,27 @@ export function fetchesShown(
   return { assistant: group("assistant"), search: group("search") };
 }
 
+/**
+ * What a location's page shows of its fetches: null where it says nothing of them, which is on a
+ * plan that never counted them; otherwise the counts laid out, and whether they are shown or only
+ * a note of why there are none yet. The Website tab and the Overview both go by this.
+ */
+export function fetchesInView(
+  fetches: LocationFetches,
+): { shown: FetchesShown; countsShown: boolean } | null {
+  const { source } = fetches;
+  const shown = fetchesShown(fetches);
+  const counted = shown.assistant.total + shown.search.total > 0;
+  if (source.state === "not_on_plan" && !counted) return null;
+  return {
+    shown,
+    countsShown:
+      counted ||
+      source.state === "sample" ||
+      (source.state === "counted" && fetches.read_through !== null),
+  };
+}
+
 /** A count as Cloudflare's estimate is said: "about 1,240". */
 export const about = (count: number) => `about ${count.toLocaleString("en-US")}`;
 
@@ -87,6 +117,8 @@ export function fetchesLede(shown: FetchesShown): string {
     assistant.total,
   )} times, and search engines' crawlers ${about(search.total)} times.`;
 }
+
+const NO_LONGER_COUNTED = "Your plan no longer counts fetches.";
 
 export const FETCH_WORDS = {
   title: "Fetches of your website",
@@ -113,7 +145,8 @@ export const FETCH_WORDS = {
   elsewhereOtherSite: (zone: string, name: string, host: string) =>
     `${zone} is matched to ${name}, and a zone is counted for one location only, for its own website. So ${host} is not counted.`,
   brokenUnread: "The Cloudflare connection is not working, so nothing is read from it.",
-  notOnPlan: "Your plan no longer counts fetches. What was counted while it did is below.",
+  noLongerCounted: NO_LONGER_COUNTED,
+  notOnPlan: `${NO_LONGER_COUNTED} What was counted while it did is below.`,
   sample: "These are sample counts, made up. Nothing was read from Cloudflare.",
   byDay: "By day",
   pages: "Pages fetched most",

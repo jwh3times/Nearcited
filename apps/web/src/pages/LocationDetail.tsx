@@ -136,6 +136,8 @@ export function LocationDetail() {
           <OverviewTab
             detail={detail.data}
             trend={buildTrend(history.data ?? [])}
+            actions={actions.data}
+            allowances={organization?.allowances}
             readOnly={readOnly}
             onChanged={refresh}
             onOpenTab={openTab}

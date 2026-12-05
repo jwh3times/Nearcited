@@ -2,14 +2,13 @@ import { type Location, websiteDomain } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { api } from "../lib/api";
 import {
   about,
   FETCH_WORDS,
   type FetcherShown,
-  fetchesKey,
+  fetchesInView,
   fetchesLede,
-  fetchesShown,
+  fetchesQuery,
 } from "../lib/fetches";
 import { formatDay } from "../lib/visits";
 import { ErrorNote } from "./ErrorNote";
@@ -29,18 +28,15 @@ interface SiteFetchesProps {
  * location holds the zone, which one.
  */
 export function SiteFetches({ location, base }: SiteFetchesProps) {
-  const fetches = useQuery({
-    queryKey: fetchesKey(location.id),
-    queryFn: () => api.getFetches(location.id),
-  });
+  const fetches = useQuery(fetchesQuery(location.id));
   if (fetches.isPending) return null;
   if (fetches.isError) return <ErrorNote error={fetches.error} />;
 
   const { source } = fetches.data;
-  const shown = fetchesShown(fetches.data);
-  const counted = shown.assistant.total + shown.search.total > 0;
+  const view = fetchesInView(fetches.data);
   // A plan that never counted them says nothing of them.
-  if (source.state === "not_on_plan" && !counted) return null;
+  if (!view) return null;
+  const { shown, countsShown } = view;
   const host = websiteDomain(location.website) ?? "the website";
 
   let note: ReactNode = null;
@@ -102,10 +98,6 @@ export function SiteFetches({ location, base }: SiteFetchesProps) {
       }
       break;
   }
-  const showCounts =
-    counted ||
-    source.state === "sample" ||
-    (source.state === "counted" && fetches.data.read_through !== null);
 
   return (
     <section className="visits" aria-labelledby="fetches-title">
@@ -116,7 +108,7 @@ export function SiteFetches({ location, base }: SiteFetchesProps) {
       <div className="visit-counts">
         <p className="muted">{FETCH_WORDS.about}</p>
         {note}
-        {showCounts && (
+        {countsShown && (
           <>
             <p className="lede">{fetchesLede(shown)}</p>
             <FetcherGroup title={FETCH_WORDS.assistants} fetchers={shown.assistant.fetchers} />
