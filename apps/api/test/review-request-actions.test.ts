@@ -4,10 +4,11 @@ import {
   LocationSchema,
   OPT_OUT_SHOWN,
   OrganizationSchema,
+  RECEIPT_DROPS_DAYS,
   REVIEW_FORM_SHOWN,
   ReviewRequestSettingsSchema,
 } from "@nearcited/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { carryOutAction } from "../src/actions";
 import { sendActionNotices } from "../src/actions/notice";
 import { type Asking, askingKeys, proposeReviewRequests } from "../src/actions/review-requests";
@@ -178,6 +179,11 @@ beforeEach(() => {
     SCAN_QUEUE: { send: async () => {}, sendBatch: async () => {} },
   } as unknown as Env;
   sent = [];
+});
+
+// A test that sets the real clock gives it back, whether it passed or not.
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("a review request", () => {
@@ -355,14 +361,24 @@ describe("a review request", () => {
     await receipt(settings.receipt_address, location.id, "jane@example.org");
     await receipt(settings.receipt_address, location.id, "sam@example.org");
     db.now = "2026-11-04T03:31:00.000Z";
+    // The page counts drops by the day it is read, so the real clock reads the worker's day too.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(db.now);
+    const receiptsAt = async (daysLater: number) => {
+      vi.setSystemTime(Date.parse("2026-11-04T03:31:00.000Z") + daysLater * 86_400_000);
+      return LocationReceiptsSchema.parse(
+        await (await call(alice, "GET", `/locations/${location.id}/receipts`)).json(),
+      );
+    };
 
     expect(await proposeReviewRequests({ store: worker(), asking: await asking() })).toBe(1);
-    const read = LocationReceiptsSchema.parse(
-      await (await call(alice, "GET", `/locations/${location.id}/receipts`)).json(),
-    );
+    const read = await receiptsAt(0);
     expect(read.dropped).toEqual({ allowance_used: 1 });
     // The customer not asked is not kept.
     expect(read.contacts.map((contact) => contact.masked)).toEqual(["j•••@example.org"]);
+    // A drop is counted for RECEIPT_DROPS_DAYS days after its own, and not after them.
+    expect((await receiptsAt(RECEIPT_DROPS_DAYS)).dropped).toEqual({ allowance_used: 1 });
+    expect((await receiptsAt(RECEIPT_DROPS_DAYS + 1)).dropped).toEqual({});
   });
 
   it("offers no take-back once it was sent", async () => {
