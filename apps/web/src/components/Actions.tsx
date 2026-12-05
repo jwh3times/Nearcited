@@ -8,24 +8,32 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  type Ask,
   actionState,
   actionText,
   approvableTogether,
-  END_QUESTION,
+  approveAllLabel,
+  END_ASK,
   editable,
-  giveQuestion,
+  giveAsk,
   isMarkup,
   isPage,
+  kindTag,
   mayTakeBack,
+  NOTHING_WAS_THERE,
   pageAddress,
   permissionShown,
+  readyLine,
+  replacedLabel,
   standingLine,
-  TAKE_BACK_QUESTION,
+  TAKE_BACK_ASK,
+  TAKE_BACK_SAYS,
   whatItReplaced,
   writtenBy,
 } from "../lib/actions";
 import { api } from "../lib/api";
 import { formatDay } from "../lib/billing";
+import { Dialog } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 
 interface ActionsProps {
@@ -45,68 +53,112 @@ export function Actions({ actions, organizationId, onChanged, readOnly }: Action
   const shown = actions.permissions.filter(
     (permission) => permissionShown(permission, actions) !== null,
   );
+  const takenBack = (action: Action) =>
+    actions.record.some((later) => later.takes_back === action.id && later.status !== "failed");
+  const anyToTakeBack =
+    !readOnly && actions.record.some((action) => mayTakeBack(action, takenBack(action)));
   return (
-    <div className="stack">
+    <div className="acts">
       {actions.held && (
-        <p className="error" role="alert">
+        <p className="acts-held" role="alert">
           Nothing more is being carried out for your organization for now. Something was done more
           than {NOTICE_HOLD_HOURS} hours ago and its owners have not been told of it yet. What you
           have approved is kept, and is carried out once they have been.
         </p>
       )}
-      {shown.length > 0 && (
-        <section className="stack" aria-label="Standing permission">
-          <div className="section-head">
-            <h2>Standing permission</h2>
-            <span className="small">An owner's or admin's yes in advance, for every location.</span>
+      <div className="acts-columns">
+        <section className="acts-main" aria-label="Waiting for your yes">
+          <div className="acts-head">
+            <h2>Waiting for your yes</h2>
+            <p className="small muted">
+              Nothing here is done until someone in your organization approves it.
+            </p>
           </div>
-          {shown.map((permission) => (
-            <Permission
-              key={permission.kind}
-              permission={permission}
-              organizationId={organizationId}
-              mayChange={actions.may_change_permission && !readOnly}
-              onChanged={onChanged}
-            />
+          {actions.waiting.length === 0 && <p className="muted">Nothing is waiting.</p>}
+          {!readOnly && (
+            <ApproveAll requests={approvableTogether(actions.waiting)} onChanged={onChanged} />
+          )}
+          {actions.waiting.map((action) => (
+            <Proposal key={action.id} action={action} onChanged={onChanged} readOnly={readOnly} />
           ))}
         </section>
-      )}
-      <section className="stack" aria-label="Waiting for your yes">
-        <div className="section-head">
-          <h2>Waiting for your yes</h2>
-          <span className="small">
-            Nothing here is done until someone in your organization approves it.
-          </span>
-        </div>
-        {actions.waiting.length === 0 && <p className="muted">Nothing is waiting.</p>}
-        {!readOnly && (
-          <ApproveAll requests={approvableTogether(actions.waiting)} onChanged={onChanged} />
+
+        {shown.length > 0 && (
+          <section className="acts-side" aria-label="Standing permission">
+            <div className="acts-head">
+              <h2>Standing permission</h2>
+              <p className="small muted">
+                An owner's or admin's yes in advance, for every location.
+              </p>
+            </div>
+            {shown.map((permission) => (
+              <Permission
+                key={permission.kind}
+                permission={permission}
+                organizationId={organizationId}
+                mayChange={actions.may_change_permission && !readOnly}
+                onChanged={onChanged}
+              />
+            ))}
+          </section>
         )}
-        {actions.waiting.map((action) => (
-          <Proposal key={action.id} action={action} onChanged={onChanged} readOnly={readOnly} />
-        ))}
-      </section>
+      </div>
 
       {actions.record.length > 0 && (
-        <section className="stack" aria-label="What happened">
-          <div className="section-head">
+        <section className="card acts-history" aria-label="What happened">
+          <div className="acts-head">
             <h2>What happened</h2>
-            <span className="small">Everything that was proposed and what became of it.</span>
+            <p className="small muted">Everything that was proposed and what became of it.</p>
           </div>
-          {actions.record.map((action) => (
-            <Recorded
-              key={action.id}
-              action={action}
-              takenBack={actions.record.some(
-                (later) => later.takes_back === action.id && later.status !== "failed",
-              )}
-              onChanged={onChanged}
-              readOnly={readOnly}
-            />
-          ))}
+          <div className="acts-rows">
+            {actions.record.map((action) => (
+              <Recorded
+                key={action.id}
+                action={action}
+                takenBack={takenBack(action)}
+                onChanged={onChanged}
+                readOnly={readOnly}
+              />
+            ))}
+          </div>
+          {anyToTakeBack && <p className="acts-foot">{TAKE_BACK_SAYS}</p>}
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * A step's question, asked in the page's dialog before the step goes ahead. Either answer closes
+ * it; only the step's own button goes ahead.
+ */
+function Asking({
+  ask,
+  open,
+  destructive,
+  onClose,
+  onConfirm,
+}: {
+  ask: Ask;
+  open: boolean;
+  destructive?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={ask.title}
+      confirm={ask.confirm}
+      destructive={destructive}
+      onConfirm={() => {
+        onClose();
+        onConfirm();
+      }}
+      onCancel={onClose}
+    >
+      <p>{ask.body}</p>
+    </Dialog>
   );
 }
 
@@ -126,6 +178,7 @@ function Permission({
   mayChange: boolean;
   onChanged: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
   const give = useMutation({
     mutationFn: () => api.giveStandingPermission(organizationId, permission.kind),
     onSuccess: onChanged,
@@ -136,10 +189,14 @@ function Permission({
   });
   const doing = ACTION_KIND_DOING[permission.kind];
   return (
-    <article className="card action" aria-label={`Standing permission to ${doing}`}>
+    <article
+      className={`card act${permission.standing ? "" : " act-offer"}`}
+      aria-label={`Standing permission to ${doing}`}
+    >
       {permission.standing ? (
         <>
-          <h3 className="action-name">Done without asking: {doing}</h3>
+          <span className="tag ok">On</span>
+          <h3 className="act-name">Done without asking: {doing}</h3>
           <p className="small muted">{standingLine(permission.standing, formatDay)}</p>
           {mayChange && (
             <div className="button-row">
@@ -147,34 +204,39 @@ function Permission({
                 type="button"
                 className="secondary"
                 disabled={end.isPending}
-                onClick={() => {
-                  if (window.confirm(END_QUESTION)) end.mutate();
-                }}
+                onClick={() => setAsking(true)}
               >
                 {end.isPending ? "Switching off" : "Switch it off"}
               </button>
             </div>
           )}
+          <Asking
+            ask={END_ASK}
+            open={asking}
+            destructive
+            onClose={() => setAsking(false)}
+            onConfirm={() => end.mutate()}
+          />
         </>
       ) : (
         <>
-          <h3 className="action-name">Stop asking: {doing}?</h3>
+          <h3 className="act-name">Stop asking: {doing}?</h3>
           <p className="small muted">
             Three of these were approved as proposed and carried out. Nearcited can do the next ones
             without waiting for a yes, at every location of your organization, and tell your owners
             afterwards. You can switch it off at any time.
           </p>
           <div className="button-row">
-            <button
-              type="button"
-              disabled={give.isPending}
-              onClick={() => {
-                if (window.confirm(giveQuestion(permission.kind))) give.mutate();
-              }}
-            >
+            <button type="button" disabled={give.isPending} onClick={() => setAsking(true)}>
               {give.isPending ? "Giving permission" : "Do these without asking"}
             </button>
           </div>
+          <Asking
+            ask={giveAsk(permission.kind)}
+            open={asking}
+            onClose={() => setAsking(false)}
+            onConfirm={() => give.mutate()}
+          />
         </>
       )}
       <ErrorNote error={give.error ?? end.error} />
@@ -205,43 +267,49 @@ function Proposal({
     onSuccess: onChanged,
   });
   const busy = approve.isPending || decline.isPending;
+  const code = isMarkup(action);
 
   return (
-    <article className="card action" aria-label={action.summary}>
-      <h3 className="action-name">{action.summary}</h3>
-      <ul className="facts">
-        <li className={isMarkup(action) && action.seen?.text ? "action-pair-code" : undefined}>
-          <span>What is there now</span>
-          <Shown action={action} text={action.seen?.text ?? null} empty="Nothing" />
-        </li>
-      </ul>
-      {action.proposed_text !== null &&
-        (readOnly || !editable(action) ? (
-          <>
-            {!readOnly && (
-              <span className="small muted">What it would put there. {writtenBy(action)}.</span>
-            )}
-            <Shown action={action} text={action.proposed_text} empty="" block />
-          </>
-        ) : (
-          <label className="stack-tight">
-            <span className="small muted">What it would say. {writtenBy(action)}.</span>
-            <textarea
-              rows={isPage(action) ? 14 : 3}
-              value={text}
-              disabled={busy}
-              onChange={(event) => setText(event.target.value)}
-            />
-            {isPage(action) && (
-              <span className="small muted">
-                The first line is the page's title, and a line starting “## ” is a heading. It is
-                published at {pageAddress(action, text)}, with your business's name, address and
-                phone number added at the end.
-              </span>
-            )}
-          </label>
-        ))}
-      <p className="small muted">{actionState(action, formatDay)}</p>
+    <article className="card act" aria-label={action.summary}>
+      <div className="act-top">
+        <span className="tag">{kindTag(action.kind)}</span>
+        <span className="small muted">{actionState(action, formatDay)}</span>
+      </div>
+      <h3 className="act-name lead">{action.summary}</h3>
+      <div className={`act-pair${code ? " code" : ""}`}>
+        <div className="act-now">
+          <span className="act-label">What is there now</span>
+          <div className="act-was">
+            <Shown action={action} text={action.seen?.text ?? null} empty="Nothing" />
+          </div>
+        </div>
+        {action.proposed_text !== null &&
+          (readOnly || !editable(action) ? (
+            <div className="act-would">
+              {!readOnly && (
+                <span className="act-label">What it would put there. {writtenBy(action)}.</span>
+              )}
+              <Shown action={action} text={action.proposed_text} empty="" block />
+            </div>
+          ) : (
+            <label className="act-would">
+              <span className="act-label">What it would say. {writtenBy(action)}.</span>
+              <textarea
+                rows={isPage(action) ? 14 : 3}
+                value={text}
+                disabled={busy}
+                onChange={(event) => setText(event.target.value)}
+              />
+              {isPage(action) && (
+                <span className="small muted">
+                  The first line is the page's title, and a line starting “## ” is a heading. It is
+                  published at {pageAddress(action, text)}, with your business's name, address and
+                  phone number added at the end.
+                </span>
+              )}
+            </label>
+          ))}
+      </div>
       {!readOnly && !declining && (
         <div className="button-row">
           <button
@@ -262,9 +330,9 @@ function Proposal({
         </div>
       )}
       {!readOnly && declining && (
-        <>
-          <label className="stack-tight">
-            <span className="small muted">
+        <div className="act-decline">
+          <label>
+            <span className="act-label">
               Why not, if you want to say. It is kept with the record.
             </span>
             <input
@@ -276,19 +344,24 @@ function Proposal({
             />
           </label>
           <div className="button-row">
-            <button type="button" disabled={busy} onClick={() => decline.mutate()}>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={() => decline.mutate()}
+            >
               {decline.isPending ? "Declining" : "Decline it"}
             </button>
             <button
               type="button"
-              className="secondary"
+              className="act-back"
               disabled={busy}
               onClick={() => setDeclining(false)}
             >
               Back
             </button>
           </div>
-        </>
+        </div>
       )}
       <ErrorNote error={approve.error ?? decline.error} />
     </article>
@@ -308,22 +381,31 @@ function ApproveAll({ requests, onChanged }: { requests: Action[]; onChanged: ()
   });
   if (requests.length === 0) return null;
   return (
-    <div className="stack">
-      <div className="button-row">
-        <button type="button" disabled={approve.isPending} onClick={() => approve.mutate()}>
-          {approve.isPending
-            ? "Approving"
-            : `Approve all ${requests.length} review requests listed`}
-        </button>
+    <div className="acts-ready">
+      <div className="acts-ready-text">
+        <strong>{readyLine(requests.length)}</strong>
+        <span className="small muted">
+          Each is sent at 10:00 in this location's time zone the morning after the job, or the next
+          morning if that has passed.
+        </span>
       </div>
-      <p className="small muted">
-        Each is sent at 10:00 in this location's time zone the morning after the job, or the next
-        morning if that has passed.
-      </p>
+      <button type="button" disabled={approve.isPending} onClick={() => approve.mutate()}>
+        {approve.isPending ? "Approving" : approveAllLabel(requests.length)}
+      </button>
       <ErrorNote error={approve.error} />
     </div>
   );
 }
+
+/** How a record's mark reads at a glance: done, on its way, failed, or answered no or lapsed. */
+const TONES: Record<Action["status"], string> = {
+  proposed: "waiting",
+  approved: "waiting",
+  done: "done",
+  failed: "failed",
+  declined: "off",
+  lapsed: "off",
+};
 
 /** One action that has been answered or has lapsed: what it was, and what became of it. */
 function Recorded({
@@ -338,6 +420,7 @@ function Recorded({
   onChanged: () => void;
   readOnly?: boolean;
 }) {
+  const [asking, setAsking] = useState(false);
   const retry = useMutation({ mutationFn: () => api.retryAction(action.id), onSuccess: onChanged });
   const takeBack = useMutation({
     mutationFn: () => api.takeBackAction(action.id),
@@ -345,53 +428,63 @@ function Recorded({
   });
   const text = actionText(action);
   const replaced = whatItReplaced(action, formatDay);
+  const failed = action.status === "failed";
   return (
-    <article className="card action" aria-label={action.summary}>
-      <h3 className="action-name">{action.summary}</h3>
-      {text !== null && <Shown action={action} text={text} empty="" block />}
-      {text === null && action.takes_back !== null && (
-        <p>It took away what the earlier action had put there.</p>
-      )}
-      {replaced !== null && (
-        <ul className="facts">
-          <li className={isMarkup(action) && action.seen?.text ? "action-pair-code" : undefined}>
-            <span>{action.status === "done" ? "What it replaced" : "What was there"}</span>
+    <article className="act-row" aria-label={action.summary}>
+      <span className={`act-dot ${TONES[action.status]}`} aria-hidden="true" />
+      <div className="act-row-body">
+        <h3 className="act-name">{action.summary}</h3>
+        {text !== null && <Shown action={action} text={text} empty="" block />}
+        {text === null && action.takes_back !== null && (
+          <p>It took away what the earlier action had put there.</p>
+        )}
+        <p className={`act-status${failed ? " failed" : ""}`}>{actionState(action, formatDay)}</p>
+        {replaced !== null && (
+          <details className="act-replaced">
+            <summary>{replacedLabel(action)}</summary>
             {action.seen_dropped_at === null ? (
-              <Shown action={action} text={action.seen?.text ?? null} empty="Nothing" />
+              <Shown
+                action={action}
+                text={action.seen?.text ?? null}
+                empty={NOTHING_WAS_THERE}
+                block
+              />
             ) : (
-              <span>{replaced}</span>
+              <p>{replaced}</p>
             )}
-          </li>
-        </ul>
-      )}
-      <p className="small muted">{actionState(action, formatDay)}</p>
-      {action.status === "failed" && !readOnly && (
-        <div className="button-row">
-          <button
-            type="button"
-            className="secondary"
-            disabled={retry.isPending}
-            onClick={() => retry.mutate()}
-          >
-            {retry.isPending ? "Asking again" : "Try again"}
-          </button>
-        </div>
+          </details>
+        )}
+        <ErrorNote error={retry.error ?? takeBack.error} />
+      </div>
+      {failed && !readOnly && (
+        <button
+          type="button"
+          className="secondary"
+          disabled={retry.isPending}
+          onClick={() => retry.mutate()}
+        >
+          {retry.isPending ? "Asking again" : "Try again"}
+        </button>
       )}
       {mayTakeBack(action, takenBack) && !readOnly && (
-        <div className="button-row">
+        <>
           <button
             type="button"
             className="secondary"
             disabled={takeBack.isPending}
-            onClick={() => {
-              if (window.confirm(TAKE_BACK_QUESTION)) takeBack.mutate();
-            }}
+            onClick={() => setAsking(true)}
           >
             {takeBack.isPending ? "Asking" : "Take it back"}
           </button>
-        </div>
+          <Asking
+            ask={TAKE_BACK_ASK}
+            open={asking}
+            destructive
+            onClose={() => setAsking(false)}
+            onConfirm={() => takeBack.mutate()}
+          />
+        </>
       )}
-      <ErrorNote error={retry.error ?? takeBack.error} />
     </article>
   );
 }
@@ -412,7 +505,7 @@ function Shown({
   /** A paragraph of its own, rather than one side of a pair. */
   block?: boolean;
 }) {
-  if (text === null) return <span>{empty}</span>;
+  if (text === null) return block ? <p>{empty}</p> : <span>{empty}</span>;
   if (isMarkup(action)) {
     return (
       <pre className="action-code">

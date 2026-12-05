@@ -5,13 +5,20 @@ import {
   actionsQuery,
   actionText,
   approvableTogether,
+  approveAllLabel,
+  END_ASK,
   editable,
+  giveAsk,
   hasActions,
   isMarkup,
   isPage,
+  kindTag,
   mayTakeBack,
   pageAddress,
   permissionShown,
+  readyLine,
+  replacedLabel,
+  TAKE_BACK_ASK,
   whatItReplaced,
   writtenBy,
 } from "../src/lib/actions";
@@ -199,9 +206,9 @@ describe("actionState", () => {
 });
 
 describe("whatItReplaced", () => {
-  it("is what was there, or that nothing was", () => {
+  it("is what was there, or says in the record that nothing was", () => {
     expect(whatItReplaced(action({ seen: { text: "The old line" } }), day)).toBe("The old line");
-    expect(whatItReplaced(action({ seen: { text: null } }), day)).toBe("Nothing");
+    expect(whatItReplaced(action({ seen: { text: null } }), day)).toBe("Nothing was there.");
   });
 
   it("is nothing to show for an action that read nothing", () => {
@@ -396,5 +403,53 @@ describe("review requests on the Actions tab", () => {
         day,
       ),
     ).toBe("Lapsed on 2026-11-10: nobody answered within a week of the job.");
+  });
+});
+
+describe("what the Actions tab says about each proposal", () => {
+  it("tags a proposal with its kind", () => {
+    expect(kindTag("wordpress_page")).toBe("Publish a page");
+    expect(kindTag("hosted_page")).toBe("Publish a page");
+    expect(kindTag("review_request")).toBe("Review request");
+    expect(kindTag("wordpress_details")).toBe("Business details");
+    expect(kindTag("sample")).toBe("Sample listing");
+  });
+
+  it("says how many review requests are ready to approve at once, and its button says so too", () => {
+    expect(readyLine(3)).toBe("3 review requests are ready");
+    expect(approveAllLabel(3)).toBe("Approve all 3 review requests listed");
+  });
+
+  it("calls what was there what it replaced only once the action was done", () => {
+    expect(replacedLabel(action({ status: "done" }))).toBe("What it replaced");
+    expect(replacedLabel(action({ status: "failed" }))).toBe("What was there");
+    expect(replacedLabel(action({ status: "declined" }))).toBe("What was there");
+  });
+});
+
+describe("the questions the Actions tab asks first", () => {
+  it("asks before ending standing permission", () => {
+    expect(END_ASK).toEqual({
+      title: "Switch this off?",
+      body: "Anything of this kind not yet carried out waits for a yes again.",
+      confirm: "Switch it off",
+    });
+  });
+
+  it("asks before giving it, naming what it lets Nearcited do", () => {
+    expect(giveAsk("review_request")).toEqual({
+      title:
+        "Let Nearcited send review requests to your customers without waiting for a yes, at every location of your organization?",
+      body: "Your organization's owners are told of each one afterwards, and an owner or admin can switch this off at any time.",
+      confirm: "Do these without asking",
+    });
+  });
+
+  it("asks before taking an action back", () => {
+    expect(TAKE_BACK_ASK).toEqual({
+      title: "Take this back?",
+      body: "Nearcited will put back what was there before, as long as nobody has changed it since. Your organization's owners are told, as for anything else Nearcited does.",
+      confirm: "Take it back",
+    });
   });
 });
