@@ -172,6 +172,11 @@ dependency rewrites entries the change has nothing to do with. Start from `main`
 `pnpm-lock.yaml`, add only the new package's entries (its importer, its `packages:` entry and its
 `snapshots:` entry), and confirm with `pnpm install --frozen-lockfile`, the install CI runs.
 
+Bumping a package already there takes too many entries to write by hand: run `pnpm install`, then
+put back each `libc:` line from `main`'s lockfile in the same package entry, after its `os:` line
+(34 lines in #424). The lockfile's diff then touches no `libc:` line; confirm with
+`pnpm install --frozen-lockfile`.
+
 ## The companion's wiki
 
 The private companion's wiki is turned on but has no pages yet, so cloning `<repo>.wiki.git` answers
