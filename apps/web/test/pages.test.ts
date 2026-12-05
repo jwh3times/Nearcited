@@ -53,4 +53,20 @@ describe("what a page task's tiles say the scans saw", () => {
       cited: null,
     });
   });
+
+  it("says so where no answer to the prompt came before or since", () => {
+    expect(
+      pageProof(
+        {
+          before: { answers: 0, named: 0, cited: 0 },
+          since: { answers: 0, named: 0, cited: 0 },
+        },
+        "Oct 7, 2026",
+      ),
+    ).toEqual({
+      before: { label: "Before", value: "No answer to this prompt in the scans before." },
+      since: { label: "Since Oct 7, 2026", value: "Too early to say. No answer to it yet." },
+      cited: null,
+    });
+  });
 });
