@@ -10,7 +10,7 @@ import {
   sourcesDiffer,
 } from "../lib/analytics-visits";
 import { api } from "../lib/api";
-import { visitsQuery, visitsShown } from "../lib/visits";
+import { visitsQuery, visitsShown, visitsWorthShowing } from "../lib/visits";
 import { ErrorNote } from "./ErrorNote";
 import { CountTables, VisitCounts } from "./VisitCounts";
 
@@ -22,9 +22,8 @@ interface VisitSourcesProps {
 
 /**
  * A location's visits from assistants by where the numbers come from: the line on its site, and
- * its Google Analytics property, each in its own section with its own total and its own statement
- * of what it leaves out. The two are never added. A location with only the line has only what it
- * always had.
+ * its Google Analytics property, each in its own column with its own total and its own statement
+ * of what it leaves out. The two are never added. A location with only the line has one column.
  */
 export function VisitSources({ locationId, kept = false }: VisitSourcesProps) {
   const analytics = useQuery({
@@ -33,24 +32,35 @@ export function VisitSources({ locationId, kept = false }: VisitSourcesProps) {
   });
   const line = useQuery(visitsQuery(locationId));
 
+  const lineTotal = line.data ? visitsShown(line.data).total : 0;
+  // Where nothing listens any more, a line that counted nothing has no column: nobody is told a
+  // site reported no visits when nothing was there to count them. A failed read still shows, so
+  // the column can say so.
+  const lineShown = line.data ? visitsWorthShowing(kept, lineTotal) : !kept || line.isError;
   const total = analytics.data ? analyticsShown(analytics.data).total : 0;
-  if (!analytics.data || !analyticsVisible(analytics.data.source, total)) {
-    return (
-      <>
-        <VisitCounts locationId={locationId} kept={kept} />
-        <ErrorNote error={analytics.error} />
-      </>
-    );
-  }
-  const differ = sourcesDiffer(line.data ? visitsShown(line.data).total : 0, total);
+  const analyticsShownHere =
+    analytics.data !== undefined && analyticsVisible(analytics.data.source, total);
+  const differ = analyticsShownHere ? sourcesDiffer(lineTotal, total) : null;
+  if (!lineShown && !analyticsShownHere) return <ErrorNote error={analytics.error} />;
 
   return (
     <>
-      <h3 className="side-title">{ANALYTICS_WORDS.lineHeading}</h3>
-      <VisitCounts locationId={locationId} kept={kept} />
-      <h3 className="side-title">{ANALYTICS_WORDS.heading}</h3>
-      <AnalyticsCounts visits={analytics.data} />
-      {differ && <p className="footnote">{differ}</p>}
+      <div className="web-columns">
+        {lineShown && (
+          <div className="web-inner">
+            <h3 className="web-eyebrow">{ANALYTICS_WORDS.lineHeading}</h3>
+            <VisitCounts locationId={locationId} kept={kept} />
+          </div>
+        )}
+        {analyticsShownHere && (
+          <div className="web-inner">
+            <h3 className="web-eyebrow">{ANALYTICS_WORDS.heading}</h3>
+            <AnalyticsCounts visits={analytics.data} />
+          </div>
+        )}
+      </div>
+      {differ && <p className="web-foot">{differ}</p>}
+      <ErrorNote error={analytics.error} />
     </>
   );
 }

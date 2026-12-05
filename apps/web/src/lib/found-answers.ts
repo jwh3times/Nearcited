@@ -111,5 +111,5 @@ export const FOUND_WORDS = {
     "Anyone holding a request's link could tap anything, so take it as what customers say, not as a measure.",
   sample: "These answers are made up, as sample data: no customer was asked.",
   apart:
-    "It is kept apart from the visits from assistants and never added to the visits: a customer counted here may also be one of them.",
+    "Kept apart from the visits from assistants and never added: a customer counted here may also be one of them.",
 };

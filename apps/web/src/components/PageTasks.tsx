@@ -28,6 +28,8 @@ interface PageTasksProps {
    * subdomain, or nowhere.
    */
   publishesTo: "wordpress" | "hosted_pages" | null;
+  /** Opens the Actions tab, where a page Nearcited asks to publish is answered. */
+  onOpenActions: () => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export function PageTasks({
   onChanged,
   readOnly,
   publishesTo,
+  onOpenActions,
 }: PageTasksProps) {
   const mark = useMutation({
     mutationFn: ({ id, acted }: { id: string; acted: boolean }) =>
@@ -57,9 +60,9 @@ export function PageTasks({
   const isOwner = account.data?.billing != null;
 
   return (
-    <section className="page-tasks">
-      <h3>Pages that answer your prompts</h3>
-      <p className="lede">
+    <section className="card web-card" aria-labelledby="page-tasks-title">
+      <h2 id="page-tasks-title">Pages that answer your prompts</h2>
+      <p className="web-sub">
         No answer to these prompts named {location.name}. A page on your own site that answers one
         in plain words gives an assistant something of yours to read for it.
       </p>
@@ -69,77 +72,80 @@ export function PageTasks({
           write.
         </p>
       )}
-      <ul className="steps">
-        {tasks.map((task) => {
-          const lines = pageProof(task);
-          return (
-            <li key={task.id} className="card also">
-              <div className="task-body">
-                <div className="step-title">
-                  <h3>{task.title}</h3>
-                </div>
-                <p>{task.summary}</p>
-                <TaskDraft
-                  task={task}
-                  location={location}
-                  standing={drafts}
-                  readOnly={readOnly}
-                  isOwner={isOwner}
-                  onChanged={onChanged}
-                />
-                {publishesTo && task.open && !task.page && task.draft?.text && (
-                  <p className="task-proof">
-                    Nearcited asks to publish this page{" "}
-                    {publishesTo === "wordpress"
-                      ? "on your WordPress site"
-                      : "on your answer subdomain"}
-                    . Approve it, or change it first, on the Actions tab.
-                  </p>
-                )}
-                {task.acted_at && (
-                  <PageAddress
-                    task={task}
-                    location={location}
-                    readOnly={readOnly}
-                    onChanged={onChanged}
-                  />
-                )}
-                {task.acted_at && lines && (
-                  <p className="task-proof">
-                    {markedDone(task, formatDate(task.acted_at))}
-                    <br />
-                    {lines.before}
-                    <br />
-                    {lines.since}
-                    {lines.cited && (
-                      <>
-                        <br />
-                        {lines.cited}
-                      </>
-                    )}
-                  </p>
-                )}
-                {fetchesLine(task.fetches) && (
-                  <p className="task-proof">{fetchesLine(task.fetches)}</p>
-                )}
-              </div>
+      {tasks.map((task) => {
+        const day = task.acted_at ? formatDate(task.acted_at) : null;
+        const tiles = day ? pageProof(task, day) : null;
+        return (
+          <article key={task.id} className="web-inner" aria-labelledby={`page-task-${task.id}`}>
+            <div className="web-task-head">
+              <h3 id={`page-task-${task.id}`} className="web-task-title">
+                {task.title}
+              </h3>
+              {task.acted_at && <span className="tag ok">Published</span>}
               {!readOnly && !task.acted_by_action && (
-                <div className="row-actions">
-                  <button
-                    type="button"
-                    className={task.acted_at ? "link" : "secondary"}
-                    disabled={mark.isPending}
-                    onClick={() => mark.mutate({ id: task.id, acted: !task.acted_at })}
-                  >
-                    {task.acted_at ? "Undo" : "Mark published"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className={task.acted_at ? "link" : "secondary"}
+                  disabled={mark.isPending}
+                  onClick={() => mark.mutate({ id: task.id, acted: !task.acted_at })}
+                >
+                  {task.acted_at ? "Undo" : "Mark published"}
+                </button>
               )}
-            </li>
-          );
-        })}
-      </ul>
-      <p className="footnote">
+            </div>
+            <p>{task.summary}</p>
+            <TaskDraft
+              task={task}
+              location={location}
+              standing={drafts}
+              readOnly={readOnly}
+              isOwner={isOwner}
+              onChanged={onChanged}
+            />
+            {publishesTo && task.open && !task.page && task.draft?.text && (
+              <p className="web-note">
+                Nearcited asks to publish this page{" "}
+                {publishesTo === "wordpress"
+                  ? "on your WordPress site"
+                  : "on your answer subdomain"}
+                . Approve it, or change it first, on the{" "}
+                <button type="button" className="link" onClick={onOpenActions}>
+                  Actions tab
+                </button>
+                .
+              </p>
+            )}
+            {task.acted_at && (
+              <PageAddress
+                task={task}
+                location={location}
+                readOnly={readOnly}
+                onChanged={onChanged}
+              />
+            )}
+            {day && tiles && (
+              <>
+                <p className="web-done">{markedDone(task, day)}</p>
+                <dl className="web-tiles">
+                  {[tiles.before, tiles.since, tiles.cited].map(
+                    (tile) =>
+                      tile && (
+                        <div key={tile.label} className="web-tile">
+                          <dt>{tile.label}</dt>
+                          <dd>{tile.value}</dd>
+                        </div>
+                      ),
+                  )}
+                </dl>
+              </>
+            )}
+            {fetchesLine(task.fetches) && (
+              <p className="small muted">{fetchesLine(task.fetches)}</p>
+            )}
+          </article>
+        );
+      })}
+      <p className="web-foot">
         The counts are what the scans saw of each prompt before you marked its page published and
         what they have seen since. Answers vary from one asking to the next, so a change is not
         proof the page caused it.

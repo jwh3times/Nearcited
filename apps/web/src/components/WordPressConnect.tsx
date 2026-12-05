@@ -95,16 +95,18 @@ export function WordPressConnect({
   const verdict = check.data?.verdict;
 
   return (
-    <section className="visits" aria-labelledby="wordpress-title">
-      <div className="section-head">
-        <h2 id="wordpress-title">Publish to your WordPress site</h2>
-      </div>
+    <section className="card web-card" aria-labelledby="wordpress-title">
+      <h2 id="wordpress-title">Publish to your WordPress site</h2>
       {connected ? (
-        <p className="lede">
-          Connected to {connected.external_label}. Nothing on it changes until somebody here
-          approves it. The account is managed on the{" "}
-          <Link to={`${base}/connections`}>Connections</Link> page.
-        </p>
+        <>
+          <p className="web-connected">
+            <span className="tag ok">Connected</span> {connected.external_label}
+          </p>
+          <p className="lede">
+            Nothing on it changes until somebody here approves it. The account is managed on the{" "}
+            <Link to={`${base}/connections`}>Connections</Link> page.
+          </p>
+        </>
       ) : reading ? (
         <p className="lede" role="status">
           Your site is connected. Reading it now; this takes a moment.

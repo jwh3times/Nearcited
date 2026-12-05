@@ -8,7 +8,6 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
-  type Ask,
   actionState,
   actionText,
   approvableTogether,
@@ -33,7 +32,7 @@ import {
 } from "../lib/actions";
 import { api } from "../lib/api";
 import { formatDay } from "../lib/billing";
-import { Dialog } from "./Dialog";
+import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 
 interface ActionsProps {
@@ -125,40 +124,6 @@ export function Actions({ actions, organizationId, onChanged, readOnly }: Action
         </section>
       )}
     </div>
-  );
-}
-
-/**
- * A step's question, asked in the page's dialog before the step goes ahead. Either answer closes
- * it; only the step's own button goes ahead.
- */
-function Asking({
-  ask,
-  open,
-  destructive,
-  onClose,
-  onConfirm,
-}: {
-  ask: Ask;
-  open: boolean;
-  destructive?: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <Dialog
-      open={open}
-      title={ask.title}
-      confirm={ask.confirm}
-      destructive={destructive}
-      onConfirm={() => {
-        onClose();
-        onConfirm();
-      }}
-      onCancel={onClose}
-    >
-      <p>{ask.body}</p>
-    </Dialog>
   );
 }
 

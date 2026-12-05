@@ -37,9 +37,9 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
   if (!foundVisible(Boolean(asking.data?.settings), counted)) return null;
 
   return (
-    <div className="visit-counts">
-      <h3 className="side-title">{FOUND_WORDS.heading}</h3>
-      <p className="lede">
+    <section className="card web-card" aria-labelledby="found-title">
+      <h2 id="found-title">{FOUND_WORDS.heading}</h2>
+      <p className="web-sub">
         {shown.answered === 0 ? FOUND_WORDS.none : FOUND_WORDS.some(shown.answered)}
       </p>
       {counted > 0 && (
@@ -71,9 +71,8 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
       )}
       {found.data.sample_data && <p className="footnote">{FOUND_WORDS.sample}</p>}
       <p className="footnote">{FOUND_WORDS.tapped}</p>
-      <p className="footnote">
-        {FOUND_WORDS.anyone} {FOUND_WORDS.apart}
-      </p>
-    </div>
+      <p className="footnote">{FOUND_WORDS.anyone}</p>
+      <p className="web-foot">{FOUND_WORDS.apart}</p>
+    </section>
   );
 }
