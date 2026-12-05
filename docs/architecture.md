@@ -2203,14 +2203,20 @@ A decision about what the product may change on a business's site is in
   (`getSampleLine`, `setSampleLine`; the terms are read by the functions above, as their owner).
 
 The Actions tab of the location page (`?tab=actions`) is there once the location has an action,
-and carries the count of those waiting. It lists what is waiting, each with what is there now, the
+and carries the count of those waiting. What is waiting comes first, with a "Standing permission"
+section beside it (below it on a narrow screen), and the record of what happened in one card under
+both. Each waiting action carries a tag naming its kind (`kindTag`, `apps/web/src/lib/actions.ts`),
+and shows what is there now ("Nothing" where nothing is), the
 text it would put there and who wrote it (editable for a kind that allows it, where the button then reads "Approve as changed"; the details
 block is shown as code, with no text box),
-"Approve" and "Decline" with a reason of up to 200 characters, and below it the record, newest first
-(at most 100 actions in all), with "Try again" on a failed one and "Take it back", behind a confirmation, on a done one of a kind that can be taken back. An approved review request says when it goes ("Goes on <day>, at 10:00 in this location's time zone."). The record shows what an action replaced ("What it replaced", or
-"What was there" for one that was not done), or "No longer kept" once it was dropped. While an action is approved the
+"Approve" and "Decline" with a reason of up to 200 characters. Where two or more review requests
+wait, a line above them says "N review requests are ready" beside "Approve all N review requests
+listed". The record runs newest first
+(at most 100 actions in all), with "Try again" on a failed one and "Take it back" on a done one of a kind that can be taken back. An approved review request says when it goes ("Goes on <day>, at 10:00 in this location's time zone."). The record keeps what an action replaced behind a disclosure ("What it replaced", or
+"What was there" for one that was not done), which says "Nothing was there." where nothing was, or "No longer kept" once it was dropped. While
+anything in the record may be taken back, a line under it says what taking back does. While an action is approved the
 page asks again every couple of seconds. When the organization is held, a notice above the lists says
-so. A "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, says for each kind how many of the three needed count, offers the switch to an owner or admin once they do, and shows who gave a permission standing and when; a plan that does not include it is told so. The location switcher says how many are waiting at each location
+so. The "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, offers the switch for a kind to an owner or admin once three of it count, on a plan that includes it, and shows to everybody who gave a permission standing and when, marked "On"; a kind with neither is not shown. Giving standing permission, switching it off and taking an action back are each asked first in the page's dialog (`docs/agents/ui.md`): the question is its title, the sentence under it its body (`giveAsk`, `END_ASK`, `TAKE_BACK_ASK`), its button is the step's own, and Cancel or Escape backs out with nothing done. The location switcher says how many are waiting at each location
 (`GET /api/organizations/:organizationId/actions/waiting`, asked every 30 seconds). The operator
 reading through an account sees the tab and has no buttons. The Overview's "Waiting for your yes"
 card (`WaitingCard`, `apps/web/src/components/OverviewSide.tsx`) lists each waiting action by its

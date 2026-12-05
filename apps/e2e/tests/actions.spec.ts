@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { type Account, api, createAccount, onPlan, scanFinished, signIn } from "../support/account";
+import {
+  type Account,
+  api,
+  createAccount,
+  grantRole,
+  onPlan,
+  scanFinished,
+  signIn,
+} from "../support/account";
 
 const LINE = "Joe's Pizza in Raleigh: open every day. Call ahead for large orders.";
 const SUMMARY = "Set the opening line of Sample listing: Riverside";
@@ -8,7 +16,11 @@ const SUMMARY = "Set the opening line of Sample listing: Riverside";
  * An account with a location matched to a sample account, and the action the worker proposed
  * for it. Set up through the API, as the Connections test covers doing it by hand.
  */
-async function withProposal(): Promise<{ account: Account; locationId: string }> {
+async function withProposal(): Promise<{
+  account: Account;
+  organizationId: string;
+  locationId: string;
+}> {
   const account = await createAccount();
   const organization = await api<{ id: string }>(account, "POST", "/organizations", {
     name: "Raleigh Pizza Group",
@@ -51,7 +63,7 @@ async function withProposal(): Promise<{ account: Account; locationId: string }>
       { timeout: 30_000 },
     )
     .toBe(1);
-  return { account, locationId: location.id };
+  return { account, organizationId: organization.id, locationId: location.id };
 }
 
 /**
@@ -161,6 +173,8 @@ test("takes back what was done, after asking, and keeps both in the record", asy
     .click();
   const done = page.getByRole("article", { name: SUMMARY, exact: true });
   await expect(done).toContainText("Done on", { timeout: 30_000 });
+  // Done, it may be taken back; only a failed one is tried again.
+  await expect(done.getByRole("button", { name: "Try again" })).toHaveCount(0);
   // The record says what taking back does, while something may be.
   const says =
     "Nearcited will put back what was there before, as long as nobody has changed it since. Your organization's owners are told, as for anything else Nearcited does.";
@@ -216,6 +230,32 @@ test("lets a member say no, with a reason that is kept, and does nothing", async
       .getByRole("region", { name: "What happened" })
       .getByText("as long as nobody has changed it since")
       .filter({ visible: true }),
+  ).toHaveCount(0);
+});
+
+test("shows the operator a customer's actions with nothing to answer and nothing to take back", async ({
+  page,
+}) => {
+  const { account, organizationId, locationId } = await withProposal();
+  const [waiting] = (await actionsAt(account, locationId)).waiting;
+  await api(account, "POST", `/actions/${waiting?.id}/approve`, {});
+  await expect
+    .poll(async () => (await actionsAt(account, locationId)).record[0]?.status, {
+      timeout: 30_000,
+    })
+    .toBe("done");
+
+  const operator = await createAccount();
+  await api(operator, "POST", "/organizations", { name: "The operator's own" });
+  await grantRole(operator, "operator");
+  await signIn(page, operator, `/operator/o/${organizationId}/locations/${locationId}?tab=actions`);
+
+  // The record is there to read, and nothing in it is offered to change.
+  const happened = page.getByRole("region", { name: "What happened" });
+  await expect(happened.getByRole("article", { name: SUMMARY })).toContainText("Done on");
+  await expect(happened.getByRole("button")).toHaveCount(0);
+  await expect(
+    happened.getByText("as long as nobody has changed it since").filter({ visible: true }),
   ).toHaveCount(0);
 });
 
