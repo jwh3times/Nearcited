@@ -59,6 +59,51 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
   await expect(panel.locator("mark").first()).toHaveText("Joe's Pizza");
 });
 
+test("filters the answers by surface and by whether they named the business", async ({ page }) => {
+  await signIn(page, account, `${locationPath}?tab=answers`);
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText(/^The latest answer to each prompt and keyword/)).toBeVisible();
+  const chips = panel.getByRole("group", { name: "Show" });
+  const all = chips.getByRole("button", { name: "All" });
+  const answers = panel.getByRole("figure");
+  const tagged = (tag: string) => answers.getByText(tag, { exact: true });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  const total = await answers.count();
+  expect(total).toBeGreaterThan(1);
+
+  // Named and Not named split the answers between them.
+  await chips.getByRole("button", { name: "Named", exact: true }).click();
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await expect(tagged("Not named")).toHaveCount(0);
+  const named = await answers.count();
+  await expect(tagged("Named")).toHaveCount(named);
+  await chips.getByRole("button", { name: "Not named" }).click();
+  await expect(tagged("Named")).toHaveCount(0);
+  await expect(answers).toHaveCount(total - named);
+
+  // A surface on its own narrows them, and each answer left is that surface's.
+  await all.click();
+  const surface = chips.getByRole("button").nth(1);
+  const label = (await surface.textContent()) ?? "";
+  await surface.click();
+  await expect(surface).toHaveAttribute("aria-pressed", "true");
+  await expect(answers.filter({ hasNotText: new RegExp(`^${label}`) })).toHaveCount(0);
+  const onSurface = await answers.count();
+  expect(onSurface).toBeGreaterThan(0);
+  expect(onSurface).toBeLessThan(total);
+
+  // With Not named beside it, only that surface's answers that didn't name the business are left.
+  await chips.getByRole("button", { name: "Not named" }).click();
+  await expect(surface).toHaveAttribute("aria-pressed", "true");
+  await expect(tagged("Named")).toHaveCount(0);
+  await expect(answers.filter({ hasNotText: new RegExp(`^${label}`) })).toHaveCount(0);
+
+  await all.click();
+  await expect(answers).toHaveCount(total);
+  // Every answer keeps the pages it cited.
+  await expect(panel.getByText(/^Sources:/).first()).toBeVisible();
+});
+
 test("counts the active prompts and the failed site checks on their tabs", async ({ page }) => {
   const locationId = locationPath.replace("/locations/", "");
   await withUncheckedDetails(account, locationId);

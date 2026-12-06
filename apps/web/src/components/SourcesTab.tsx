@@ -13,7 +13,7 @@ export function SourcesTab({ scanWindow }: { scanWindow: LocationDetail["window"
   // With only the business's own site cited, there is no kind to explain.
   const legend = kindLegend(sources);
   return (
-    <div className="sources">
+    <div className="sources-tab">
       <div className="sources-head">
         <h2>Where the answers come from</h2>
         <p className="sources-sub">
