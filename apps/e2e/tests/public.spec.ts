@@ -19,6 +19,50 @@ for (const [path, heading] of [
   });
 }
 
+// Every section each policy has today, so a redraw cannot drop one.
+for (const [path, sections] of [
+  [
+    "/privacy",
+    [
+      "Who this is from",
+      "What we collect",
+      "What we use it for",
+      "Who else handles it",
+      "Where it is kept, and for how long",
+      "Your choices",
+      "Security",
+      "Children",
+      "Changes",
+    ],
+  ],
+  [
+    "/terms",
+    [
+      "The agreement",
+      "What the service does",
+      "Your account",
+      "What you may not do",
+      "What you put in, and what comes out",
+      "Reports about a business",
+      "Plans and payment",
+      "The software",
+      "Ending it",
+      "No warranty",
+      "Limit of liability",
+      "Law and disputes",
+      "Changes to these terms",
+      "Contact",
+    ],
+  ],
+  ["/bot", ["What it is", "What it reads", "What it keeps", "How to stop it"]],
+] as const) {
+  test(`keeps every section of ${path}`, async ({ page }) => {
+    await page.goto(path);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 2 })).toHaveText([...sections]);
+  });
+}
+
 test("links the policies from the sign-in page", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "privacy policy" }).click();

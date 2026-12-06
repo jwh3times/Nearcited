@@ -128,13 +128,16 @@ function Report({ audit }: { audit: PublicAudit }) {
             <div className="bar ink">
               <i style={{ width: `${audit.score ?? 0}%` }} />
             </div>
-            <p>
+            <p className="audit-named">
               Named in{" "}
-              <span className="soft-ok">
+              <strong>
                 {named} of {answers}
-              </span>{" "}
-              answers. 0 means never named; 100 means named first every time. Being named lower in a
-              list counts for less.
+              </strong>{" "}
+              answers.
+            </p>
+            <p>
+              0 means never named; 100 means named first every time. Being named lower in a list
+              counts for less.
             </p>
           </div>
         )}
@@ -142,8 +145,10 @@ function Report({ audit }: { audit: PublicAudit }) {
 
       {answers > 0 && (
         <>
-          <section>
-            <h2 className="h-lg">How often you were named</h2>
+          <section aria-labelledby="audit-named-h">
+            <h2 id="audit-named-h" className="h-lg">
+              How often you were named
+            </h2>
             {(pending || unfinished) && (
               <p className="intro" role="status">
                 {pending
@@ -151,40 +156,44 @@ function Report({ audit }: { audit: PublicAudit }) {
                   : "Some questions could not be checked, so this report covers only the ones below that have results."}
               </p>
             )}
-            <div className="gtable-scroll">
-              <div
-                className="gtable stacks"
-                style={
-                  { "--cols": columns, "--min": `${15 + surfaces.length * 13.75}rem` } as never
-                }
-              >
-                <div className="gtable-head">
-                  <span>Question</span>
-                  {surfaces.map((surface) => (
-                    <span key={surface}>{SURFACE_LABELS[surface]}</span>
-                  ))}
-                </div>
-                {audit.prompts.map((prompt, index) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: prompts are a fixed, ordered list, and two may read the same.
-                  <div key={index} className="gtable-row">
-                    <span>“{prompt.text}”</span>
+            <div className="card audit-panel">
+              <div className="gtable-scroll">
+                <div
+                  className="gtable stacks"
+                  style={
+                    { "--cols": columns, "--min": `${15 + surfaces.length * 13.75}rem` } as never
+                  }
+                >
+                  <div className="gtable-head">
+                    <span>Question</span>
                     {surfaces.map((surface) => (
-                      <Labelled key={surface} label={SURFACE_LABELS[surface]}>
-                        <Rate
-                          cell={prompt.cells?.find((cell) => cell.surface === surface)}
-                          waiting={pending && prompt.cells === null}
-                        />
-                      </Labelled>
+                      <span key={surface}>{SURFACE_LABELS[surface]}</span>
                     ))}
                   </div>
-                ))}
+                  {audit.prompts.map((prompt, index) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: prompts are a fixed, ordered list, and two may read the same.
+                    <div key={index} className="gtable-row">
+                      <span>“{prompt.text}”</span>
+                      {surfaces.map((surface) => (
+                        <Labelled key={surface} label={SURFACE_LABELS[surface]}>
+                          <Rate
+                            cell={prompt.cells?.find((cell) => cell.surface === surface)}
+                            waiting={pending && prompt.cells === null}
+                          />
+                        </Labelled>
+                      ))}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </section>
 
           {audit.action_plan.length > 0 && (
-            <section>
-              <h2 className="h-lg">What to do next</h2>
+            <section aria-labelledby="audit-next-h">
+              <h2 id="audit-next-h" className="h-lg">
+                What to do next
+              </h2>
               <p className="intro">
                 Worked out from the answers and from a check of the website, both set out below.
                 Nothing here is guaranteed to change an answer; each step says what was seen, so a
@@ -192,7 +201,7 @@ function Report({ audit }: { audit: PublicAudit }) {
               </p>
               <ol className="audit-steps">
                 {audit.action_plan.map((step, index) => (
-                  <li key={step.id} className="audit-step">
+                  <li key={step.id} className="card audit-step">
                     <span className="numeral" aria-hidden="true">
                       {index + 1}
                     </span>
@@ -210,11 +219,13 @@ function Report({ audit }: { audit: PublicAudit }) {
           {(competitors.length > 0 || audit.site) && (
             <div className="audit-pair">
               {competitors.length > 0 && (
-                <section>
-                  <h2 className="h-sm">Who else was named</h2>
+                <section className="card audit-side" aria-labelledby="audit-others-h">
+                  <h2 id="audit-others-h" className="h-sm">
+                    Who else was named
+                  </h2>
                   <ul className="bars">
                     {competitors.map((competitor) => (
-                      <li key={competitor.name}>
+                      <li key={competitor.name} className="bars-item">
                         <span className="ellipsis">{competitor.name}</span>
                         <span className="bar">
                           <i style={{ width: `${(competitor.count / answers) * 100}%` }} />
@@ -227,8 +238,10 @@ function Report({ audit }: { audit: PublicAudit }) {
                 </section>
               )}
               {audit.site && (
-                <section>
-                  <h2 className="h-sm">Your website</h2>
+                <section className="card audit-side" aria-labelledby="audit-site-h">
+                  <h2 id="audit-site-h" className="h-sm">
+                    Your website
+                  </h2>
                   <SiteChecklist site={audit.site} />
                 </section>
               )}
@@ -236,14 +249,18 @@ function Report({ audit }: { audit: PublicAudit }) {
           )}
 
           {audit.sources.length > 0 && (
-            <section>
-              <h2 className="h-sm">Where the answers came from</h2>
+            <section aria-labelledby="audit-sources-h">
+              <h2 id="audit-sources-h" className="h-lg">
+                Where the answers came from
+              </h2>
               <p className="intro">
                 The sites the assistants read before answering. They mostly repeat what these pages
                 say, so a site that is read often, in answers that never name {audit.business_name},
                 is the first place to check the listing.
               </p>
-              <SourceTable sources={audit.sources} answers={answers} />
+              <div className="card audit-panel">
+                <SourceTable sources={audit.sources} answers={answers} />
+              </div>
             </section>
           )}
 
@@ -252,11 +269,11 @@ function Report({ audit }: { audit: PublicAudit }) {
       )}
 
       <footer className="audit-cta">
-        <div>
-          <h2>Watch this change, every day.</h2>
+        <div className="audit-cta-text">
+          <h2>Watch this change over time.</h2>
           <p className="audit-cta-note">
-            Nearcited asks these questions every day and shows whether the answer is changing. This
-            report is available until {day.format(new Date(audit.expires_at))}.
+            Nearcited asks these questions on a schedule and shows whether the answer is changing.
+            This report is available until {day.format(new Date(audit.expires_at))}.
           </p>
         </div>
         <a href="/">Track {audit.business_name}</a>
@@ -269,7 +286,7 @@ function Rate({ cell, waiting }: { cell: AuditCell | undefined; waiting: boolean
   if (!cell) return <span className="small muted">{waiting ? "Asking" : "Not checked"}</span>;
   if (cell.mentions === 0) {
     return (
-      <span className="none mono">
+      <span className="tag danger audit-none">
         <span className="ring" aria-hidden="true" />
         Not named in {cell.checks}
       </span>
@@ -278,12 +295,10 @@ function Rate({ cell, waiting }: { cell: AuditCell | undefined; waiting: boolean
   const best = cell.positions.length > 0 ? Math.min(...cell.positions) : null;
   return (
     <span className="acell">
-      <span className="top">
-        <RateCell rate={cell.mentions / cell.checks} chip>
-          {`Named in ${cell.mentions} of ${cell.checks}`}
-        </RateCell>
-        {best !== null && `As high as #${best}`}
-      </span>
+      <RateCell rate={cell.mentions / cell.checks} chip>
+        {`Named in ${cell.mentions} of ${cell.checks}`}
+      </RateCell>
+      {best !== null && <span className="small muted">As high as #{best}</span>}
     </span>
   );
 }
@@ -297,10 +312,12 @@ function Answers({ audit }: { audit: PublicAudit }) {
   );
   if (quotes.length === 0) return null;
   return (
-    <section>
-      <h2 className="h-sm">What they said</h2>
+    <section aria-labelledby="audit-said-h">
+      <h2 id="audit-said-h" className="h-lg">
+        What they said
+      </h2>
       <p className="intro">One answer of the {audit.samples} for each question and assistant.</p>
-      <div className="quotes">
+      <div className="quotes audit-quotes">
         {quotes.map(({ key, prompt, cell }) => (
           <Quote
             key={key}
