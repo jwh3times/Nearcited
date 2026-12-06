@@ -2,6 +2,7 @@ import type { Me, Organization } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
+import { waitingActionsQuery } from "../lib/actions";
 import { api } from "../lib/api";
 import { switcherFor } from "../lib/appbar";
 import { brokenConnections, connectionsQuery, hasConnectionsPage } from "../lib/connections";
@@ -47,12 +48,7 @@ export function Shell({ me, organization, children }: ShellProps) {
   const connections = useQuery(connectionsQuery(organization.id));
   const broken = brokenConnections(connections.data);
   // How many actions wait for a yes at each location, so the switcher can say where to look.
-  const waiting = useQuery({
-    queryKey: ["actions-waiting", organization.id],
-    queryFn: () => api.waitingActions(organization.id),
-    // The worker proposes on its own time, so this is asked again now and then.
-    refetchInterval: 30_000,
-  });
+  const waiting = useQuery(waitingActionsQuery(organization.id));
   const home = base || "/";
   const locations = useQuery({
     queryKey: ["locations", organization.id],
