@@ -16,8 +16,9 @@ import {
   tierOf,
 } from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, Fragment, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { Dialog } from "../components/Dialog";
 import { ErrorNote } from "../components/ErrorNote";
 import { Field } from "../components/Field";
 import { Members } from "../components/Members";
@@ -78,8 +79,12 @@ export function AccountSettings({
     },
   });
   const billing = account.data?.billing ?? null;
-  // Billing is told to an owner alone. The operator and a test account take nothing away.
-  const mayTakeItsData = billing !== null && !organization.is_test && platformRole === null;
+  // The plans and the way back from checkout are offered to the owner, and a test organization
+  // pays for nothing.
+  // Billing is told to an owner alone.
+  const ownsBilling = billing !== null && !organization.is_test;
+  // The operator and a test account take nothing away.
+  const mayTakeItsData = ownsBilling && platformRole === null;
   // The plan, its limits and what is paused all come from elsewhere, so read them again
   // whenever billing has been.
   // biome-ignore lint/correctness/useExhaustiveDependencies: billing being read again is the trigger
@@ -96,44 +101,43 @@ export function AccountSettings({
         </div>
       </div>
 
-      <div className="settings">
-        <div className="settings-column">
+      {ownsBilling && <Returning billing={billing} returning={returning} />}
+
+      <div className="set">
+        <div className="set-main">
           <RenameOrganization key={organization.id} organization={organization} />
           <Members organization={organization} role={role} userId={userId} />
         </div>
 
-        <div className="settings-side">
-          <div className="card side-card">
-            <h3 className="side-title">Your plan{plan ? `: ${plan.name}` : ""}</h3>
-            <ul className="facts">
-              <li>
-                <span>Locations</span>
-                <span>
-                  {locations.data ? `${locations.data.length} of ` : ""}
-                  {organization.max_locations}
-                </span>
-              </li>
-              <li>
-                <span>Prompts and keywords</span>
-                <span>{organization.max_queries_per_location} per location</span>
-              </li>
-              <li>
-                <span>Scheduled scans</span>
-                <span>{every === 1 ? "Daily" : `Every ${every} days`}</span>
-              </li>
-              <li>
-                <span>Scans run by hand</span>
-                <span>
-                  {account.data ? `${account.data.manual_scans_used} of ` : ""}
-                  {organization.max_manual_scans_per_month} this month
-                </span>
-              </li>
-              <li>
-                <span>Report by email</span>
-                <span>
-                  {organization.emails_report ? "After each scheduled scan" : "Not included"}
-                </span>
-              </li>
+        <div className="set-side">
+          <section className="card set-card" aria-labelledby="acct-plan-title">
+            <div className="set-head">
+              <h2 id="acct-plan-title" className="set-title">
+                Your plan{plan ? `: ${plan.name}` : ""}
+              </h2>
+              {ownsBilling && (
+                <Link to="/pricing" className="acct-plans">
+                  {billing.subscribed ? "Change plan or locations" : "See plans and prices"}
+                </Link>
+              )}
+            </div>
+            <dl className="acct-facts">
+              <dt>Locations</dt>
+              <dd>
+                {locations.data ? `${locations.data.length} of ` : ""}
+                {organization.max_locations}
+              </dd>
+              <dt>Prompts and keywords</dt>
+              <dd>{organization.max_queries_per_location} per location</dd>
+              <dt>Scheduled scans</dt>
+              <dd>{every === 1 ? "Daily" : `Every ${every} days`}</dd>
+              <dt>Scans run by hand</dt>
+              <dd>
+                {account.data ? `${account.data.manual_scans_used} of ` : ""}
+                {organization.max_manual_scans_per_month} this month
+              </dd>
+              <dt>Report by email</dt>
+              <dd>{organization.emails_report ? "After each scheduled scan" : "Not included"}</dd>
               {allowanceFacts(
                 organization.allowances,
                 organization.max_locations,
@@ -142,24 +146,22 @@ export function AccountSettings({
                 // Stronger is said beside the assistants it is on, below.
                 .filter((fact) => fact.key !== STRONGER_MODELS_ALLOWANCE)
                 .map((fact) => (
-                  <li key={fact.key}>
-                    <span>{fact.name}</span>
-                    <span>{fact.value}</span>
-                  </li>
+                  <Fragment key={fact.key}>
+                    <dt>{fact.name}</dt>
+                    <dd>{fact.value}</dd>
+                  </Fragment>
                 ))}
-              <li>
-                <span>Checked on</span>
-                <span>
-                  {organization.surfaces
-                    ? listOf(
-                        organization.surfaces.map((surface) =>
-                          surfaceWithTier(surface, tierOf(organization, surface)),
-                        ),
-                      )
-                    : "Everything that is set up"}
-                </span>
-              </li>
-            </ul>
+              <dt>Checked on</dt>
+              <dd>
+                {organization.surfaces
+                  ? listOf(
+                      organization.surfaces.map((surface) =>
+                        surfaceWithTier(surface, tierOf(organization, surface)),
+                      ),
+                    )
+                  : "Everything that is set up"}
+              </dd>
+            </dl>
             {plan && plan.assistants < PLAN_ASSISTANTS.length && (
               <AssistantChooser
                 key={organization.id}
@@ -192,26 +194,56 @@ export function AccountSettings({
               organization={organization}
               billing={billing}
               loaded={account.isSuccess}
-              returning={returning}
               planName={(key) =>
                 plans.data?.find((candidate) => candidate.key === key)?.name ?? key
               }
             />
             <ErrorNote error={account.error} />
-          </div>
+          </section>
 
           {mayTakeItsData && <YourData organization={organization} />}
 
-          <div className="card side-card">
-            <h3 className="side-title">Signed in</h3>
-            <p>{email ?? "No email on file"}</p>
+          <section className="card set-card" aria-labelledby="acct-signed-title">
+            <h2 id="acct-signed-title" className="set-side-title">
+              Signed in
+            </h2>
+            <p className="acct-email">{email ?? "No email on file"}</p>
             <button type="button" className="secondary" onClick={() => supabase?.auth.signOut()}>
               Sign out
             </button>
-          </div>
+          </section>
         </div>
       </div>
     </main>
+  );
+}
+
+/**
+ * Coming back from checkout or from changing plan: said at the top of the page, where it is seen
+ * first.
+ */
+function Returning({ billing, returning }: { billing: OwnersBilling; returning: string | null }) {
+  if (returning === "cancelled") {
+    return (
+      <p className="acct-banner" role="status">
+        Checkout was cancelled. Nothing changed.
+      </p>
+    );
+  }
+  const thanks =
+    returning === "subscribed"
+      ? billing.subscribed
+        ? "Thank you. Your subscription has started."
+        : "Thank you. Your plan will change here in a moment."
+      : returning === "changed"
+        ? "Thank you. Your new plan shows here in a moment."
+        : null;
+  if (thanks === null) return null;
+  return (
+    <p className="acct-banner ok" role="status">
+      <span aria-hidden="true">✓ </span>
+      {thanks}
+    </p>
   );
 }
 
@@ -233,9 +265,11 @@ function YourData({ organization }: { organization: Organization }) {
     },
   });
   return (
-    <div className="card side-card">
-      <h3 className="side-title">Your data</h3>
-      <p>
+    <section className="card set-card" aria-labelledby="acct-data-title">
+      <h2 id="acct-data-title" className="set-side-title">
+        Your data
+      </h2>
+      <p className="set-sub">
         Download everything this organization holds: a spreadsheet for each list, and all of it in
         one file another tool can read.
       </p>
@@ -249,13 +283,14 @@ function YourData({ organization }: { organization: Organization }) {
       </button>
       <ErrorNote error={download.error} />
       <CloseAccount organization={organization} />
-    </div>
+    </section>
   );
 }
 
 /**
- * Closing the account: what goes and what stays, said before anything is done, and the name typed
- * out to say the owner means it. The worker does the closing; the owner is signed out at once.
+ * Closing the account: what goes and what stays, said in a dialog before anything is done, and
+ * the name typed out to say the owner means it. The worker does the closing; the owner is signed
+ * out at once.
  */
 function CloseAccount({ organization }: { organization: Organization }) {
   const navigate = useNavigate();
@@ -269,69 +304,82 @@ function CloseAccount({ organization }: { organization: Organization }) {
     },
   });
   const named = typed.trim() === organization.name.trim();
+  // Kept, it starts over: what was typed is not left there for next time. A request already
+  // sent goes on, and the dialog says so if it is opened again.
+  const keep = () => {
+    setOpen(false);
+    setTyped("");
+    if (!close.isPending) close.reset();
+  };
+  const submit = () => {
+    if (named && !close.isPending) close.mutate();
+  };
 
-  if (!open) {
-    return (
+  return (
+    <div className="acct-closing">
       <button type="button" className="danger" onClick={() => setOpen(true)}>
         Close this account
       </button>
-    );
-  }
-  return (
-    <form
-      className="closing"
-      aria-label="Close this account"
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        if (named) close.mutate();
-      }}
-    >
-      <h4>Close this account</h4>
-      <p>
-        Closing deletes {organization.name} and everything in it, then your sign-in. It cannot be
-        undone. Download everything first if you want to keep any of it.
-      </p>
-      <ul>
-        <li>A paid plan is cancelled at once. The rest of this month is not refunded.</li>
-        <li>
-          Every connection is removed: Nearcited takes back its access to your WordPress site, and
-          stops serving your answer subdomain.
-        </li>
-        <li>What Nearcited added to your WordPress site stays there until you remove it.</li>
-        <li>Everyone else in the organization keeps their own sign-in and is sent a short note.</li>
-        <li>
-          Kept afterwards: what Nearcited paid its providers for your checks, with nothing to say
-          whose they were; Nearcited's record of changes it made to your plan; Stripe's record of
-          your payments; and for 30 days a one-way fingerprint of your email, so a new account made
-          with it does not get another free first scan.
-        </li>
-      </ul>
-      <Field
-        label={`Type ${organization.name} to confirm`}
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        autoComplete="off"
-      />
-      <div className="closing-actions">
-        <button type="submit" className="danger" disabled={!named || close.isPending}>
-          {close.isPending ? "Closing" : "Close the account"}
-        </button>
-        <button type="button" className="secondary" onClick={() => setOpen(false)}>
-          Keep it
-        </button>
-      </div>
-      <ErrorNote error={close.error} />
-    </form>
+      <Dialog
+        open={open}
+        title="Close this account"
+        confirm={close.isPending ? "Closing" : "Close the account"}
+        dismiss="Keep it"
+        destructive
+        ready={named}
+        busy={close.isPending}
+        onConfirm={submit}
+        onCancel={keep}
+      >
+        <form
+          className="acct-close-form"
+          onSubmit={(event: FormEvent) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <p>
+            Closing deletes {organization.name} and everything in it, then your sign-in. It cannot
+            be undone. Download everything first if you want to keep any of it.
+          </p>
+          <ul>
+            <li>A paid plan is cancelled at once. The rest of this month is not refunded.</li>
+            <li>
+              Every connection is removed: Nearcited takes back its access to your WordPress site,
+              and stops serving your answer subdomain.
+            </li>
+            <li>What Nearcited added to your WordPress site stays there until you remove it.</li>
+            <li>
+              Everyone else in the organization keeps their own sign-in and is sent a short note.
+            </li>
+            <li>
+              Kept afterwards: what Nearcited paid its providers for your checks, with nothing to
+              say whose they were; Nearcited's record of changes it made to your plan; Stripe's
+              record of your payments; and for 30 days a one-way fingerprint of your email, so a new
+              account made with it does not get another free first scan.
+            </li>
+          </ul>
+          <Field
+            label={`Type ${organization.name} to confirm`}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            autoComplete="off"
+          />
+          <ErrorNote error={close.error} />
+        </form>
+      </Dialog>
+    </div>
   );
 }
+
+/** What billing the owner is told: never anyone else. */
+type OwnersBilling = NonNullable<Awaited<ReturnType<typeof api.organizationAccount>>["billing"]>;
 
 interface BillingProps {
   organization: Organization;
   /** Null for anyone but the owner. */
-  billing: NonNullable<Awaited<ReturnType<typeof api.organizationAccount>>["billing"]> | null;
+  billing: OwnersBilling | null;
   loaded: boolean;
-  /** How the owner came back from checkout or from changing plan, if they just did. */
-  returning: string | null;
   planName: (key: string) => string;
 }
 
@@ -339,7 +387,7 @@ interface BillingProps {
  * The way to the plans and to the payment provider's account pages. Only the owner is offered
  * either: a member reads what the plan allows and is told who decides.
  */
-function Billing({ organization, billing, loaded, returning, planName }: BillingProps) {
+function Billing({ organization, billing, loaded, planName }: BillingProps) {
   const queryClient = useQueryClient();
   const portal = useMutation({
     mutationFn: () => api.billingPortal(organization.id),
@@ -356,18 +404,7 @@ function Billing({ organization, billing, loaded, returning, planName }: Billing
 
   const warning = billingWarning(billing.status);
   return (
-    <>
-      {returning === "subscribed" && (
-        <p role="status">
-          {billing.subscribed
-            ? "Thank you. Your subscription has started."
-            : "Thank you. Your plan will change here in a moment."}
-        </p>
-      )}
-      {returning === "cancelled" && <p role="status">Checkout was cancelled. Nothing changed.</p>}
-      {returning === "changed" && (
-        <p role="status">Thank you. Your new plan shows here in a moment.</p>
-      )}
+    <div className="acct-billing">
       {billing.pending && (
         <>
           <p role="status">
@@ -412,9 +449,6 @@ function Billing({ organization, billing, loaded, returning, planName }: Billing
       {!billing.available && !billing.subscribed && (
         <p>Subscriptions are not available here yet.</p>
       )}
-      <Link to="/pricing">
-        {billing.subscribed ? "Change plan or locations" : "See plans and prices"}
-      </Link>
       {billing.has_customer && (
         <>
           <button
@@ -429,7 +463,7 @@ function Billing({ organization, billing, loaded, returning, planName }: Billing
           <ErrorNote error={portal.error} />
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -452,10 +486,17 @@ function RenameOrganization({ organization }: { organization: Organization }) {
   }
 
   return (
-    <form onSubmit={submit} className="card settings-main" noValidate>
+    <form
+      onSubmit={submit}
+      className="card set-card"
+      aria-labelledby="acct-organization-title"
+      noValidate
+    >
       <div>
-        <h2>Organization</h2>
-        <p className="small muted">
+        <h2 id="acct-organization-title" className="set-title">
+          Organization
+        </h2>
+        <p className="set-sub">
           The business or agency your locations belong to. The name is only a label: changing it
           keeps every location, scan and report.
         </p>
@@ -476,7 +517,7 @@ function RenameOrganization({ organization }: { organization: Organization }) {
         {rename.isPending ? "Saving" : "Save name"}
       </button>
       {rename.isSuccess && (
-        <p className="small muted" role="status">
+        <p className="set-saved" role="status">
           Saved.
         </p>
       )}
@@ -597,8 +638,9 @@ function StrongerChooser({
   if (choices.length === 0) return null;
 
   return (
-    <div className="stronger-choice">
-      <p>
+    <div className="set-inner">
+      <h3 className="acct-inner-title">Stronger models</h3>
+      <p className="set-hint">
         {strongerPrice(
           choices.map((surface) => SURFACE_LABELS[surface]),
           priceCents,
@@ -609,7 +651,7 @@ function StrongerChooser({
       {choices.map((surface) => {
         const tier = tierOf(organization, surface);
         return (
-          <div key={surface} className="stronger-row">
+          <div key={surface} className="acct-tier">
             <span>{SURFACE_LABELS[surface]}</span>
             {/* biome-ignore lint/a11y/useSemanticElements: a fieldset cannot be laid out as a pill group */}
             <div
@@ -677,7 +719,7 @@ function ConfirmTier({
   const name = SURFACE_LABELS[surface];
   const monthly = `${formatPrice(change.monthly_cents)} a month before tax`;
   return (
-    <div className="plan-confirm" role="status">
+    <div className="acct-confirm" role="status">
       {change.kind === "upgrade" ? (
         <p>
           <strong>A stronger model on {name}, starting now.</strong> Your card is charged{" "}
@@ -696,16 +738,18 @@ function ConfirmTier({
         </p>
       )}
       {waiting && <p>This replaces the change that is waiting for the end of the period.</p>}
-      <button type="button" disabled={confirming} onClick={onConfirm}>
-        {confirming
-          ? "Changing"
-          : change.kind === "upgrade"
-            ? "Confirm and pay"
-            : "Confirm the change"}
-      </button>
-      <button type="button" className="secondary" disabled={confirming} onClick={onBack}>
-        Back
-      </button>
+      <div className="set-actions">
+        <button type="button" disabled={confirming} onClick={onConfirm}>
+          {confirming
+            ? "Changing"
+            : change.kind === "upgrade"
+              ? "Confirm and pay"
+              : "Confirm the change"}
+        </button>
+        <button type="button" className="secondary" disabled={confirming} onClick={onBack}>
+          Back
+        </button>
+      </div>
     </div>
   );
 }

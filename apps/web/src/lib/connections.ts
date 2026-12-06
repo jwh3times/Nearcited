@@ -1,4 +1,4 @@
-import type { Connection, OrganizationConnections } from "@nearcited/shared";
+import type { Connection, ConnectionKind, OrganizationConnections } from "@nearcited/shared";
 import { api } from "./api";
 import { windingDown } from "./hosted-pages";
 
@@ -84,6 +84,49 @@ export function connectionNote(
     return `Paused: your plan does not include this account, so nothing is read from it.${until}`;
   }
   return null;
+}
+
+/** The mark beside a connection's kind on its card: decoration, never read out. */
+export const CONNECTION_MARKS: Record<ConnectionKind, string> = {
+  sample: "SA",
+  wordpress: "WP",
+  hosted_pages: "⌂",
+  cloudflare: "CF",
+  google_analytics: "GA",
+  review_requests: "RR",
+};
+
+/** The state a connection's card shows beside its kind, and how it is drawn. */
+export interface ConnectionChip {
+  label: string;
+  tone: "ok" | "danger" | "quiet";
+}
+
+/**
+ * What a connection's card says of it at a glance. Until the worker has read it once, it says
+ * what is awaited rather than calling it working: an answer subdomain is not serving until its
+ * record is found.
+ */
+export function connectionChip(connection: Connection): ConnectionChip {
+  switch (connection.status) {
+    case "working":
+      if (connection.last_synced_at) return { label: "Working", tone: "ok" };
+      return {
+        label:
+          connection.kind === "hosted_pages"
+            ? "Looking for its record"
+            : "Reading what this account reaches",
+        tone: "quiet",
+      };
+    case "broken":
+      return { label: "Not working", tone: "danger" };
+    case "paused":
+      return { label: "Paused", tone: "quiet" };
+    case "removing":
+      return { label: "Being removed", tone: "quiet" };
+    case "removed":
+      return { label: "Removed", tone: "quiet" };
+  }
 }
 
 /** How many of an organization's connections are broken, for the app bar to say so. */

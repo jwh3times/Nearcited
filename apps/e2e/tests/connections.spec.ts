@@ -109,6 +109,10 @@ test("connects a sample account, matches a location to it, and removes it leavin
   const choice = connected.getByLabel("Sample account for Joe's Pizza");
   await expect(choice).toBeVisible({ timeout: 30_000 });
   await expect(choice).toHaveValue("");
+  // The card is headed by the account's kind, and once it has been read it says it works.
+  await expect(connected.getByRole("heading", { name: "Sample account", level: 3 })).toBeVisible();
+  await expect(connected.getByText("Working", { exact: true })).toBeVisible();
+  await expect(connected).toContainText("Last read");
   await choice.selectOption({ label: "Sample listing: Riverside" });
   await expect(choice).toHaveValue("sample-listing-2");
 

@@ -14,7 +14,9 @@ import { Field } from "../components/Field";
 import { api } from "../lib/api";
 import { formatDay } from "../lib/billing";
 import {
+  CONNECTION_MARKS,
   choicesFor,
+  connectionChip,
   connectionNote,
   connectionsQuery,
   removedBy,
@@ -74,18 +76,18 @@ export function Connections({ organization }: { organization: Organization }) {
         <div>
           <p className="small muted">{organization.name}</p>
           <h1>Connections</h1>
+          <p className="set-sub">
+            An account is signed in to once, and Nearcited works from it after that. The sign-in is
+            kept sealed: nobody can read it back, here or anywhere else.
+          </p>
         </div>
       </div>
 
-      <div className="settings">
-        <section className="card settings-main" aria-label="Connected accounts">
-          <div>
-            <h2>Connected accounts</h2>
-            <p className="small muted">
-              An account is signed in to once, and Nearcited works from it after that. The sign-in
-              is kept sealed: nobody can read it back, here or anywhere else.
-            </p>
-          </div>
+      <div className="set">
+        <section className="set-main" aria-labelledby="conn-connected-title">
+          <h2 id="conn-connected-title" className="set-title">
+            Connected accounts
+          </h2>
           {found.isPending && <p className="status">Loading</p>}
           <ErrorNote error={found.error} />
           {found.data && current.length === 0 && <p className="muted">Nothing is connected.</p>}
@@ -98,9 +100,11 @@ export function Connections({ organization }: { organization: Organization }) {
               onChanged={refresh}
             />
           ))}
+        </section>
 
+        <div className="set-side">
           {here.map((kind) => (
-            <div key={kind} className="button-row">
+            <div key={kind} className="set-actions">
               <button
                 type="button"
                 disabled={!canManage || connect.isPending}
@@ -119,27 +123,27 @@ export function Connections({ organization }: { organization: Organization }) {
             />
           )}
           {withGoogle && canManage && <GoogleConnect organizationId={organization.id} />}
+          <ErrorNote error={connect.error} />
           {fromLocation && (
-            <p className="small muted">
+            <p className="set-hint">
               A WordPress site is connected from the Website tab of the location it belongs to.
             </p>
           )}
           {found.data && found.data.available.length === 0 && (
-            <p className="small muted">Nothing can be connected here yet.</p>
+            <p className="set-hint">Nothing can be connected here yet.</p>
           )}
           {found.data && found.data.available.length > 0 && !canManage && (
-            <p className="small muted">
+            <p className="set-hint">
               Only the organization's owner or an admin can connect an account or remove one.
             </p>
           )}
-          <ErrorNote error={connect.error} />
-        </section>
 
-        {removed.length > 0 && (
-          <div className="settings-side">
-            <section className="card side-card" aria-label="Removed">
-              <h3 className="side-title">Removed</h3>
-              <ul className="plan-facts">
+          {removed.length > 0 && (
+            <section className="card set-card" aria-labelledby="conn-removed-title">
+              <h2 id="conn-removed-title" className="set-side-title">
+                Removed
+              </h2>
+              <ul className="conn-removed">
                 {removed.map((connection) => (
                   <li key={connection.id}>
                     {connection.label}: connected by{" "}
@@ -149,12 +153,12 @@ export function Connections({ organization }: { organization: Organization }) {
                   </li>
                 ))}
               </ul>
-              <p className="small muted">
+              <p className="set-hint">
                 A removed account's sign-in is deleted, with everything that was read from it.
               </p>
             </section>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </main>
   );
@@ -185,54 +189,52 @@ function ConnectedAccount({
   // Google Analytics property to the one whose website it measures.
   const zones = connection.kind === "cloudflare";
   const properties = connection.kind === "google_analytics";
+  // What it is waiting for before its first read, or that it is being removed, is said here.
+  const chip = connectionChip(connection);
 
   return (
-    <article className="connection" aria-label={connection.label}>
-      <ul className="facts">
-        <li>
-          <span>Account</span>
-          <span>{connection.label}</span>
-        </li>
-        {removing && (
-          <li>
-            <span>Status</span>
-            <span>Being removed</span>
-          </li>
-        )}
-        <li>
-          <span>Connected by</span>
-          <span>
-            {connection.connected_by_email ?? "Someone who has left"} on{" "}
-            {formatDay(connection.connected_at)}
+    <article
+      className={`card set-card${chip.tone === "danger" ? " set-danger" : ""}`}
+      aria-label={connection.label}
+    >
+      <div className="set-head">
+        <div className="conn-kind">
+          <span className="conn-mark" aria-hidden="true">
+            {CONNECTION_MARKS[connection.kind]}
           </span>
-        </li>
-        {connection.status === "working" && (
-          <li>
-            <span>{hosted ? "Last checked" : "Last read"}</span>
-            <span>
-              {connection.last_synced_at
-                ? formatDay(connection.last_synced_at)
-                : hosted
-                  ? "Looking for its record"
-                  : "Reading what this account reaches"}
-            </span>
-          </li>
-        )}
-        {hosted && connection.matches[0] && (
-          <li>
-            <span>For</span>
-            <span>
-              {locations.find((location) => location.id === connection.matches[0]?.location_id)
-                ?.name ?? "A location"}
-            </span>
-          </li>
-        )}
-      </ul>
+          <h3 className="set-side-title">{CONNECTION_KIND_LABELS[connection.kind]}</h3>
+        </div>
+        <span className={chip.tone === "quiet" ? "tag" : `tag ${chip.tone}`}>{chip.label}</span>
+      </div>
       {note && (
-        <p className="error" role="alert">
+        <p className={chip.tone === "danger" ? "conn-note danger" : "conn-note"} role="alert">
           {note}
         </p>
       )}
+      <dl className="conn-facts">
+        <dt>Account</dt>
+        <dd>{connection.label}</dd>
+        <dt>Connected by</dt>
+        <dd>
+          {connection.connected_by_email ?? "Someone who has left"} on{" "}
+          {formatDay(connection.connected_at)}
+        </dd>
+        {connection.status === "working" && connection.last_synced_at && (
+          <>
+            <dt>{hosted ? "Last checked" : "Last read"}</dt>
+            <dd>{formatDay(connection.last_synced_at)}</dd>
+          </>
+        )}
+        {hosted && connection.matches[0] && (
+          <>
+            <dt>For</dt>
+            <dd>
+              {locations.find((location) => location.id === connection.matches[0]?.location_id)
+                ?.name ?? "A location"}
+            </dd>
+          </>
+        )}
+      </dl>
       {connection.status === "working" && connection.last_synced_at && zones && (
         <WorkerMatches
           connection={connection}
@@ -262,15 +264,15 @@ function ConnectedAccount({
           />
         )}
       {canManage && !removing && !asking && (
-        <div className="button-row">
+        <div className="set-actions">
           <button type="button" className="secondary" onClick={() => setAsking(true)}>
             Remove
           </button>
         </div>
       )}
       {canManage && !removing && asking && (
-        <>
-          <p className="error" role="alert">
+        <div className="set-inner">
+          <p role="alert">
             {hosted
               ? `Removing ${connection.label} stops Nearcited serving pages there at once, and the pages published there go with it. You will then be told to delete its record. It cannot be undone: setting it up again means a new record.`
               : zones
@@ -279,15 +281,20 @@ function ConnectedAccount({
                   ? GOOGLE_WORDS.remove(connection.label)
                   : `Removing ${connection.label} stops Nearcited working from it, takes back the access it was given, and deletes the sign-in and everything read from it. It cannot be undone: connecting again means signing in again.`}
           </p>
-          <div className="button-row">
-            <button type="button" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          <div className="set-actions">
+            <button
+              type="button"
+              className="danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
               {remove.isPending ? "Removing" : `Remove ${connection.label}`}
             </button>
             <button type="button" className="secondary" onClick={() => setAsking(false)}>
               Keep it
             </button>
           </div>
-        </>
+        </div>
       )}
       <ErrorNote error={remove.error} />
     </article>
@@ -321,14 +328,14 @@ function Matches({
   }
 
   return (
-    <div className="stack-tight">
-      <h3 className="side-title">Which is each location's</h3>
-      <ul className="facts">
+    <div className="conn-part">
+      <h4 className="conn-label">Which is each location's</h4>
+      <ul className="conn-choices">
         {locations.map((location) => {
           const match = connection.matches.find((kept) => kept.location_id === location.id);
           return (
             <li key={location.id}>
-              <span>{location.name}</span>
+              <span className="conn-place">{location.name}</span>
               {canManage ? (
                 <select
                   aria-label={`${connection.label} for ${location.name}`}
@@ -389,17 +396,17 @@ function CloudflareConnect({
   };
 
   return (
-    <form className="stack-tight" onSubmit={submit} aria-labelledby="cloudflare-title">
-      <h3 id="cloudflare-title" className="side-title">
+    <form className="card set-card" onSubmit={submit} aria-labelledby="cloudflare-title">
+      <h2 id="cloudflare-title" className="set-side-title">
         {CLOUDFLARE_WORDS.title}
-      </h3>
-      <p className="small muted">{CLOUDFLARE_WORDS.about}</p>
-      <ol className="small">
+      </h2>
+      <p className="set-sub">{CLOUDFLARE_WORDS.about}</p>
+      <ol className="conn-steps">
         {CLOUDFLARE_WORDS.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <p className="small">
+      <p className="conn-open">
         <a href={CLOUDFLARE_TOKENS_URL} target="_blank" rel="noreferrer">
           {CLOUDFLARE_WORDS.open}
         </a>
@@ -413,8 +420,8 @@ function CloudflareConnect({
         value={token}
         onChange={(event) => setToken(event.target.value)}
       />
-      <p className="small muted">{CLOUDFLARE_WORDS.matched}</p>
-      <div className="button-row">
+      <p className="set-hint">{CLOUDFLARE_WORDS.matched}</p>
+      <div className="set-actions">
         <button type="submit" disabled={connecting || token.trim() === ""}>
           {connecting ? "Connecting" : CLOUDFLARE_WORDS.button}
         </button>
@@ -438,11 +445,13 @@ function GoogleConnect({ organizationId }: { organizationId: string }) {
   });
 
   return (
-    <div className="stack-tight">
-      <h3 className="side-title">{GOOGLE_WORDS.title}</h3>
-      <p className="small muted">{GOOGLE_WORDS.about}</p>
-      <p className="small muted">{GOOGLE_WORDS.matched}</p>
-      <div className="button-row">
+    <section className="card set-card" aria-labelledby="google-title">
+      <h2 id="google-title" className="set-side-title">
+        {GOOGLE_WORDS.title}
+      </h2>
+      <p className="set-sub">{GOOGLE_WORDS.about}</p>
+      <p className="set-hint">{GOOGLE_WORDS.matched}</p>
+      <div className="set-actions">
         <button type="button" disabled={start.isPending} onClick={() => start.mutate()}>
           {start.isPending ? GOOGLE_WORDS.starting : GOOGLE_WORDS.button}
         </button>
@@ -453,7 +462,7 @@ function GoogleConnect({ organizationId }: { organizationId: string }) {
         </p>
       )}
       <ErrorNote error={start.error} />
-    </div>
+    </section>
   );
 }
 
@@ -473,20 +482,18 @@ function WorkerMatches({
   unmatched: string;
 }) {
   return (
-    <div className="stack-tight">
-      <h3 className="side-title">{title}</h3>
-      <ul className="facts">
+    <div className="conn-part">
+      <h4 className="conn-label">{title}</h4>
+      <ul className="conn-matched">
         {connection.choices.map((choice) => {
           const match = connection.matches.find((kept) => kept.external_id === choice.id);
           return (
             <li key={choice.id}>
-              <span>{choice.label}</span>
-              <span>
-                {match
-                  ? (locations.find((location) => location.id === match.location_id)?.name ??
-                    "A location")
-                  : unmatched}
-              </span>
+              {choice.label}:{" "}
+              {match
+                ? (locations.find((location) => location.id === match.location_id)?.name ??
+                  "A location")
+                : unmatched}
             </li>
           );
         })}

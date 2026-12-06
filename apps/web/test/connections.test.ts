@@ -4,6 +4,7 @@ import {
   awaitingWorker,
   brokenConnections,
   choicesFor,
+  connectionChip,
   connectionNote,
   connectionsQuery,
   hasConnectionsPage,
@@ -179,5 +180,36 @@ describe("removedBy", () => {
     expect(removedBy({ ...connection("removed"), removal_reason: "plan" })).toBe(
       "after thirty days on a plan without it",
     );
+  });
+});
+
+describe("connectionChip", () => {
+  it("says a connection read from at least once is working", () => {
+    expect(connectionChip(connection("working"))).toEqual({ label: "Working", tone: "ok" });
+  });
+
+  it("says what is awaited before the first read, by kind, without calling it working", () => {
+    const unread = { ...connection("working"), last_synced_at: null };
+    expect(connectionChip(unread)).toEqual({
+      label: "Reading what this account reaches",
+      tone: "quiet",
+    });
+    expect(connectionChip({ ...unread, kind: "hosted_pages" })).toEqual({
+      label: "Looking for its record",
+      tone: "quiet",
+    });
+  });
+
+  it("marks a broken connection as not working", () => {
+    expect(connectionChip(connection("broken"))).toEqual({ label: "Not working", tone: "danger" });
+  });
+
+  it("names a paused connection, one being removed and one removed quietly", () => {
+    expect(connectionChip(connection("paused"))).toEqual({ label: "Paused", tone: "quiet" });
+    expect(connectionChip(connection("removing"))).toEqual({
+      label: "Being removed",
+      tone: "quiet",
+    });
+    expect(connectionChip(connection("removed"))).toEqual({ label: "Removed", tone: "quiet" });
   });
 });

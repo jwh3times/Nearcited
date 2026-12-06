@@ -17,6 +17,7 @@ import { formatDay } from "../lib/billing";
 import { useFormErrors } from "../lib/form";
 import {
   anotherOwner,
+  initialsOf,
   invitationHeadline,
   invitationLine,
   invitedNote,
@@ -46,17 +47,19 @@ export function Members({ organization, role, userId }: MembersProps) {
   const people = members.data?.members ?? [];
 
   return (
-    <section className="card settings-main" aria-label="Members">
+    <section className="card set-card" aria-labelledby="members-title">
       <div>
-        <h2>Members</h2>
-        <p className="small muted">
+        <h2 id="members-title" className="set-title">
+          Members
+        </h2>
+        <p className="set-sub">
           Everyone here sees every location. A member can {ROLE_MEANS.member}; an admin can{" "}
           {ROLE_MEANS.admin}; an owner can {ROLE_MEANS.owner}.
         </p>
       </div>
       {members.isPending && <p className="status">Loading members</p>}
       <ErrorNote error={members.error} />
-      <ul className="member-list">
+      <ul className="acct-people">
         {people.map((member) => (
           <MemberRow
             key={member.user_id}
@@ -109,15 +112,21 @@ function MemberRow({ organization, member, owner, mayGo, isMe }: MemberRowProps)
   // The last owner can neither step down nor go: the organization needs one.
   const mayChange = owner && (member.role !== "owner" || mayGo);
   const mayRemove = (owner || isMe) && (member.role !== "owner" || mayGo);
+  const initials = initialsOf(member.email);
 
   return (
-    <li className="member">
-      <div>
+    <li className="acct-person">
+      {initials && (
+        <span className="acct-avatar" aria-hidden="true">
+          {initials}
+        </span>
+      )}
+      <div className="acct-who">
         <p>
           {who}
           {isMe && <span className="muted"> (you)</span>}
         </p>
-        <p className="small muted">Joined {formatDay(member.joined_at)}</p>
+        <p className="set-hint">Joined {formatDay(member.joined_at)}</p>
       </div>
       {mayChange ? (
         <select
@@ -137,8 +146,8 @@ function MemberRow({ organization, member, owner, mayGo, isMe }: MemberRowProps)
       )}
       {mayRemove &&
         (asking ? (
-          <div className="closing-actions">
-            <span className="small">
+          <div className="acct-ask">
+            <span>
               {isMe
                 ? `Leave ${organization.name}? You lose access at once.`
                 : `Remove ${who}? They lose access at once.`}
@@ -176,8 +185,8 @@ function Invitations({
   if (invitations.length === 0) return null;
   return (
     <div>
-      <h3 className="side-title">Invitations</h3>
-      <ul className="member-list">
+      <h3 className="acct-inner-title">Invitations</h3>
+      <ul className="acct-people">
         {invitations.map((invitation) => (
           <InvitationRow key={invitation.id} organization={organization} invitation={invitation} />
         ))}
@@ -210,10 +219,10 @@ function InvitationRow({
   const waiting = invitationState(invitation) === "waiting";
 
   return (
-    <li className="member">
-      <div>
+    <li className="acct-person">
+      <div className="acct-who">
         <p>{invitation.email}</p>
-        <p className="small muted">
+        <p className="set-hint">
           {ROLE_NAMES[invitation.role]} · {invitationLine(invitation)}
         </p>
         {note && (
@@ -222,7 +231,7 @@ function InvitationRow({
           </p>
         )}
       </div>
-      <div className="closing-actions">
+      <div className="set-actions">
         <button
           type="button"
           className="secondary"
@@ -267,34 +276,38 @@ function Invite({ organization }: { organization: Organization }) {
   }
 
   return (
-    <form onSubmit={submit} className="invite" aria-label="Invite someone" noValidate>
-      <h3 className="side-title">Invite someone</h3>
-      <Field
-        label="Email address"
-        type="email"
-        autoComplete="off"
-        value={email}
-        error={form$.error("email")}
-        onBlur={() => form$.touch("email")}
-        onChange={(event) => {
-          setEmail(event.target.value);
-          setNote(undefined);
-          invite.reset();
-        }}
-      />
-      <div className="field">
-        <label>
-          As
-          <select
-            value={role}
-            onChange={(event) => setRole(event.target.value === "admin" ? "admin" : "member")}
-          >
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-          </select>
-        </label>
+    <form onSubmit={submit} className="acct-invite" aria-labelledby="invite-title" noValidate>
+      <h3 id="invite-title" className="acct-inner-title">
+        Invite someone
+      </h3>
+      <div className="acct-invite-fields">
+        <Field
+          label="Email address"
+          type="email"
+          autoComplete="off"
+          value={email}
+          error={form$.error("email")}
+          onBlur={() => form$.touch("email")}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setNote(undefined);
+            invite.reset();
+          }}
+        />
+        <div className="field">
+          <label>
+            As
+            <select
+              value={role}
+              onChange={(event) => setRole(event.target.value === "admin" ? "admin" : "member")}
+            >
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+        </div>
       </div>
-      <p className="small muted">
+      <p className="set-hint">
         They sign in with that address to accept. An invitation waits 14 days, and you can make
         someone an owner once they have joined.
       </p>

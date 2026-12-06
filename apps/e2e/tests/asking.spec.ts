@@ -206,6 +206,13 @@ test("opens a card to print, which is the card alone on paper", async ({ page, c
   await expect(card).not.toContainText(/discount|free|gift|reward|prize/i);
   await expect(page.getByText("Offer nothing in return for a review.")).toBeVisible();
 
+  // On a dark screen the card and its code stay black on white.
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(card).toHaveCSS("color", "rgb(0, 0, 0)");
+  expect(await readCode(context, await codeOn(card, FROM_GOOGLE).screenshot())).toBe(FROM_GOOGLE);
+  await page.emulateMedia({ colorScheme: "light" });
+
   // The button asks the browser to print.
   await page.evaluate(() => {
     window.print = () => {
