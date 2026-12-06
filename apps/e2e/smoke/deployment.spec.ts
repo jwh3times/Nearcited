@@ -57,7 +57,10 @@ test("a signed-in account can add a location, scan it, read the results and remo
   await page.getByLabel("Business name").fill("Smoke Test Pizza");
   await page.getByLabel("City").fill("Raleigh");
   await page.getByLabel("State or region").fill("NC");
-  await page.locator("form.inline-card").getByRole("button", { name: "Add location" }).click();
+  await page
+    .getByRole("form", { name: "Add a location" })
+    .getByRole("button", { name: "Add location" })
+    .click();
 
   // A new location opens on its prompts.
   await expect(page.getByRole("heading", { name: "Smoke Test Pizza", level: 1 })).toBeVisible();

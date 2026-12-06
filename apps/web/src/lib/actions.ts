@@ -28,6 +28,17 @@ export const actionsQuery = (locationId: string) => ({
     query.state.data?.record.some((action) => action.status === "approved") ? WAITING_MS : false,
 });
 
+/**
+ * How many actions wait for a yes at each of an organization's locations, as the switcher and
+ * the Locations page count them. The worker proposes on its own time, so it is asked again now
+ * and then.
+ */
+export const waitingActionsQuery = (organizationId: string) => ({
+  queryKey: ["actions-waiting", organizationId],
+  queryFn: () => api.waitingActions(organizationId),
+  refetchInterval: 30_000,
+});
+
 /** Whether a location has anything to show on its Actions tab: waiting, or done before. */
 export const hasActions = (found: LocationActions | undefined): boolean =>
   found !== undefined && found.waiting.length + found.record.length > 0;

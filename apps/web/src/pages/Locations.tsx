@@ -14,9 +14,11 @@ import { ErrorNote } from "../components/ErrorNote";
 import { Field } from "../components/Field";
 import { Labelled } from "../components/Labelled";
 import { RateCell } from "../components/RateCell";
+import { waitingActionsQuery } from "../lib/actions";
 import { api } from "../lib/api";
 import { useFormErrors } from "../lib/form";
 import { formatDate } from "../lib/format";
+import { alertsTile, nextScanTile, type Tile, waitingTile } from "../lib/location-tiles";
 import { placeOf, useDetails, useTrends } from "../lib/locations";
 import { CHANGE_OVER_SCANS, scoreChange, signed, sparkline, surfaceRates } from "../lib/summary";
 import type { TrendPoint } from "../lib/trend";
@@ -45,6 +47,8 @@ export function Locations({
   const list = locations.data ?? [];
   const trends = useTrends(list);
   const details = useDetails(list);
+  // The same counts as the location switcher's.
+  const waiting = useQuery(waitingActionsQuery(organization.id));
 
   const checked = [...details.values()].find((detail) => detail?.surfaces.length)?.surfaces;
   const surfaces = checked ?? USUAL_SURFACES;
@@ -87,44 +91,79 @@ export function Locations({
 
       {list.length > 0 && (
         <>
-          <div className="gtable-scroll">
-            <div
-              className="gtable stacks"
-              style={{ "--cols": columns, "--min": `${43 + surfaces.length * 6}rem` } as never}
-            >
-              <div className="gtable-head">
-                <span>Location</span>
-                <span>Visibility</span>
-                <span>Change</span>
-                {surfaces.map((surface) => (
-                  <span key={surface} className="center">
-                    {SURFACE_LABELS[surface]}
-                  </span>
+          <section aria-label="Across every location">
+            <dl className="locs-tiles">
+              <LocationsTile
+                label="Waiting for your yes"
+                tile={waitingTile(
+                  list.map(({ id }) => id),
+                  waiting.data,
+                )}
+              />
+              <LocationsTile
+                label="Alerts"
+                tile={alertsTile(list.map(({ id }) => details.get(id)?.alerts.length))}
+              />
+              <LocationsTile
+                label="Next scan"
+                tile={nextScanTile(list, organization.scan_every_days, new Date(), {
+                  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                })}
+              />
+            </dl>
+          </section>
+
+          <section aria-label="Every location" className="card locs-card">
+            <div className="gtable-scroll">
+              <div
+                className="gtable stacks"
+                style={{ "--cols": columns, "--min": `${43 + surfaces.length * 6}rem` } as never}
+              >
+                <div className="gtable-head">
+                  <span>Location</span>
+                  <span>Visibility</span>
+                  <span>Change</span>
+                  {surfaces.map((surface) => (
+                    <span key={surface} className="center">
+                      {SURFACE_LABELS[surface]}
+                    </span>
+                  ))}
+                  <span>Named most instead</span>
+                  <span>Next step</span>
+                </div>
+                {list.map((location) => (
+                  <Row
+                    key={location.id}
+                    to={`${base}/locations/${location.id}`}
+                    location={location}
+                    trend={trends.get(location.id) ?? []}
+                    detail={details.get(location.id)}
+                    surfaces={surfaces}
+                  />
                 ))}
-                <span>Named most instead</span>
-                <span>Next step</span>
               </div>
-              {list.map((location) => (
-                <Row
-                  key={location.id}
-                  to={`${base}/locations/${location.id}`}
-                  location={location}
-                  trend={trends.get(location.id) ?? []}
-                  detail={details.get(location.id)}
-                  surfaces={surfaces}
-                />
-              ))}
             </div>
-          </div>
-          <p className="footnote">
-            Visibility is a 0 to 100 score counted over each location's last {CHANGE_OVER_SCANS}{" "}
-            scans: 100 means named first in every answer. The assistant columns show the share of
-            answers that named the location, shaded darker as it rises. Change compares with{" "}
-            {CHANGE_OVER_SCANS} scans ago, or with the first scan when there are fewer.
-          </p>
+            <p className="footnote">
+              Visibility is a 0 to 100 score counted over each location's last {CHANGE_OVER_SCANS}{" "}
+              scans: 100 means named first in every answer. The assistant columns show the share of
+              answers that named the location, shaded darker as it rises. Change compares with{" "}
+              {CHANGE_OVER_SCANS} scans ago, or with the first scan when there are fewer.
+            </p>
+          </section>
         </>
       )}
     </main>
+  );
+}
+
+/** One tile across every location: what it counts, its figure and the line beneath. */
+function LocationsTile({ label, tile }: { label: string; tile: Tile }) {
+  return (
+    <div className="locs-tile">
+      <dt>{label}</dt>
+      <dd className="locs-big">{tile.value}</dd>
+      {tile.sub && <dd className="muted">{tile.sub}</dd>}
+    </div>
   );
 }
 
@@ -140,6 +179,8 @@ interface RowProps {
 function Row({ to, location, trend, detail, surfaces }: RowProps) {
   const score = trend[trend.length - 1]?.score;
   const change = scoreChange(trend);
+  // Which way the score moved, for the change and the line beside the score to be drawn by.
+  const direction = !change || change.by === 0 ? "" : change.by > 0 ? " up" : " down";
   const line = sparkline(
     trend.map((point) => point.score),
     72,
@@ -166,10 +207,10 @@ function Row({ to, location, trend, detail, surfaces }: RowProps) {
       </span>
 
       <Labelled label="Visibility">
-        <span className="loc-score">
+        <span className="locs-score">
           <span className="display">{score ?? "—"}</span>
           {line && (
-            <svg className="spark" viewBox="0 0 72 24" aria-hidden="true">
+            <svg className={`locs-spark${direction}`} viewBox="0 0 72 24" aria-hidden="true">
               <path d={line} />
             </svg>
           )}
@@ -178,10 +219,17 @@ function Row({ to, location, trend, detail, surfaces }: RowProps) {
 
       <Labelled label="Change">
         <span
-          className={`change${change && change.by > 0 ? " up" : ""}${change && change.by < 0 ? " down" : ""}`}
+          className={`change${direction}`}
           title={change ? `Compared with ${change.scans} scans ago` : undefined}
         >
-          {change ? signed(change.by) : "—"}
+          {change ? (
+            <>
+              {change.by !== 0 && <span aria-hidden="true">{change.by > 0 ? "▲" : "▼"} </span>}
+              {signed(change.by)}
+            </>
+          ) : (
+            "—"
+          )}
         </span>
       </Labelled>
 
@@ -204,19 +252,27 @@ function Row({ to, location, trend, detail, surfaces }: RowProps) {
       </Labelled>
 
       <Labelled label="Next step" wide>
-        <span className="next-step">
-          {!scanned ? (
-            <span className="muted">Waiting for first scan</span>
-          ) : steps[0] ? (
-            <>
-              <span className="pill">
-                {steps.length} {steps.length === 1 ? "step" : "steps"}
-              </span>
-              <span className="ellipsis">{steps[0].title}</span>
-            </>
-          ) : (
-            <span className="muted">Nothing to do yet</span>
+        <span className="locs-next">
+          {location.paused_by_plan && (
+            <span className="locs-step">
+              <span className="tag muted">Paused</span>
+              <span className="muted">Not scanned while paused</span>
+            </span>
           )}
+          <span className="locs-step">
+            {!scanned ? (
+              <span className="muted">Waiting for first scan</span>
+            ) : steps[0] ? (
+              <>
+                <span className="tag mark">
+                  {steps.length} {steps.length === 1 ? "step" : "steps"}
+                </span>
+                <span className="ellipsis">{steps[0].title}</span>
+              </>
+            ) : (
+              <span className="muted">Nothing to do yet</span>
+            )}
+          </span>
         </span>
       </Labelled>
     </Link>
@@ -260,8 +316,15 @@ function AddLocation({ organization, used, onClose }: AddLocationProps) {
   });
 
   return (
-    <form onSubmit={submit} className="card inline-card" noValidate>
-      <h2>Add a location</h2>
+    <form
+      onSubmit={submit}
+      className="card locs-card"
+      aria-labelledby="add-location-title"
+      noValidate
+    >
+      <h2 id="add-location-title" className="locs-add-title">
+        Add a location
+      </h2>
       <div className="field-grid">
         <Field label="Business name" required maxLength={120} {...field("name")} />
         <Field label="City" required maxLength={80} {...field("city")} />
@@ -275,7 +338,7 @@ function AddLocation({ organization, used, onClose }: AddLocationProps) {
           {...field("website")}
         />
       </div>
-      <div className="row">
+      <div className="locs-add-row">
         <button type="submit" disabled={create.isPending || atLimit}>
           {create.isPending ? "Adding location" : "Add location"}
         </button>

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import {
   type Account,
   api,
@@ -38,6 +38,38 @@ test("lists the location with its score and how often each assistant named it", 
   // A rate for an assistant, as a percentage.
   await expect(page.locator(".rate-cell").first()).toHaveText(/^\d+%$/);
   await expect(page.getByText("1 of 3 locations")).toBeVisible();
+
+  // Above the list, three tiles count across every location. With one location none says at
+  // how many.
+  const tiles = page.getByRole("region", { name: "Across every location" });
+  await expect(tileOf(tiles, "Waiting for your yes")).toHaveText(
+    /^Waiting for your yes(0Nothing waiting|\d+)$/,
+  );
+  await expect(tileOf(tiles, "Alerts")).toHaveText("Alerts0No alerts");
+  // The scan just run makes the next one a whole interval away: on a date or a weekday.
+  await expect(tileOf(tiles, "Next scan")).toHaveText(
+    /^Next scan(Mon|Tue|Wed|Thu|Fri|Sat|Sun|[A-Z][a-z]{2} \d{1,2})every location, (daily|weekly|every \d+ days)$/,
+  );
+  await expect(tiles).not.toContainText("at 1 location");
+});
+
+test("shows a dash in a tile until what it adds up has loaded", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/actions/waiting", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await signIn(page, account);
+  const waiting = tileOf(
+    page.getByRole("region", { name: "Across every location" }),
+    "Waiting for your yes",
+  );
+  await expect(waiting).toHaveText("Waiting for your yes—");
+  release();
+  await expect(waiting).not.toContainText("—");
 });
 
 test("moves between the tabs by click, by arrow key and by address", async ({ page }) => {
@@ -216,6 +248,8 @@ test("deletes the location only once its dialog says everything that goes and is
   await card.getByRole("button", { name: "Delete location" }).click();
   await dialog.getByRole("button", { name: "Delete location" }).click();
   await expect(page.getByText("No locations yet")).toBeVisible();
+  // With no locations there is nothing to count across them.
+  await expect(page.getByRole("region", { name: "Across every location" })).toHaveCount(0);
   const left = await api<unknown[]>(account, "GET", `/organizations/${organizationId}/locations`);
   expect(left).toHaveLength(0);
 });
@@ -322,6 +356,9 @@ test("shows a drop on the Overview and in the list, and takes it off when dismis
   await signIn(page, account);
   const row = page.getByRole("link", { name: /Joe's Pizza/ }).filter({ hasText: "1 alert" });
   await expect(row).toBeVisible();
+  await expect(
+    tileOf(page.getByRole("region", { name: "Across every location" }), "Alerts"),
+  ).toHaveText("Alerts1");
 
   await row.click();
   const panel = page.getByRole("tabpanel");
@@ -489,7 +526,19 @@ test("pauses what a smaller plan does not cover, deletes nothing, and lets the o
   // and two prompts.
   await onPlan(organization.id, "free");
 
-  await signIn(page, owner, `/locations/${second.id}`);
+  // In the list the paused location says so, and keeps its next step.
+  await signIn(page, owner);
+  const pausedRow = page.getByRole("link", { name: /Joe's Pizza Durham/ });
+  await expect(pausedRow).toContainText("Paused");
+  await expect(pausedRow).toContainText("Not scanned while paused");
+  await expect(pausedRow).toContainText("Waiting for first scan");
+  // The next scan takes one of the two: the paused one counts among them.
+  await expect(
+    tileOf(page.getByRole("region", { name: "Across every location" }), "Next scan"),
+  ).toContainText(/1 of 2 locations, /);
+  await page.screenshot({ path: testInfo.outputPath("paused-row.png"), fullPage: true });
+
+  await page.goto(`/locations/${second.id}`);
   const notice = page.getByRole("status").filter({ hasText: "This location is paused" });
   await expect(notice).toContainText("Your plan covers 1 location");
   await expect(page.getByRole("button", { name: "Run scan" })).toBeHidden();
@@ -508,3 +557,8 @@ test("pauses what a smaller plan does not cover, deletes nothing, and lets the o
   await page.goto(`/locations/${location.id}`);
   await expect(notice).toBeVisible();
 });
+
+/** One of the Locations page's tiles, found by what it counts. */
+function tileOf(tiles: Locator, label: string): Locator {
+  return tiles.locator("div").filter({ has: tiles.page().getByText(label, { exact: true }) });
+}
