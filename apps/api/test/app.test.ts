@@ -312,6 +312,7 @@ describe("organizations and locations", () => {
       size: 7,
       scans: 0,
       cells: [],
+      earlier: null,
       answers: 0,
       sources: [],
       competitors: [],
@@ -387,8 +388,14 @@ describe("organizations and locations", () => {
           mentions: 2,
           not_shown: 0,
           history: ["named", "not_named", "named"],
+          positions: [1, 1],
         },
       ],
+      // Fewer than eight scans, so the change is measured from the oldest, which named it.
+      earlier: {
+        scans_back: 2,
+        surfaces: [{ surface: "chatgpt", checks: 1, mentions: 1 }],
+      },
       // The sites those three answers cited, and how many of the answers named the business.
       answers: 3,
       sources: [

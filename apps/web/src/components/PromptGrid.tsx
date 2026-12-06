@@ -16,6 +16,21 @@ const GROUP_HEADINGS: Record<QueryKind, string> = {
   search_keyword: "Searched on Google",
 };
 
+const FIRST_COLUMN: Record<QueryKind, string> = {
+  ai_prompt: "Prompt",
+  search_keyword: "Keyword",
+};
+
+/** How to read a cell, over the scans the window actually holds. */
+function legend({ scans, size }: ScanWindow): string | null {
+  if (scans === 0) return null;
+  if (scans === 1) {
+    return `One scan so far. These become "named in x of y" as more come in, up to the last ${size}.`;
+  }
+  const building = scans < size ? `, building up to ${size}` : "";
+  return `Each cell: named in x of the last ${scans} checks${building} · dots oldest to latest`;
+}
+
 interface Props {
   queries: TrackedQuery[];
   results: ScanResult[];
@@ -26,62 +41,74 @@ interface Props {
   onRetire?: (queryId: string) => void;
 }
 
-/** One group per query kind: queries down the side, surfaces across the top. */
+/** One card per query kind: queries down the side, surfaces across the top. */
 export function PromptGrid({ queries, results, window, surfaces, onRetire }: Props) {
-  return (
-    <div className="card pcard">
-      <div className="pgrid">
-        {buildMatrix(queries, results, window, surfaces).map((group) => {
-          const columns = `minmax(13.75rem,1fr) ${
-            group.surfaces.length > 0
-              ? group.surfaces.map(() => "minmax(9.5rem,11.875rem)").join(" ")
-              : "23.75rem"
-          } 4rem`;
-          return (
-            <div key={group.kind} style={{ "--cols": columns } as never}>
-              <div className="pgrid-head">
-                <span>{GROUP_HEADINGS[group.kind]}</span>
-                {group.surfaces.map((surface) => (
-                  <span key={surface}>{SURFACE_LABELS[surface]}</span>
-                ))}
-                {group.surfaces.length === 0 && <span />}
-                <span />
-              </div>
-              {group.rows.map((row) => (
-                <div key={row.query.id} className="pgrid-row">
-                  <span>“{row.query.text}”</span>
-                  {row.cells.map((cell) => (
-                    <Labelled key={cell.surface} label={SURFACE_LABELS[cell.surface]}>
-                      <Cell cell={cell} />
-                    </Labelled>
-                  ))}
-                  {row.cells.length === 0 && (
-                    <span className="small muted">
-                      {group.kind === "ai_prompt"
-                        ? "No assistant is set up to check this"
-                        : "Google results aren't checked yet"}
-                    </span>
-                  )}
-                  {onRetire ? (
-                    <button
-                      type="button"
-                      className="link"
-                      aria-label={`Retire "${row.query.text}"`}
-                      onClick={() => onRetire(row.query.id)}
-                    >
-                      Retire
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
+  const cellLegend = legend(window);
+  return buildMatrix(queries, results, window, surfaces).map((group) => {
+    const columns = `minmax(13.75rem,1fr) ${
+      group.surfaces.length > 0
+        ? group.surfaces.map(() => "minmax(8.5rem,11rem)").join(" ")
+        : "23.75rem"
+    } 4rem`;
+    const titleId = `prompts-${group.kind}`;
+    return (
+      <section key={group.kind} className="card prompts-card" aria-labelledby={titleId}>
+        <div className="prompts-card-head">
+          <h3 id={titleId}>{GROUP_HEADINGS[group.kind]}</h3>
+          {cellLegend && <span className="small muted">{cellLegend}</span>}
+        </div>
+        <div className="gtable-scroll">
+          <div
+            className="gtable stacks"
+            style={
+              {
+                "--cols": columns,
+                "--min": group.surfaces.length > 2 ? "56rem" : "38.75rem",
+              } as never
+            }
+          >
+            <div className="gtable-head">
+              <span>{FIRST_COLUMN[group.kind]}</span>
+              {group.surfaces.map((surface) => (
+                <span key={surface}>{SURFACE_LABELS[surface]}</span>
               ))}
+              {group.surfaces.length === 0 && <span />}
+              <span className="visually-hidden">Retire</span>
             </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+            {group.rows.map((row) => (
+              <div key={row.query.id} className="gtable-row">
+                <span className="prompts-query">“{row.query.text}”</span>
+                {row.cells.map((cell) => (
+                  <Labelled key={cell.surface} label={SURFACE_LABELS[cell.surface]}>
+                    <Cell cell={cell} />
+                  </Labelled>
+                ))}
+                {row.cells.length === 0 && (
+                  <span className="small muted">
+                    {group.kind === "ai_prompt"
+                      ? "No assistant is set up to check this"
+                      : "Google results aren't checked yet"}
+                  </span>
+                )}
+                {onRetire ? (
+                  <button
+                    type="button"
+                    className="link"
+                    aria-label={`Retire "${row.query.text}"`}
+                    onClick={() => onRetire(row.query.id)}
+                  >
+                    Retire
+                  </button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  });
 }
 
 /**

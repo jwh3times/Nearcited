@@ -390,8 +390,9 @@ export function createSupabaseStore(
   { pageSize = PAGE_SIZE } = {},
 ): Store {
   /**
-   * Every row of a list that reaches across organizations, and so may be longer than one answer
-   * carries (`readEvery`). `page` asks for one page of it, in an order no two rows share.
+   * Every row of a list that may be longer than one answer carries (`readEvery`): one that
+   * reaches across organizations, or a location's results over two windows. `page` asks for one
+   * page of it, in an order no two rows share.
    */
   async function every(what: string, page: ReadPage<unknown, DbError>): Promise<unknown[]> {
     const { rows, error } = await readEvery(page, pageSize);
@@ -2716,11 +2717,16 @@ export function createSupabaseStore(
       const ids = (recent.data ?? []).map((scan) => String(scan.id));
       if (ids.length === 0) return [];
 
-      const { data, error } = await db
-        .from("scan_results")
-        .select(RESULT_COLUMNS)
-        .in("scan_id", ids);
-      if (error) fail("List recent results", error);
+      // Two windows of a location with many prompts can pass the rows one answer carries, and the
+      // answer would leave the rest out without saying so. So it is read a page at a time.
+      const data = await every("List recent results", (from, to, first) =>
+        db
+          .from("scan_results")
+          .select(RESULT_COLUMNS, counted(first))
+          .in("scan_id", ids)
+          .order("id")
+          .range(from, to),
+      );
       const results = ScanResultSchema.array().parse(data);
       return ids.map((id) => results.filter((result) => result.scan_id === id));
     },

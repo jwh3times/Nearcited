@@ -8,6 +8,7 @@ import {
   type DetailsEvidence,
   type DraftKind,
   draftsStanding,
+  earlierWindow,
   FETCHES_SHOWN_DAYS,
   isCounted,
   isCountedAnswer,
@@ -60,7 +61,7 @@ locationRoutes.get("/locations/:id", async (c) => {
     queries,
     [latest],
     recommendations,
-    recent,
+    loaded,
     site,
     citedPages,
     alerts,
@@ -73,7 +74,9 @@ locationRoutes.get("/locations/:id", async (c) => {
     store.listQueries(location.id),
     store.listScans(location.id, 1),
     store.listRecommendations(location.id),
-    store.listRecentResults(location.id, SCAN_WINDOW, sample),
+    // Two windows: the current one, and the one the scan SCAN_WINDOW back closed, which each
+    // tile's change is measured from.
+    store.listRecentResults(location.id, 2 * SCAN_WINDOW, sample),
     store.getSiteCheck(location.id),
     store.getCitedPages(location.id),
     store.listAlerts(location.id, sample),
@@ -90,6 +93,7 @@ locationRoutes.get("/locations/:id", async (c) => {
   // A drop on a prompt retired since the last scan has nothing left to say. The next scan
   // clears it; until then it is not shown.
   const asked = new Set(queries.filter((query) => query.is_active).map((query) => query.id));
+  const recent = loaded.slice(0, SCAN_WINDOW);
 
   const { answers, sources } = citedIn(recent, location.website);
   // Who is named instead, counted over every check the score counts, so the card and the plan
@@ -144,6 +148,7 @@ locationRoutes.get("/locations/:id", async (c) => {
       size: SCAN_WINDOW,
       scans: scansCounted(recent),
       cells: summarizeWindow(recent),
+      earlier: earlierWindow(loaded),
       answers: answers.length,
       sources: summarizeSources(answers, location.website),
       competitors: competitors.slice(0, NAMED_INSTEAD_SHOWN),

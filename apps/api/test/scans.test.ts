@@ -636,6 +636,81 @@ describe("the scan window", () => {
     expect(real.report.window.scans).toBe(1);
   });
 
+  describe("on the location's page", () => {
+    /** The location as its page reads it, through the API. */
+    const page = async () => {
+      const app = createApp({
+        authenticate: async () => ({
+          user: { id: owner, email: "owner@example.com" },
+          store: memoryStore(db, owner),
+        }),
+        publicStore: () => memoryStore(db, "nobody"),
+      });
+      const response = await app.request(`/api/locations/${locationId}`, {}, {
+        PROVIDER_MODE: "live",
+      } as Env);
+      return LocationDetailSchema.parse(await response.json());
+    };
+    const cellOn = (detail: Awaited<ReturnType<typeof page>>, surface: string) =>
+      detail.window.cells.find((cell) => cell.surface === surface);
+
+    it("gives each cell its positions, and the window the scan seven back closed", async () => {
+      // Oldest first: one scan that named the business, six that did not, then eight that did.
+      await scan(providers);
+      for (let i = 0; i < 6; i++) await scan(silent);
+      for (let i = 0; i < 8; i++) await scan(providers);
+      const detail = await page();
+      // The window is still the last seven, and ChatGPT listed the business second in each.
+      expect(detail.window.scans).toBe(7);
+      expect(cellOn(detail, "chatgpt")).toMatchObject({
+        checks: 7,
+        mentions: 7,
+        positions: [2, 2, 2, 2, 2, 2, 2],
+      });
+      expect(cellOn(detail, "gemini")?.positions).toEqual([]);
+      // Seven back is the eighth scan, which named the business, and the six silent ones before
+      // it. The first scan of all is past it.
+      expect(detail.window.earlier).toEqual({
+        scans_back: 7,
+        surfaces: [
+          { surface: "chatgpt", checks: 7, mentions: 1 },
+          { surface: "gemini", checks: 7, mentions: 0 },
+        ],
+      });
+    });
+
+    it("goes back to the oldest scan with fewer than eight, and has none with one", async () => {
+      await scan(providers);
+      expect((await page()).window.earlier).toBeNull();
+      await scan(silent);
+      await scan(silent);
+      expect((await page()).window.earlier).toEqual({
+        scans_back: 2,
+        surfaces: [
+          { surface: "chatgpt", checks: 1, mentions: 1 },
+          { surface: "gemini", checks: 1, mentions: 0 },
+        ],
+      });
+    });
+
+    it("still counts a prompt retired since in the earlier window", async () => {
+      const user = memoryStore(db, owner);
+      await user.createQuery(locationId, { kind: "ai_prompt", text: "pizza delivery Raleigh" });
+      await scan(providers);
+      const [first] = await worker.listQueries(locationId);
+      await user.setQueryActive(first?.id ?? "", false);
+      await scan(silent);
+      const detail = await page();
+      // Only the prompt still asked has cells now; the earlier window counts both.
+      expect(detail.window.cells.filter((cell) => cell.surface === "chatgpt")).toHaveLength(1);
+      expect(detail.window.earlier?.surfaces).toContainEqual({
+        surface: "chatgpt",
+        checks: 2,
+        mentions: 2,
+      });
+    });
+  });
+
   it("says in the report how many scans the counts cover", async () => {
     await scan(providers);
     const { report } = await scan(silent);

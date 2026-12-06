@@ -217,7 +217,11 @@ is sent when a first sighting or a phone number clears, and nothing is sent for 
 organization or a plan that sends no report.
 
 The location page charts the score over time, and each cell of the results grid carries a strip
-of dots, one per recent scan, showing how that prompt has moved on that assistant.
+of dots, one per recent scan, showing how that prompt has moved on that assistant. The Prompts tab
+opens with a tile per surface: how often it named the business over the window, how many points
+that moved over the last seven scans (fewer for a new location), and on the map pack and organic
+results where the business typically placed. Above them, a one-line "In short" names the surface
+in each group that named it most often.
 
 The Overview tab puts the score first, across the page: the score out of 100 in a ring, how many of
 the answers counted named the business and what share that is, how far the score moved over the

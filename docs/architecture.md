@@ -345,6 +345,21 @@ answers named the business (`windowRate`) and what the score was counted over: t
 and the surfaces its cells checked, in the usual order with Google's named once ("Last 7 scans ·
 ChatGPT, Claude, Google", or "Latest scan"; `windowChip`, `apps/web/src/lib/overview.ts`).
 
+A cell also carries its `positions`: where each counted check that named the business placed it
+(see "Position" in `GLOSSARY.md`), oldest first. The Prompts tab opens with a tile per surface a
+scan checks now (`SurfaceTiles`, `apps/web/src/lib/prompt-tiles.ts`): its rate over the window,
+"x of y", on Google how many searches showed nothing, how far the rate moved, and on the map pack
+and organic results where it typically placed the business, the middle half of the cells'
+positions (an assistant's place in its answer is not a ranking, so its tile gives none). An "In
+short" line above the tiles names the surface that named the business most often in each group,
+from the same counts. The move is measured against `window.earlier` (`earlierWindow`,
+`packages/shared/src/scoring.ts`): the window the scan `SCAN_WINDOW` back closed, or the oldest
+scan's when there are fewer, counted per surface over the cells that window's own newest scan
+made, as each point of the score history is. A surface whose models differ between the two
+windows' newest scans is left out, since the move would mostly measure the model. So the location
+route reads two windows of results, `2 × SCAN_WINDOW` scans, and counts everything else over the
+newest seven.
+
 Who else the checks named is counted over the same pool, once, in the API. The location route
 tallies the businesses named in every check of the window that showed something (`isCounted`),
 Google's included: a check counts once for each competitor, however many ways it wrote it, and
@@ -2856,23 +2871,27 @@ drop it.
   the rest out** (`max_rows` in `supabase/config.toml`, and the hosted default). A list read in one
   request is right until it is long and then short, with no error. So every list in the Supabase
   store that reaches across organizations and is used whole goes through `every` (`readEvery` in
-  `apps/api/src/store/paging.ts`). The first page asks for the exact count, each next page starts
+  `apps/api/src/store/paging.ts`), and so do a location's recent results (`listRecentResults`),
+  which over the two windows the location route reads pass 1,000 rows for a location with many
+  prompts. The first page asks for the exact count, each next page starts
   after the rows that actually came, so a server that answers with fewer than a page loses nothing,
   and it stops at the counted number or at an empty page. A page that fails fails the read: no part
   of a list is handed back as if it were the list. Each list is asked for in an order no two rows
   share, and oldest first wherever its rows have a time they were made, so a row made meanwhile
   lands past the end. The scans, audits and accounts are handed back newest first, so they are
-  reversed after they are read. Two lists have no such time and are ordered by a key: the notices
-  of an announcement, by organization, and the usage added up by month. The pages are separate
-  requests, not one snapshot, so a row made meanwhile can be read twice there, and in any list a
+  reversed after they are read. Three lists are ordered by a key instead: the notices of an
+  announcement, by organization, and the usage added up by month, which have no such time, and a
+  location's results, by id, since every one comes from a scan already finished. The pages are
+  separate requests, not one snapshot, so a row made meanwhile can be read twice there, and in any list a
   row that leaves it meanwhile (an action told, say) moves the rows after it up one, so one of them
   can be missed until the next read.
   Each page is also a subrequest of the invocation that reads it (see the first limit above).
   What is left in one request is a list of one organization or one location, which its plan
   bounds, and the work lists the schedule reads again at its next run (the stalled actions and
   drafts, the connections' lists): a cut there delays the rest to the next run, for as long as the
-  work done leaves the list. One list of a location is not bounded under 1,000 by its plan: its
-  visits, which can be 255 rows a day and are kept. They are never read row by row. They are added
+  work done leaves the list. Two lists of a location are not bounded under 1,000 by its plan: its
+  results over two windows, read a page at a time as above, and its visits, which can be 255 rows
+  a day and are kept. The visits are never read row by row. They are added
   up in the database, by `location_visits()`, which answers a day's count for each assistant, ten
   pages and one more number, so what the API returns is short however many rows were added up (see
   "Visits from assistants"). A location's site fetches are read the same way, added up by
