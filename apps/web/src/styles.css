@@ -2056,10 +2056,11 @@ button.ov-waiting-open {
   }
 }
 
-/* Prompts, and the Sources tab, which is laid out the same way */
+/* Prompts, and the Sources and Answers tabs, which are laid out the same way */
 
 .prompts,
-.sources {
+.sources-tab,
+.answers {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
@@ -2073,7 +2074,8 @@ button.ov-waiting-open {
 }
 
 .prompts-sub,
-.sources-sub {
+.sources-sub,
+.answers-sub {
   max-width: 47.5rem;
   color: var(--muted);
 }
@@ -2751,6 +2753,92 @@ details.web-more > summary {
 
 /* Answers */
 
+/* The heading and intro on the left, the filter chips on the right; the chips drop below on a narrow screen. */
+.answers-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.answers-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.answers-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+button.answers-chip {
+  padding: 0 0.875rem;
+  border-color: var(--line);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+button.answers-chip:hover {
+  opacity: 1;
+  border-color: var(--muted);
+}
+
+button.answers-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--onaccent);
+  font-weight: 700;
+}
+
+/* As many answers to a row as fit, one on a phone. */
+.answers-quotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 23.75rem), 1fr));
+  gap: 1rem;
+}
+
+.answers-nothing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.answers-nothing-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.answers-nothing ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* A caption with a tag at its end: whether the answer named the business. A long caption wraps beside the tag. */
+.quote-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.quote-head .tag {
+  flex: none;
+}
+
 .quotes {
   display: flex;
   flex-direction: column;
@@ -3047,6 +3135,12 @@ mark {
   align-self: flex-start;
   background: var(--ok-bg);
   color: var(--ok);
+}
+
+/* An answer that did not name the business. */
+.tag.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .act-label {
