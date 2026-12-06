@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Logo } from "../components/Logo";
+import { StatusActions, StatusPage } from "../components/StatusPage";
 import { api } from "../lib/api";
 import { useNoIndex } from "../lib/no-index";
 import { optOutPage } from "../lib/opt-out";
@@ -20,15 +20,15 @@ export function OptOut({ token }: { token: string }) {
   useTheme();
 
   return (
-    <main className="page-narrow">
-      <Logo plain />
-      <h1>{page.heading}</h1>
+    <StatusPage title={page.heading} logo>
       <p>{page.body}</p>
       {page.button && (
-        <button type="button" onClick={() => optOut.mutate()}>
-          {page.button}
-        </button>
+        <StatusActions>
+          <button type="button" onClick={() => optOut.mutate()}>
+            {page.button}
+          </button>
+        </StatusActions>
       )}
-    </main>
+    </StatusPage>
   );
 }

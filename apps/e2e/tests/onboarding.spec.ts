@@ -10,7 +10,18 @@ test("takes a new account from nothing to its first scan's results", async ({ pa
   await page.getByLabel("Organization name").fill("Raleigh Pizza Group");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  // Step 2 stops at what is wrong with the location, then accepts it.
+  // Step 2 stops at what is wrong with the location, then accepts it. The steps say which are
+  // done, to a screen reader as well as by their tick.
+  const steps = page.getByRole("list", { name: "Steps" });
+  await expect(steps.getByRole("listitem").filter({ hasText: "Organization" })).toContainText(
+    "Organization, done",
+  );
+  await expect(steps.getByRole("listitem").filter({ hasText: "Location" })).not.toContainText(
+    "done",
+  );
+  await expect(
+    page.getByText("A storefront or service area. Scans ask about it by this name, in this city."),
+  ).toBeVisible();
   await page.getByLabel("Business name").fill("Joe's Pizza");
   await page.getByLabel("Website").fill("not a site");
   await page.getByRole("button", { name: "Continue" }).click();

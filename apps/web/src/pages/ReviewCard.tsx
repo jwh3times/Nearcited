@@ -1,8 +1,8 @@
 import { cardWords } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { ErrorNote } from "../components/ErrorNote";
 import { DownloadCode, ReviewCode } from "../components/ReviewCode";
+import { BackLink, CouldNotLoad } from "../components/StatusPage";
 import { api } from "../lib/api";
 import { CODE_WORDS, cardFor } from "../lib/asking";
 import { locationKey } from "../lib/locations";
@@ -23,10 +23,9 @@ export function ReviewCard() {
   if (detail.isPending) return <p className="page status">Loading</p>;
   if (detail.isError) {
     return (
-      <main className="page">
-        <ErrorNote error={detail.error} />
-        <Link to={base || "/"}>Back to locations</Link>
-      </main>
+      <CouldNotLoad error={detail.error}>
+        <BackLink to={base || "/"}>Back to locations</BackLink>
+      </CouldNotLoad>
     );
   }
 

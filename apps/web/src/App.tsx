@@ -2,9 +2,9 @@ import type { Me } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router";
-import { ErrorNote } from "./components/ErrorNote";
 import { InvitationNotices, InvitedPage } from "./components/Members";
 import { Shell } from "./components/Shell";
+import { CouldNotLoad } from "./components/StatusPage";
 import { api } from "./lib/api";
 import { takeRememberedPlan } from "./lib/billing";
 import { useSession } from "./lib/session";
@@ -70,13 +70,7 @@ function SignedIn() {
   const reading = useMatch("/operator/o/:organizationId/*");
 
   if (me.isPending) return <p className="page-narrow status">Loading</p>;
-  if (me.isError) {
-    return (
-      <main className="page-narrow">
-        <ErrorNote error={me.error} />
-      </main>
-    );
-  }
+  if (me.isError) return <CouldNotLoad error={me.error} logo />;
 
   // One organization per user for now. A switcher belongs in the app bar when that changes.
   const organization = me.data.organizations[0];
@@ -167,12 +161,11 @@ function ReadThrough({ me, organizationId }: { me: Me; organizationId: string })
   if (organization.isPending) return <p className="page-narrow status">Loading</p>;
   if (organization.isError) {
     return (
-      <main className="page-narrow">
-        <ErrorNote error={organization.error} />
+      <CouldNotLoad error={organization.error} logo>
         <a href="/operator">
           <span aria-hidden="true">← </span>Back to the operator view
         </a>
-      </main>
+      </CouldNotLoad>
     );
   }
   const base = readThroughBase(organizationId);

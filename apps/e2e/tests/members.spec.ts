@@ -29,6 +29,8 @@ test("an owner invites a teammate, who accepts, sees the locations, and is remov
   const theirs = await (await browser.newContext()).newPage();
   await signIn(theirs, teammate);
   await expect(theirs.getByRole("heading", { name: "You are invited" })).toBeVisible();
+  // There is no app bar yet, so the wordmark says whose page this is.
+  await expect(theirs.getByRole("link", { name: "Nearcited" })).toBeVisible();
   await expect(
     theirs.getByText(`${owner.email} invited you to Teammates Pizza Group as a member.`),
   ).toBeVisible();

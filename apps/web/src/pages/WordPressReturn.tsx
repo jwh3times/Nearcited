@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ErrorNote } from "../components/ErrorNote";
+import { BackLink, StatusActions, StatusPage, Working } from "../components/StatusPage";
 import { api } from "../lib/api";
 import { forgetStarted, handedBack, startedFrom } from "../lib/wordpress";
 
@@ -35,8 +36,7 @@ export function WordPressReturn() {
   const toLocation = from ? `/locations/${from}?tab=website` : "/";
 
   return (
-    <main className="page-narrow">
-      <h1>Your WordPress site</h1>
+    <StatusPage title="Your WordPress site">
       {back.kind === "nothing" ? (
         <p>There is nothing to finish here.</p>
       ) : from === null ? (
@@ -49,13 +49,13 @@ export function WordPressReturn() {
       ) : connect.isError ? (
         <ErrorNote error={connect.error} />
       ) : (
-        <p role="status">Connecting your site</p>
+        <Working>Connecting your site</Working>
       )}
       {(back.kind !== "approved" || from === null || connect.isError) && (
-        <p>
-          <Link to={toLocation}>Back to {from ? "the location" : "your locations"}</Link>
-        </p>
+        <StatusActions>
+          <BackLink to={toLocation}>Back to {from ? "the location" : "your locations"}</BackLink>
+        </StatusActions>
       )}
-    </main>
+    </StatusPage>
   );
 }

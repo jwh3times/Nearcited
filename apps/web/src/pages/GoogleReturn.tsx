@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ErrorNote } from "../components/ErrorNote";
+import { BackLink, StatusActions, StatusPage, Working } from "../components/StatusPage";
 import { api } from "../lib/api";
 import {
   forgetGoogleStarted,
@@ -37,8 +38,7 @@ export function GoogleReturn() {
   }, [back.kind, from, connect]);
 
   return (
-    <main className="page-narrow">
-      <h1>{GOOGLE_WORDS.returnTitle}</h1>
+    <StatusPage title={GOOGLE_WORDS.returnTitle}>
       {back.kind === "nothing" ? (
         <p>{GOOGLE_WORDS.nothing}</p>
       ) : from === null ? (
@@ -48,13 +48,13 @@ export function GoogleReturn() {
       ) : connect.isError ? (
         <ErrorNote error={connect.error} />
       ) : (
-        <p role="status">{GOOGLE_WORDS.connecting}</p>
+        <Working>{GOOGLE_WORDS.connecting}</Working>
       )}
       {(back.kind !== "agreed" || from === null || connect.isError) && (
-        <p>
-          <Link to="/connections">{GOOGLE_WORDS.back}</Link>
-        </p>
+        <StatusActions>
+          <BackLink to="/connections">{GOOGLE_WORDS.back}</BackLink>
+        </StatusActions>
       )}
-    </main>
+    </StatusPage>
   );
 }
