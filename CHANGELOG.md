@@ -14,6 +14,26 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.74] - 2026-12-06
+
+### Added
+
+- A location's Sources tab says what kind of site each cited source is: "Review site · may ask",
+  "Review site · forbids asking", "Directory" or "Article". The business's own site reads "Your
+  website", and a site Nearcited doesn't know reads "Kind not known", in muted text. The kind is
+  for reading only: asking customers for reviews still offers only a site that allows it.
+- Below the table, a card for each kind the table shows says what that kind means for the
+  business, such as "You may ask customers for reviews here. The task gives you the link and the
+  words."
+
+### Changed
+
+- Your tasks tell the two kinds of review site apart, as the Sources tab does, where both read
+  "Review site" before. A task about a site of no known kind shows "Kind not known" in muted text
+  instead of as a tag.
+- The Sources tab is redrawn from the redesign's board, with the table in a card and the legend
+  beneath it. The shareable audit's sources table keeps its three columns.
+
 ## [1.7.73] - 2026-12-05
 
 ### Added
@@ -1038,7 +1058,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.73...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.74...HEAD
+[1.7.74]: https://github.com/jwh3times/Nearcited/compare/v1.7.73...v1.7.74
 [1.7.73]: https://github.com/jwh3times/Nearcited/compare/v1.7.72...v1.7.73
 [1.7.72]: https://github.com/jwh3times/Nearcited/compare/v1.7.71...v1.7.72
 [1.7.71]: https://github.com/jwh3times/Nearcited/compare/v1.7.70...v1.7.71
