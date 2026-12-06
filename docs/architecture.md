@@ -795,8 +795,9 @@ from counts the product holds; nothing a model wrote is in one.
   business's name, "How did we do? Leave a review on Google." (the site's own name where the task is
   for another), the code, and "Point your phone's camera at the code." (`cardWords`,
   `packages/shared/src/asking.ts`, which like the request asks every customer alike and offers
-  nothing). Above it the owner is told to print the card, cut it out, hand one to every customer or
-  leave it where they pay, and to offer nothing in return for a review. "Print the card" calls
+  nothing), inside a dashed line to cut along. Beside it, or above it on a screen too narrow for
+  both, the owner is told to print the card, cut it out, hand one to every customer or leave it
+  where they pay, and to offer nothing in return for a review. "Print the card" calls
   `window.print()`, and the print stylesheet (the `@media print` block of `apps/web/src/styles.css`)
   leaves only the card on the sheet. "Download the code" is here too. For a site with no link kept,
   or one no task asks for a listing on, `cardFor` finds nothing, so the page says there is no card to
@@ -1576,10 +1577,12 @@ five can break or pause in practice.
 The Connections page is at `/connections`, and at `/operator/o/:organizationId/connections` for
 the operator reading through an account, where `can_manage` is false and nothing on it can be
 changed. The app bar links to it once an account has been connected or one could be, and says how
-many are not working. For each account the page says when it was last read and, once it has been,
-lists the locations: an owner or admin chooses which of the things the account reaches is each
-one's (what is another location's already is not offered), and anyone else reads the match. A
-location's Settings tab has a "Connected accounts" card while it is matched to something. A broken
+many are not working. Each account's card is headed by its kind and a chip saying where it stands
+(`connectionChip`, `apps/web/src/lib/connections.ts`), which says what is awaited rather than
+"Working" until the worker has read the account once. Once it has, a working account's card says
+when it was last read and lists the locations: an owner or admin chooses which of the things the
+account reaches is each one's (what is another location's already is not offered), and anyone else
+reads the match. A location's Settings tab has a "Connected accounts" card while it is matched to something. A broken
 account says why, a paused one says until when its sign-in is kept, and a removed one says whether
 somebody removed it or its plan had not included it for thirty days (120 for an answer subdomain).
 While a removal is waiting, or
