@@ -1,17 +1,13 @@
 import { type SourceKind, type SourceSummary, sourceKind } from "@nearcited/shared";
-import { KIND_LABELS } from "./tasks";
+import { KIND_LABELS, type KindTag, kindTag } from "./tasks";
 
 /**
  * What the Sources table's Kind column says about a cited site, worked out from its host by the
  * shared source-kind rule (#373). A site off the list is not known, and is shown muted, not tagged.
  */
-export function kindCell(source: Pick<SourceSummary, "host" | "own">): {
-  label: string;
-  known: boolean;
-} {
+export function kindCell(source: Pick<SourceSummary, "host" | "own">): KindTag {
   if (source.own) return { label: "Your website", known: true };
-  const kind = sourceKind(source.host);
-  return { label: KIND_LABELS[kind], known: kind !== "unknown" };
+  return kindTag(sourceKind(source.host));
 }
 
 /** What each kind means for the owner, in the words decided on #373. */
@@ -32,15 +28,11 @@ const KIND_MEANINGS: Record<SourceKind, string> = {
  */
 export function kindLegend(
   sources: Pick<SourceSummary, "host" | "own">[],
-): { label: string; known: boolean; meaning: string }[] {
+): (KindTag & { meaning: string })[] {
   const present = new Set(
     sources.filter((source) => !source.own).map((source) => sourceKind(source.host)),
   );
   return (Object.keys(KIND_LABELS) as SourceKind[])
     .filter((kind) => present.has(kind))
-    .map((kind) => ({
-      label: KIND_LABELS[kind],
-      known: kind !== "unknown",
-      meaning: KIND_MEANINGS[kind],
-    }));
+    .map((kind) => ({ ...kindTag(kind), meaning: KIND_MEANINGS[kind] }));
 }

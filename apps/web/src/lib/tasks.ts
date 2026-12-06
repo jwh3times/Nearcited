@@ -12,6 +12,18 @@ export const KIND_LABELS: Record<SourceKind, string> = {
   unknown: "Kind not known",
 };
 
+/** A kind as it is shown: its label, and whether it is a known kind, which is tagged. */
+export interface KindTag {
+  label: string;
+  known: boolean;
+}
+
+/** How `kind` is shown. A site of no known kind is muted rather than tagged. */
+export const kindTag = (kind: SourceKind): KindTag => ({
+  label: KIND_LABELS[kind],
+  known: kind !== "unknown",
+});
+
 const answers = (count: number) => (count === 1 ? "1 answer" : `${count} answers`);
 const named = ({ named, answers: of }: NamedCount) =>
   `named in ${named} of the ${answers(of)} that cited it`;

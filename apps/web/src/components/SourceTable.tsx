@@ -8,8 +8,9 @@ interface SourceTableProps {
   /** How many answers the counts are out of. */
   answers: number;
   /**
-   * Adds the Kind column, for a location's Sources tab. The public audit leaves it off and keeps
-   * its three columns (#373).
+   * Draws the table as a location's Sources tab does: with the Kind column, the own site's mark
+   * as a tag, and its bar in the ok colour beside the others' muted ones. The public audit leaves
+   * it off and keeps its three columns and today's look (#373).
    */
   withKind?: boolean;
 }

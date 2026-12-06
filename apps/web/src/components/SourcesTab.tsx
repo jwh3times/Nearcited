@@ -10,6 +10,8 @@ import { SourceTable } from "./SourceTable";
  */
 export function SourcesTab({ scanWindow }: { scanWindow: LocationDetail["window"] }) {
   const { sources } = scanWindow;
+  // With only the business's own site cited, there is no kind to explain.
+  const legend = kindLegend(sources);
   return (
     <div className="sources">
       <div className="sources-head">
@@ -25,16 +27,18 @@ export function SourcesTab({ scanWindow }: { scanWindow: LocationDetail["window"
           <div className="card sources-card">
             <SourceTable sources={sources} answers={scanWindow.answers} withKind />
           </div>
-          <dl className="sources-legend">
-            {kindLegend(sources).map((kind) => (
-              <div key={kind.label} className="sources-kind">
-                <dt>
-                  <KindLabel label={kind.label} known={kind.known} />
-                </dt>
-                <dd>{kind.meaning}</dd>
-              </div>
-            ))}
-          </dl>
+          {legend.length > 0 && (
+            <dl className="sources-legend">
+              {legend.map((kind) => (
+                <div key={kind.label} className="sources-kind">
+                  <dt>
+                    <KindLabel label={kind.label} known={kind.known} />
+                  </dt>
+                  <dd>{kind.meaning}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </>
       )}
     </div>

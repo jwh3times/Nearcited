@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { api } from "../lib/api";
 import { plansLineBelongs } from "../lib/drafts";
 import { formatDate } from "../lib/format";
-import { KIND_LABELS, markedDone, proof } from "../lib/tasks";
+import { kindTag, markedDone, proof } from "../lib/tasks";
 import { ErrorNote } from "./ErrorNote";
 import { KindLabel } from "./KindLabel";
 import { TaskAsking } from "./TaskAsking";
@@ -67,7 +67,7 @@ export function Tasks({ tasks, location, drafts, onChanged, readOnly }: TasksPro
               <div className="task-body">
                 <div className="step-title">
                   <h3>{task.title}</h3>
-                  <KindLabel label={KIND_LABELS[task.kind]} known={task.kind !== "unknown"} />
+                  <KindLabel {...kindTag(task.kind)} />
                 </div>
                 <p>{task.summary}</p>
                 <p>{task.detail}</p>

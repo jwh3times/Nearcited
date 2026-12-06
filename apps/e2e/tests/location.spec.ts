@@ -43,10 +43,11 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
   await expect(page).toHaveURL(/tab=sources/);
   await expect(panel.getByRole("heading", { name: "Where the answers come from" })).toBeVisible();
   // Each cited site says its kind. The sample's sites are on no list, and the legend says so.
-  await expect(panel.getByText("Kind not known").first()).toBeVisible();
   await expect(panel.getByRole("definition")).toHaveText([
     "We don't know what kind of site this is. Open its page to see whether you can be listed.",
   ]);
+  // The legend says "Kind not known" once; the rest are the table's Kind cells.
+  expect(await panel.getByText("Kind not known", { exact: true }).count()).toBeGreaterThan(1);
 
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: /Website/ })).toHaveAttribute("aria-selected", "true");
