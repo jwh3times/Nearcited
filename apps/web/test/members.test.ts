@@ -2,6 +2,7 @@ import type { Invitation, Member, MyInvitation } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
 import {
   anotherOwner,
+  initialsOf,
   invitationHeadline,
   invitationLine,
   invitedNote,
@@ -85,5 +86,19 @@ describe("an invitation to the signed-in person", () => {
   it("says what joining would take where they have an organization", () => {
     expect(joiningNeeds("Dave's Diner", true)).toMatch(/first close Dave's Diner .* deletes it/);
     expect(joiningNeeds("Dave's Diner", false)).toMatch(/first leave Dave's Diner/);
+  });
+});
+
+describe("initialsOf", () => {
+  it("takes the first two letters or digits of the address before the @", () => {
+    expect(initialsOf("maria@harborstreetdental.com")).toBe("MA");
+    expect(initialsOf("j.smith@example.com")).toBe("JS");
+    expect(initialsOf("j..smith@example.com")).toBe("JS");
+    expect(initialsOf("7eleven@example.com")).toBe("7E");
+  });
+
+  it("gives none when there is no address, or nothing in it to take", () => {
+    expect(initialsOf(null)).toBeNull();
+    expect(initialsOf("@example.com")).toBeNull();
   });
 });

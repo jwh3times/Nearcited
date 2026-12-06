@@ -24,6 +24,15 @@ export function anotherOwner(members: Member[], userId: string): boolean {
   return members.some((member) => member.role === "owner" && member.user_id !== userId);
 }
 
+/**
+ * The two characters on a member's avatar, from the address they sign in with, or null when
+ * there is no address to take them from.
+ */
+export function initialsOf(email: string | null): string | null {
+  const taken = (email?.split("@")[0] ?? "").replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2);
+  return taken === "" ? null : taken.toUpperCase();
+}
+
 /** Where an invitation stands, in words: "Waiting until …", "Expired on …" or "Declined". */
 export function invitationLine(invitation: Invitation, now: Date = new Date()): string {
   switch (invitationState(invitation, now)) {

@@ -30,16 +30,32 @@ test("an owner downloads everything, closes the account, and the account is gone
     expect(zip).toContain(name);
   }
 
-  // What closing does is said before anything is done, and the name has to be typed out.
-  await page.getByRole("button", { name: "Close this account" }).click();
-  const form = page.getByRole("form", { name: "Close this account" });
-  await expect(form).toContainText("The rest of this month is not refunded.");
-  await expect(form).toContainText("stays there until you remove it");
-  const confirm = form.getByRole("button", { name: "Close the account" });
+  // What closing does is said in a dialog before anything is done. Focus starts on keeping it,
+  // and Escape keeps it too.
+  const closeAccount = page.getByRole("button", { name: "Close this account" });
+  await closeAccount.click();
+  const dialog = page.getByRole("dialog", { name: "Close this account" });
+  await expect(dialog).toContainText("It cannot be undone.");
+  await expect(dialog).toContainText("The rest of this month is not refunded.");
+  await expect(dialog).toContainText("stays there until you remove it");
+  await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await closeAccount.click();
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The name has to be typed out before it closes, and what was typed is not kept for next time.
+  await closeAccount.click();
+  const typed = dialog.getByLabel("Type Closing Pizza Group to confirm");
+  const confirm = dialog.getByRole("button", { name: "Close the account" });
   await expect(confirm).toBeDisabled();
-  await form.getByLabel("Type Closing Pizza Group to confirm").fill("Closing Pizza");
+  await typed.fill("Closing Pizza");
   await expect(confirm).toBeDisabled();
-  await form.getByLabel("Type Closing Pizza Group to confirm").fill("Closing Pizza Group");
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  await closeAccount.click();
+  await expect(typed).toHaveValue("");
+  await typed.fill("Closing Pizza Group");
   await confirm.click();
 
   // Signed out at once, and told what happens next.
