@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { markedDone, proof } from "../src/lib/tasks";
+import { KIND_LABELS, markedDone, proof } from "../src/lib/tasks";
+
+describe("KIND_LABELS", () => {
+  it("says whether a review site lets a business ask, as the Sources table does", () => {
+    expect(KIND_LABELS).toEqual({
+      reviews: "Review site · may ask",
+      reviews_unasked: "Review site · forbids asking",
+      directory: "Directory",
+      editorial: "Article",
+      unknown: "Kind not known",
+    });
+  });
+});
 
 describe("proof", () => {
   it("says nothing until the task is marked", () => {

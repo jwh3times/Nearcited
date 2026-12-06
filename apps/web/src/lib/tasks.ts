@@ -1,13 +1,28 @@
 import { MIN_ANSWERS_SINCE, type NamedCount, type SourceKind, type Task } from "@nearcited/shared";
 
-/** The few words that say what kind of site a task is about. */
+/**
+ * The few words that say what kind of site a task or a cited source is about. A review site says
+ * whether it lets a business ask for reviews, which is what decides the task.
+ */
 export const KIND_LABELS: Record<SourceKind, string> = {
-  reviews: "Review site",
-  reviews_unasked: "Review site",
+  reviews: "Review site · may ask",
+  reviews_unasked: "Review site · forbids asking",
   directory: "Directory",
   editorial: "Article",
   unknown: "Kind not known",
 };
+
+/** A kind as it is shown: its label, and whether it is a known kind, which is tagged. */
+export interface KindTag {
+  label: string;
+  known: boolean;
+}
+
+/** How `kind` is shown. A site of no known kind is muted rather than tagged. */
+export const kindTag = (kind: SourceKind): KindTag => ({
+  label: KIND_LABELS[kind],
+  known: kind !== "unknown",
+});
 
 const answers = (count: number) => (count === 1 ? "1 answer" : `${count} answers`);
 const named = ({ named, answers: of }: NamedCount) =>
