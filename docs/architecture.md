@@ -146,7 +146,10 @@ same way. Only a scan that finishes moves `last_scanned_at` on, so while a locat
 queued or running it reads the next run as though that scan were not there (from 09:00,
 tomorrow's), and after a run that failed it reads tomorrow's, the run that will take it again.
 `next_scan_at` replaced `next_scan_on()`, a date (issue #382), which was dropped once no
-deployed Worker selected it (issue #403).
+deployed Worker selected it (issue #403). The web app shows it in one place, the Locations page's
+Next scan tile (`nextScanTile`, `apps/web/src/lib/location-tiles.ts`): the earliest of the
+locations' runs, named by its day in the viewer's own time zone, and how many of the locations,
+paused ones counted, it takes.
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
@@ -2247,7 +2250,9 @@ listed". The record runs newest first
 "What was there" for one that was not done), which says "Nothing was there." where nothing was, or "No longer kept" once it was dropped. While
 anything in the record may be taken back, a line under it says what taking back does. While an action is approved the
 page asks again every couple of seconds. When the organization is held, a notice above the lists says
-so. The "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, offers the switch for a kind to an owner or admin once three of it count, on a plan that includes it, and shows to everybody who gave a permission standing and when, marked "On"; a kind with neither is not shown. Giving standing permission, switching it off and taking an action back are each asked first in the page's dialog (`docs/agents/ui.md`): the question is its title, the sentence under it its body (`giveAsk`, `END_ASK`, `TAKE_BACK_ASK`), its button is the step's own, and Cancel or Escape backs out with nothing done. The location switcher says how many are waiting at each location
+so. The "Standing permission" section, from the `permissions`, `permission_included` and `may_change_permission` the list route returns, offers the switch for a kind to an owner or admin once three of it count, on a plan that includes it, and shows to everybody who gave a permission standing and when, marked "On"; a kind with neither is not shown. Giving standing permission, switching it off and taking an action back are each asked first in the page's dialog (`docs/agents/ui.md`): the question is its title, the sentence under it its body (`giveAsk`, `END_ASK`, `TAKE_BACK_ASK`), its button is the step's own, and Cancel or Escape backs out with nothing done. The location switcher says how many are waiting at each location,
+and the Locations page's "Waiting for your yes" tile adds them up, both through one query,
+`waitingActionsQuery` in `apps/web/src/lib/actions.ts`
 (`GET /api/organizations/:organizationId/actions/waiting`, asked every 30 seconds). The operator
 reading through an account sees the tab and has no buttons. The Overview's "Waiting for your yes"
 card (`WaitingCard`, `apps/web/src/components/OverviewSide.tsx`) lists each waiting action by its
