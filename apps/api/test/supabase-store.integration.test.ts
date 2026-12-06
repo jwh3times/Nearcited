@@ -904,6 +904,19 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await aliceStore.listRecentResults(location.id, 7, false)).toEqual([
       expect.arrayContaining(results),
     ]);
+    // Read a row at a time, the window is the same.
+    const pagedAlice = createSupabaseStore(
+      client(await token({ role: "authenticated", sub: alice })),
+      {
+        pageSize: 1,
+      },
+    );
+    expect(await pagedAlice.listRecentResults(location.id, 7, false)).toEqual([
+      expect.arrayContaining(results),
+    ]);
+    expect((await pagedAlice.listRecentResults(location.id, 7, false))[0]).toHaveLength(
+      results.length,
+    );
     expect(await aliceStore.listRecentResults(location.id, 7, true)).toEqual([]);
     expect(await aliceStore.listRecentResults(location.id, 0, false)).toEqual([]);
     expect(await bobStore.listRecentResults(location.id, 7, false)).toEqual([]);

@@ -10,11 +10,13 @@ import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
 import { useFormErrors } from "../lib/form";
-import { scanCount } from "../lib/format";
 import { googlePointLine, startingKind, wantsGoogleKeyword } from "../lib/location";
+import { inShort, tiledSurfaces } from "../lib/prompt-tiles";
+import { noScoreReason } from "../lib/summary";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
 import { PromptGrid } from "./PromptGrid";
+import { SurfaceTiles } from "./SurfaceTiles";
 
 interface PromptsTabProps {
   detail: LocationDetail;
@@ -43,18 +45,17 @@ export function PromptsTab({
   const results = scan?.status === "succeeded" ? scan.results : [];
   const checksGoogle = surfaces.some(isGoogle);
 
+  const tiled = tiledSurfaces(scanWindow, surfaces);
+  // With nothing counted there is no sentence to make, and the reason there is no score stands in.
+  const summary = inShort(scanWindow, tiled) ?? noScoreReason(scanWindow);
+
   return (
-    <>
-      <div className="section-head">
+    <div className="prompts">
+      <div className="prompts-head">
         <h2>Where you're named</h2>
-        {results.length > 0 && (
-          <span className="small">
-            {scanWindow.scans <= 1
-              ? `One scan so far. These become "named in x of y" as more come in, up to the last ${scanWindow.size}.`
-              : `Counted over the last ${scanCount(scanWindow.scans)}${scanWindow.scans < scanWindow.size ? `, building up to ${scanWindow.size}` : ""}. The score is counted the same way.`}
-          </span>
-        )}
+        {summary && <p className="prompts-sub">{summary}</p>}
       </div>
+      {tiled.length > 0 && <SurfaceTiles window={scanWindow} surfaces={tiled} />}
       {active.length === 0 ? (
         <p className="lede">
           Nothing to check yet. Add a prompt someone would ask an assistant, or a keyword they would
@@ -83,15 +84,18 @@ export function PromptsTab({
         </p>
       )}
       {!readOnly && (
-        <AddQuery
-          locationId={location.id}
-          onAdded={onChanged}
-          used={active.length}
-          allowed={organization?.max_queries_per_location}
-          startWith={startingKind(surfaces, queries)}
-        />
+        <section className="card prompts-card" aria-labelledby="prompts-add">
+          <h3 id="prompts-add">Add a prompt or keyword</h3>
+          <AddQuery
+            locationId={location.id}
+            onAdded={onChanged}
+            used={active.length}
+            allowed={organization?.max_queries_per_location}
+            startWith={startingKind(surfaces, queries)}
+          />
+        </section>
       )}
-    </>
+    </div>
   );
 }
 

@@ -102,6 +102,8 @@ export interface WindowCell {
   not_shown: number;
   /** What each check found, oldest first. As long as `checks` and `not_shown` together. */
   history: CheckOutcome[];
+  /** Where each check that named the business and gave a place listed it, oldest first. */
+  positions: number[];
 }
 
 /** What one check found. */
@@ -154,6 +156,7 @@ export function summarizeWindow(scans: readonly (readonly WindowCheck[])[]): Win
       mentions: 0,
       not_shown: 0,
       history: [],
+      positions: [],
     };
     if (!isCounted(check)) cell.not_shown += 1;
     else {
@@ -162,9 +165,62 @@ export function summarizeWindow(scans: readonly (readonly WindowCheck[])[]): Win
     }
     // The pool is newest scan first, so adding at the front leaves the oldest first.
     cell.history.unshift(outcomeOf(check));
+    if (isCounted(check) && check.mentioned && check.position !== null) {
+      cell.positions.unshift(check.position);
+    }
     cells.set(key, cell);
   }
   return [...cells.values()];
+}
+
+/** One surface's counts over an earlier window. */
+export interface EarlierSurface {
+  surface: Surface;
+  /** The checks that showed something. */
+  checks: number;
+  mentions: number;
+}
+
+/**
+ * The window the scan `size` back closed, or the oldest scan's when there are fewer, counted per
+ * surface. Like each point on the score line, it counts the cells its own newest scan made, so a
+ * prompt retired since still counts there. Null when there is no earlier scan.
+ *
+ * `scans` are newest first, as many as two windows hold.
+ */
+export function earlierWindow(
+  scans: readonly (readonly WindowCheck[])[],
+  size: number = SCAN_WINDOW,
+): { scans_back: number; surfaces: EarlierSurface[] } | null {
+  const back = Math.min(size, scans.length - 1);
+  if (back < 1) return null;
+  // A stronger model is a cell of its own and starts its count again, so a change across one
+  // would mostly measure the model: such a surface is left out.
+  const models = (scan: readonly WindowCheck[] | undefined, surface: Surface) =>
+    [
+      ...new Set(
+        (scan ?? [])
+          .filter((check) => check.surface === surface)
+          .map((check) => check.tier ?? "standard"),
+      ),
+    ]
+      .sort()
+      .join();
+  const surfaces = new Map<Surface, EarlierSurface>();
+  for (const check of poolWindow(scans.slice(back, back + size))) {
+    if (models(scans[0], check.surface) !== models(scans[back], check.surface)) continue;
+    const counts = surfaces.get(check.surface) ?? {
+      surface: check.surface,
+      checks: 0,
+      mentions: 0,
+    };
+    if (isCounted(check)) {
+      counts.checks += 1;
+      if (check.mentioned) counts.mentions += 1;
+    }
+    surfaces.set(check.surface, counts);
+  }
+  return { scans_back: back, surfaces: [...surfaces.values()] };
 }
 
 /**

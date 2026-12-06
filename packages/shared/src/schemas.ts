@@ -69,6 +69,15 @@ export const SURFACE_LABELS: Record<Surface, string> = {
   google_ai_mode: "AI Mode",
 };
 
+/** How a surface is named inside a sentence: a Google surface takes its article, an assistant its label. */
+export const SURFACE_IN_SENTENCE: Record<Surface, string> = {
+  ...SURFACE_LABELS,
+  google_ai_overview: "the AI Overview",
+  google_local_pack: "the map pack",
+  google_organic: "the organic results",
+  google_ai_mode: "AI Mode",
+};
+
 export const QUERY_KIND_LABELS: Record<QueryKind, string> = {
   ai_prompt: "Assistant prompt",
   search_keyword: "Google keyword",
@@ -2284,8 +2293,28 @@ export const ScanWindowSchema = z.object({
       not_shown: z.number().int().nonnegative(),
       /** What each check found, oldest first, every check in the window included. */
       history: z.array(CheckOutcomeSchema),
+      /** Where each check that named the business and gave a place listed it, oldest first. */
+      positions: z.array(z.number().int().positive()),
     }),
   ),
+  /**
+   * The window the scan `scans_back` back closed (seven, or the oldest scan when there are fewer
+   * than eight), counted per surface over the cells its own newest scan made. A surface whose
+   * model changed between the two windows' newest scans is left out. Null with only one scan.
+   */
+  earlier: z
+    .object({
+      scans_back: z.number().int().positive(),
+      surfaces: z.array(
+        z.object({
+          surface: SurfaceSchema,
+          /** The checks that showed something. */
+          checks: z.number().int().nonnegative(),
+          mentions: z.number().int().nonnegative(),
+        }),
+      ),
+    })
+    .nullable(),
   /** How many answers in the window could cite pages, which is what `sources` is counted over. */
   answers: z.number().int().nonnegative(),
   /** The sites those answers cited, most cited first. */

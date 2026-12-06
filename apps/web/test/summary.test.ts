@@ -17,6 +17,7 @@ const cell = (surface: "chatgpt" | "claude", checks: number, mentions: number) =
   mentions,
   not_shown: 0,
   history: [],
+  positions: [],
 });
 const cells: ScanWindow["cells"] = [
   cell("chatgpt", 7, 5),
@@ -42,6 +43,7 @@ describe("surfaceRates", () => {
       mentions: 1,
       not_shown: 5,
       history: [],
+      positions: [],
     };
     expect(surfaceRates([overview], ["google_ai_overview"])).toEqual([
       { surface: "google_ai_overview", checks: 2, mentions: 1, rate: 0.5 },
@@ -54,6 +56,7 @@ describe("noScoreReason", () => {
     size: 7,
     scans,
     cells,
+    earlier: null,
     answers: 0,
     sources: [],
     competitors: [],
@@ -65,6 +68,7 @@ describe("noScoreReason", () => {
     mentions: 0,
     not_shown: notShown,
     history: [],
+    positions: [],
   });
 
   it("says Google showed nothing when that is all the window holds", () => {
@@ -136,6 +140,7 @@ describe("namedInsteadCard", () => {
     size: 7,
     scans,
     cells,
+    earlier: null,
     answers: 18,
     sources: [],
     competitors: [{ name: "Tony's Slice House", count: 9 }],

@@ -2058,36 +2058,86 @@ button.ov-waiting-open {
 
 /* Prompts */
 
-.pcard {
-  overflow-x: auto;
+.prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
 }
 
-.pgrid {
-  min-width: 43.75rem;
+.prompts-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
-.pgrid-head,
-.pgrid-row {
-  display: grid;
-  grid-template-columns: var(--cols);
-  gap: 1rem;
-  align-items: start;
-}
-
-.pgrid-head {
-  padding: 0.625rem 1.25rem;
-  background: var(--bg);
-  font-size: 0.75rem;
+.prompts-sub {
+  max-width: 47.5rem;
   color: var(--muted);
 }
 
-.pgrid-head:not(:first-child) {
-  border-top: 1px solid var(--line);
+/* One tile per surface, as many to a row as fit. Two tiles stay tile-sized rather than halving the row. */
+.prompts-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
 }
 
-.pgrid-row {
-  padding: 1rem 1.25rem;
-  border-top: 1px solid var(--line);
+.prompts-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+
+.prompts-tile dt {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.prompts-tile dd {
+  margin: 0;
+}
+
+.prompts-tile .change {
+  font-weight: 700;
+}
+
+.prompts-big {
+  font-family: var(--display);
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.prompts-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.375rem;
+}
+
+.prompts-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.prompts-card .gtable-row {
+  align-items: start;
+}
+
+.prompts-query {
+  font-weight: 600;
 }
 
 .acell {
@@ -3886,26 +3936,19 @@ details.act-replaced > summary {
 /* Phones: a wide table becomes a card per row, each figure under its own label. */
 
 @media (max-width: 700px) {
-  .gtable.stacks,
-  .pgrid {
+  .gtable.stacks {
     min-width: 0;
   }
 
-  .stacks .gtable-head,
-  .pgrid-head > span:not(:first-child) {
+  .stacks .gtable-head {
     display: none;
   }
 
-  .stacks .gtable-row,
-  .pgrid-row {
+  .stacks .gtable-row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     gap: 0.875rem 1.25rem;
-  }
-
-  .pgrid-row > :first-child {
-    flex-basis: 100%;
   }
 
   .stacks .gtable-row > :first-child {
@@ -3929,7 +3972,7 @@ details.act-replaced > summary {
     color: var(--muted);
   }
 
-  .pgrid-row > button.link {
+  .prompts-card .gtable-row > button.link {
     margin-left: auto;
   }
 
@@ -4062,8 +4105,7 @@ details.act-replaced > summary {
     overflow: visible;
   }
 
-  .gtable,
-  .pgrid {
+  .gtable {
     min-width: 0;
   }
 

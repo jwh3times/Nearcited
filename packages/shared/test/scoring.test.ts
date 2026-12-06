@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deriveRecommendations } from "../src/recommendations";
 import { LocationInputSchema } from "../src/schemas";
 import {
+  earlierWindow,
   poolWindow,
   positionWeight,
   scansCounted,
@@ -179,6 +180,7 @@ describe("the scan window", () => {
         mentions: 2,
         not_shown: 0,
         history: ["named", "not_named", "named"],
+        positions: [2, 1],
       },
       {
         tracked_query_id: "q1",
@@ -187,8 +189,21 @@ describe("the scan window", () => {
         mentions: 1,
         not_shown: 0,
         history: ["named", "not_named", "not_named"],
+        positions: [4],
       },
     ]);
+  });
+
+  it("keeps where each check that named the business listed it, oldest first", () => {
+    const named = { ...check("q1", "chatgpt", null), mentioned: true };
+    const scans = [
+      [check("q1", "chatgpt", 3)],
+      [absent("q1", "chatgpt")],
+      [check("q1", "chatgpt", 1)],
+      // Named, with no place among the businesses the answer gave.
+      [named],
+    ];
+    expect(summarizeWindow(scans)[0]?.positions).toEqual([1, 3]);
   });
 
   it("lets the newest scan decide which cells exist", () => {
@@ -205,6 +220,7 @@ describe("the scan window", () => {
         mentions: 2,
         not_shown: 0,
         history: ["named", "named"],
+        positions: [1, 1],
       },
     ]);
     expect(poolWindow(scans)).toHaveLength(2);
@@ -273,5 +289,72 @@ describe("the scan window", () => {
   it("uses the weights it is given", () => {
     const flat = { unranked: 1, by_position: [{ through: 10, weight: 0.5 }], beyond: 0 };
     expect(windowScore([[check("q1", "chatgpt", 3)]], flat)).toBe(50);
+  });
+});
+
+describe("the earlier window", () => {
+  const named = (surface: "chatgpt" | "claude" = "chatgpt") => ({
+    tracked_query_id: "q1",
+    surface,
+    mentioned: true,
+    position: 1,
+  });
+  const missed = (surface: "chatgpt" | "claude" = "chatgpt") => ({
+    ...named(surface),
+    mentioned: false,
+    position: null,
+  });
+  const times = <T>(n: number, scan: T): T[] => Array.from({ length: n }, () => scan);
+
+  it("is the window the scan seven back closed, sharing no scan with the latest", () => {
+    // Newest first: seven scans that named the business, then seven in which two did.
+    const scans = [...times(7, [named()]), [named()], [named()], ...times(5, [missed()])];
+    expect(earlierWindow(scans)).toEqual({
+      scans_back: 7,
+      surfaces: [{ surface: "chatgpt", checks: 7, mentions: 2 }],
+    });
+  });
+
+  it("goes back to the oldest scan when there are fewer than eight, and is nothing with one", () => {
+    expect(earlierWindow([[missed()], [missed()], [named()]])).toEqual({
+      scans_back: 2,
+      surfaces: [{ surface: "chatgpt", checks: 1, mentions: 1 }],
+    });
+    expect(earlierWindow([[named()]])).toBeNull();
+    expect(earlierWindow([])).toBeNull();
+  });
+
+  it("counts a search where Google showed nothing neither way", () => {
+    const shown = { tracked_query_id: "k1", surface: "google_organic" as const, position: 3 };
+    const scans = [
+      [{ ...shown, mentioned: true }],
+      [{ ...shown, mentioned: true }],
+      [{ ...shown, mentioned: false, position: null, shown: false }],
+    ];
+    expect(earlierWindow(scans)).toEqual({
+      scans_back: 2,
+      surfaces: [{ surface: "google_organic", checks: 0, mentions: 0 }],
+    });
+  });
+
+  it("counts the cells its own newest scan made, a prompt retired since among them", () => {
+    const retired = { ...named(), tracked_query_id: "q0" };
+    expect(earlierWindow([[named()], [retired, missed()]])).toEqual({
+      scans_back: 1,
+      surfaces: [{ surface: "chatgpt", checks: 2, mentions: 1 }],
+    });
+  });
+
+  it("leaves out a surface whose model changed between the two windows' newest scans", () => {
+    const stronger = { ...named(), tier: "stronger" as const };
+    // ChatGPT moved to a stronger model; Claude stayed where it was.
+    const scans = [
+      [stronger, named("claude")],
+      [named(), named("claude")],
+    ];
+    expect(earlierWindow(scans)).toEqual({
+      scans_back: 1,
+      surfaces: [{ surface: "claude", checks: 1, mentions: 1 }],
+    });
   });
 });
