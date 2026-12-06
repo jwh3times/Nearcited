@@ -1,9 +1,12 @@
 import { MIN_ANSWERS_SINCE, type NamedCount, type SourceKind, type Task } from "@nearcited/shared";
 
-/** The few words that say what kind of site a task is about. */
+/**
+ * The few words that say what kind of site a task or a cited source is about. A review site says
+ * whether it lets a business ask for reviews, which is what decides the task.
+ */
 export const KIND_LABELS: Record<SourceKind, string> = {
-  reviews: "Review site",
-  reviews_unasked: "Review site",
+  reviews: "Review site · may ask",
+  reviews_unasked: "Review site · forbids asking",
   directory: "Directory",
   editorial: "Article",
   unknown: "Kind not known",

@@ -42,6 +42,11 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
   await page.getByRole("tab", { name: "Sources" }).click();
   await expect(page).toHaveURL(/tab=sources/);
   await expect(panel.getByRole("heading", { name: "Where the answers come from" })).toBeVisible();
+  // Each cited site says its kind. The sample's sites are on no list, and the legend says so.
+  await expect(panel.getByText("Kind not known").first()).toBeVisible();
+  await expect(panel.getByRole("definition")).toHaveText([
+    "We don't know what kind of site this is. Open its page to see whether you can be listed.",
+  ]);
 
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: /Website/ })).toHaveAttribute("aria-selected", "true");
@@ -191,6 +196,7 @@ test("marks a task done, keeps that with the location, and takes it back", async
     .getByRole("listitem")
     .filter({ hasText: "Claim and complete your listing on yelp.com" });
   await expect(task).toBeVisible();
+  await expect(task.getByText("Review site · forbids asking")).toBeVisible();
 
   await task.getByRole("button", { name: "Mark done" }).click();
   await expect(task.getByText(/^Marked done /)).toContainText("Since: too early to say.");
