@@ -166,6 +166,35 @@ export async function withDrafts(organizationId: string, each: number): Promise<
 }
 
 /**
+ * Turns a location's review requests on, asking for reviews on its BBB listing. No plan includes
+ * them yet, so the organization is given them as a plan would, and the location the time zone a
+ * request is sent by. Local stack only.
+ */
+export async function withReviewRequests(
+  account: Account,
+  organizationId: string,
+  locationId: string,
+): Promise<void> {
+  const [organization] = await readAsWorker<{ allowances: Record<string, unknown> }>(
+    `organizations?id=eq.${organizationId}&select=allowances`,
+  );
+  await asWorker(
+    `organizations?id=eq.${organizationId}`,
+    { allowances: { ...organization?.allowances, review_requests: 100 } },
+    "PATCH",
+  );
+  await asWorker(`locations?id=eq.${locationId}`, { time_zone: "America/New_York" }, "PATCH");
+  await api(account, "PUT", `/locations/${locationId}/listings/bbb.org`, {
+    url: "https://www.bbb.org/us/nc/raleigh/profile/pizza/joes-pizza-0593-1234",
+  });
+  await api(account, "POST", `/locations/${locationId}/review-requests`, {
+    site: "bbb.org",
+    reply_to: account.email,
+    confirmed: true,
+  });
+}
+
+/**
  * Gives a location a drop on one of its prompts, as a scan's rule would once the prompt had been
  * named and then missed three times running. One scan cannot show one. Returns the prompt.
  * Local stack only.

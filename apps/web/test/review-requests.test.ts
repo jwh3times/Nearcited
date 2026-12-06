@@ -5,7 +5,14 @@ import {
   REVIEW_REQUESTS_BARS,
 } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
-import { barNote, droppedNote, senderNote, wordingFor } from "../src/lib/review-requests";
+import {
+  barNote,
+  droppedNote,
+  senderNote,
+  stateChip,
+  TURN_OFF_ASK,
+  wordingFor,
+} from "../src/lib/review-requests";
 
 describe("the review requests card", () => {
   it("says why they cannot be turned on, for every reason there is", () => {
@@ -36,6 +43,21 @@ describe("the review requests card", () => {
     expect(droppedNote("allowance_used", 3)).toBe(
       "3 customers not asked: this month's allowance was used.",
     );
+  });
+
+  it("asks before turning them off, with the question as the title and what stops under it", () => {
+    expect(TURN_OFF_ASK).toEqual({
+      title: "Turn off review requests for this location?",
+      body: "Its receipt address stops working.",
+      confirm: "Turn off",
+    });
+  });
+
+  it("marks them On only while they are working", () => {
+    expect(stateChip("working")).toBe("On");
+    for (const status of ["broken", "paused", "removing", "removed"] as const) {
+      expect(stateChip(status), status).toBeNull();
+    }
   });
 
   it("says where each sender stands", () => {

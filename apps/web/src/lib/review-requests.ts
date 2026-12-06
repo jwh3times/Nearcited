@@ -1,4 +1,5 @@
 import {
+  type ConnectionStatus,
   type Location,
   OPT_OUT_SHOWN,
   REVIEW_FORM_SHOWN,
@@ -8,6 +9,7 @@ import {
   type ReviewSite,
   reviewRequestEmail,
 } from "@nearcited/shared";
+import type { Ask } from "./dialog";
 
 /** Where a location's review requests are kept in the page's cache. */
 export const reviewRequestsKey = (locationId: string) => ["review-requests", locationId];
@@ -37,7 +39,7 @@ export const REVIEW_WORDS = {
   newAddress: "Make a new address",
   newAddressNote: "The old address stops working at once, so change it in your own tool too.",
   turnOff: "Turn off",
-  turnOffAsk: "Turn off review requests for this location? Its receipt address stops working.",
+  on: "On",
   turningOff: "Being turned off.",
   paused: "Your plan no longer includes review requests, so nothing is sent.",
   turnedOn: (by: string | null, day: string) =>
@@ -57,6 +59,21 @@ export const REVIEW_WORDS = {
   ready: "Ready",
   sample: "sample",
 } as const;
+
+/** Asked before review requests are turned off, in the words the browser's confirm used. */
+export const TURN_OFF_ASK: Ask = {
+  title: "Turn off review requests for this location?",
+  body: "Its receipt address stops working.",
+  confirm: REVIEW_WORDS.turnOff,
+};
+
+/**
+ * The chip beside the card's title: "On" while review requests are working, and none otherwise.
+ * Paused and being turned off each have a sentence of their own on the card.
+ */
+export function stateChip(status: ConnectionStatus): string | null {
+  return status === "working" ? REVIEW_WORDS.on : null;
+}
 
 /** What a sender's standing says, beside its address. */
 export function senderNote(status: "waiting" | "confirmed" | "declined"): string {

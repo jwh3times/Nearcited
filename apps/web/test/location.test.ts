@@ -1,6 +1,8 @@
 import { type Location, LocationInputSchema } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
 import {
+  DELETE_LOCATION_SUB,
+  deleteLocationAsk,
   googlePointLine,
   inFlight,
   locationFormValues,
@@ -267,5 +269,21 @@ describe("inFlight", () => {
     expect(inFlight({ status: "succeeded" })).toBe(false);
     expect(inFlight({ status: "failed" })).toBe(false);
     expect(inFlight(null)).toBe(false);
+  });
+});
+
+describe("deleting a location", () => {
+  it("asks by the location's name and says everything that goes, and that it can't be undone", () => {
+    expect(deleteLocationAsk("Joe's Pizza")).toEqual({
+      title: "Delete Joe's Pizza?",
+      body: "This removes the location and everything recorded for it: its prompts and keywords, every scan, its alerts, tasks and drafts, its actions and their history, the pages Nearcited hosts for it, the visits and fetches counted for it, and its customer contacts. Its answer subdomain and receipt address stop working. A page already published on your own site stays there. This can't be undone.",
+      confirm: "Delete location",
+    });
+  });
+
+  it("says on the Settings card what the dialog's first sentence says", () => {
+    expect(DELETE_LOCATION_SUB).toBe(
+      "This removes the location and everything recorded for it: its prompts and keywords, every scan, its alerts, tasks and drafts, its actions and their history, the pages Nearcited hosts for it, the visits and fetches counted for it, and its customer contacts.",
+    );
   });
 });
