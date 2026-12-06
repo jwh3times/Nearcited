@@ -14,6 +14,22 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.79] - 2026-12-06
+
+### Changed
+
+- Sign in, onboarding and the "You are invited" page are redrawn from the redesign's board. Sign
+  in now says Nearcited asks the assistants "on a schedule" rather than "every day", and once the
+  link is sent it says "Check your inbox", with a way to use another email.
+- Onboarding's step bar tells a screen reader which steps are done, and the second step reads "A
+  storefront or service area. Scans ask about it by this name, in this city."
+- The invitation page shows one card for each invitation waiting, marked with the organization's
+  initials.
+- The opt-out page, the page shown after an account is closed, the pages you come back to from
+  WordPress and Google, and "This could not be loaded" now share one centred card. Before the
+  click, the opt-out page reads "One click and the business that sent you this link stops emailing
+  you review requests, from all of its locations."
+
 ## [1.7.78] - 2026-12-06
 
 ### Added
@@ -1148,7 +1164,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.78...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.79...HEAD
+[1.7.79]: https://github.com/jwh3times/Nearcited/compare/v1.7.78...v1.7.79
 [1.7.78]: https://github.com/jwh3times/Nearcited/compare/v1.7.77...v1.7.78
 [1.7.77]: https://github.com/jwh3times/Nearcited/compare/v1.7.76...v1.7.77
 [1.7.76]: https://github.com/jwh3times/Nearcited/compare/v1.7.75...v1.7.76
