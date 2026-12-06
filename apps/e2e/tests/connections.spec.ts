@@ -114,7 +114,7 @@ test("connects a sample account, matches a location to it, and removes it leavin
 
   // The location's own Settings say what it is matched to, and the way back.
   await page.goto(`/locations/${location.id}?tab=settings`);
-  const matched = page.locator(".side-card", { hasText: "Connected accounts" });
+  const matched = page.getByRole("region", { name: "Connected accounts" });
   await expect(matched).toContainText("Sample account");
   await expect(matched).toContainText("Sample listing: Riverside");
   await matched.getByRole("link", { name: "Connections" }).click();

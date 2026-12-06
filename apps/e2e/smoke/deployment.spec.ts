@@ -90,7 +90,11 @@ test("a signed-in account can add a location, scan it, read the results and remo
 
   // Leave nothing behind.
   await page.getByRole("tab", { name: "Settings" }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete location" }).click();
+  // Asked first, in the page's own dialog, named by the location.
+  await page
+    .getByRole("dialog", { name: "Delete Smoke Test Pizza?" })
+    .getByRole("button", { name: "Delete location" })
+    .click();
   await expect(page.getByText("No locations yet")).toBeVisible();
 });

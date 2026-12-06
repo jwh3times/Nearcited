@@ -61,12 +61,19 @@ export function LocationEditor({ location, onSaved, readOnly }: LocationEditorPr
   const zoneUnsaved = location.time_zone === null && form.time_zone !== "";
 
   return (
-    <form onSubmit={submit} className="card settings-main" noValidate>
+    <form
+      onSubmit={submit}
+      className="card set-card"
+      aria-labelledby="set-details-title"
+      noValidate
+    >
       <div>
-        <h2>Business details</h2>
-        <p className="small muted">Scans ask about the business by this name, in this city.</p>
+        <h2 id="set-details-title" className="set-title">
+          Business details
+        </h2>
+        <p className="set-sub">Scans ask about the business by this name, in this city.</p>
       </div>
-      <div className="field-grid">
+      <div className="set-fields">
         <Field label="Business name" required maxLength={120} {...field("name")} />
         <Field
           label="Category"
@@ -155,14 +162,16 @@ export function LocationEditor({ location, onSaved, readOnly }: LocationEditorPr
       </div>
 
       {!readOnly && (
-        <button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving" : "Save changes"}
-        </button>
-      )}
-      {save.isSuccess && !save.isPending && (
-        <p className="small muted" role="status">
-          Saved.
-        </p>
+        <div className="set-save">
+          <button type="submit" disabled={save.isPending}>
+            {save.isPending ? "Saving" : "Save changes"}
+          </button>
+          {save.isSuccess && !save.isPending && (
+            <p className="set-saved" role="status">
+              Saved.
+            </p>
+          )}
+        </div>
       )}
       <ErrorNote error={save.error} />
     </form>

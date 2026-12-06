@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   type Account,
   api,
@@ -8,6 +8,7 @@ import {
   scanFinished,
   signIn,
 } from "../support/account";
+import { backsOut } from "../support/dialog";
 
 const LINE = "Joe's Pizza in Raleigh: open every day. Call ahead for large orders.";
 const SUMMARY = "Set the opening line of Sample listing: Riverside";
@@ -64,31 +65,6 @@ async function withProposal(): Promise<{
     )
     .toBe(1);
   return { account, organizationId: organization.id, locationId: location.id };
-}
-
-/**
- * Opens a step's dialog and backs out of it both ways. It shows the question and the sentence
- * under it, with Cancel focused, and Cancel and Escape each close it. Answers the dialog, for the
- * test to go ahead through it.
- */
-async function backsOut(
-  page: Page,
-  opener: Locator,
-  question: string,
-  sentence: string,
-): Promise<Locator> {
-  const dialog = page.getByRole("dialog", { name: question });
-  await opener.click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAccessibleDescription(sentence);
-  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(dialog).toBeHidden();
-  await opener.click();
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  return dialog;
 }
 
 const openActions = async (page: Page, account: Account, locationId: string) => {

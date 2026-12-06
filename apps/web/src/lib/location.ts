@@ -10,6 +10,7 @@ import {
   type Surface,
   type TrackedQuery,
 } from "@nearcited/shared";
+import type { Ask } from "./dialog";
 import { listOf } from "./format";
 
 /**
@@ -135,4 +136,20 @@ export function wantsGoogleKeyword(
     surfaces.some(isGoogle) &&
     !queries.some((query) => query.is_active && query.kind === "search_keyword")
   );
+}
+
+/**
+ * What deleting a location removes, said on the Settings card and again as the first sentence of
+ * the dialog that asks before it goes.
+ */
+export const DELETE_LOCATION_SUB =
+  "This removes the location and everything recorded for it: its prompts and keywords, every scan, its alerts, tasks and drafts, its actions and their history, the pages Nearcited hosts for it, the visits and fetches counted for it, and its customer contacts.";
+
+/** Asked before a location is deleted, with what goes, what stops and what stays. */
+export function deleteLocationAsk(name: string): Ask {
+  return {
+    title: `Delete ${name}?`,
+    body: `${DELETE_LOCATION_SUB} Its answer subdomain and receipt address stop working. A page already published on your own site stays there. This can't be undone.`,
+    confirm: "Delete location",
+  };
 }

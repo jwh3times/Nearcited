@@ -20,8 +20,11 @@ import {
   receiptsKey,
   reviewRequestsKey,
   senderNote,
+  stateChip,
+  TURN_OFF_ASK,
   wordingFor,
 } from "../lib/review-requests";
+import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
 
@@ -48,12 +51,18 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
 
   if (!included || !found.data) return null;
   const { barred, can_manage: canManage, settings, sites, reply_to: replyTo } = found.data;
+  const chip = settings ? stateChip(settings.status) : null;
 
   return (
-    <section className="card settings-main" aria-labelledby="review-requests-title">
+    <section className="card set-card" aria-labelledby="review-requests-title">
       <div>
-        <h2 id="review-requests-title">{REVIEW_WORDS.title}</h2>
-        <p className="small muted">{REVIEW_WORDS.about}</p>
+        <div className="set-head">
+          <h2 id="review-requests-title" className="set-title">
+            {REVIEW_WORDS.title}
+          </h2>
+          {chip && <span className="tag ok">{chip}</span>}
+        </div>
+        <p className="set-sub">{REVIEW_WORDS.about}</p>
       </div>
       {settings ? (
         <>
@@ -105,35 +114,41 @@ function TurnOn({
 
   return (
     <form
-      className="paste-block"
+      className="set-inner"
       onSubmit={(event) => {
         event.preventDefault();
         if (confirmed) turnOn.mutate();
       }}
     >
-      <div className="field">
-        <label>
-          {REVIEW_WORDS.site}
-          <select value={chosen.site} onChange={(event) => setSite(event.target.value)}>
-            {sites.map((candidate) => (
-              <option key={candidate.site} value={candidate.site}>
-                {candidate.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="field-note">{REVIEW_WORDS.siteHint}</span>
+      <div className="set-fields">
+        <div className="field">
+          <label>
+            {REVIEW_WORDS.site}
+            <select value={chosen.site} onChange={(event) => setSite(event.target.value)}>
+              {sites.map((candidate) => (
+                <option key={candidate.site} value={candidate.site}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="field-note">{REVIEW_WORDS.siteHint}</span>
+        </div>
+        <Field
+          label={REVIEW_WORDS.replyTo}
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+          value={reply}
+          onChange={(event) => setReply(event.target.value)}
+          hint={REVIEW_WORDS.replyHint}
+        />
       </div>
-      <Field
-        label={REVIEW_WORDS.replyTo}
-        type="email"
-        autoComplete="email"
-        maxLength={254}
-        value={reply}
-        onChange={(event) => setReply(event.target.value)}
-        hint={REVIEW_WORDS.replyHint}
-      />
-      <Wording location={location} site={chosen} />
+      {/* Read before it is approved, so it is never folded away here. */}
+      <div className="set-wording-block">
+        <h3 className="set-eyebrow">{REVIEW_WORDS.wording}</h3>
+        <Wording location={location} site={chosen} />
+      </div>
       <label className="check">
         <input
           type="checkbox"
@@ -142,7 +157,7 @@ function TurnOn({
         />
         <span>{REVIEW_WORDS.confirm}</span>
       </label>
-      <div className="paste-actions">
+      <div className="set-actions">
         <button type="submit" disabled={!confirmed || turnOn.isPending}>
           {turnOn.isPending ? REVIEW_WORDS.turningOn : REVIEW_WORDS.turnOn}
         </button>
@@ -156,13 +171,12 @@ function TurnOn({
 function Wording({ location, site }: { location: Location; site: ReviewSite }) {
   const email = wordingFor(location, site);
   return (
-    <div>
-      <h3 className="side-title">{REVIEW_WORDS.wording}</h3>
-      <pre className="wording">
+    <>
+      <pre className="set-wording">
         {`From: ${email.sender}\nSubject: ${email.subject}\n\n${email.body}`}
       </pre>
-      <p className="small muted">{REVIEW_WORDS.wordingNote}</p>
-    </div>
+      <p className="set-hint">{REVIEW_WORDS.wordingNote}</p>
+    </>
   );
 }
 
@@ -181,6 +195,7 @@ function TurnedOn({
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: reviewRequestsKey(location.id) });
   const { copied, copy } = useCopy();
+  const [asking, setAsking] = useState(false);
   const replace = useMutation({
     mutationFn: () => api.replaceReceiptAddress(location.id),
     onSuccess: refresh,
@@ -193,21 +208,15 @@ function TurnedOn({
   const stopping = settings.status === "removing" || settings.status === "removed";
 
   return (
-    <div className="paste-block">
+    <>
       {stopping ? (
         <p role="status">{REVIEW_WORDS.turningOff}</p>
       ) : (
-        <>
+        <div className="set-inner">
           <p>{REVIEW_WORDS.receipt}</p>
-          <pre>
-            <code>{settings.receipt_address}</code>
-          </pre>
-          <div className="paste-actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => copy(settings.receipt_address)}
-            >
+          <code className="set-address">{settings.receipt_address}</code>
+          <div className="set-actions">
+            <button type="button" onClick={() => copy(settings.receipt_address)}>
               {copied === "yes" ? "Copied" : REVIEW_WORDS.copyAddress}
             </button>
             {canManage && (
@@ -224,40 +233,50 @@ function TurnedOn({
               {copied === "no" && "It could not be copied for you. Select it above."}
             </span>
           </div>
-          {canManage && <p className="small muted">{REVIEW_WORDS.newAddressNote}</p>}
-        </>
+          {canManage && <p className="set-hint">{REVIEW_WORDS.newAddressNote}</p>}
+        </div>
       )}
       {settings.status === "paused" && <p role="status">{REVIEW_WORDS.paused}</p>}
-      <ul className="facts">
-        <li>
-          <span>{REVIEW_WORDS.site}</span>
-          <span>{siteName(settings.site)}</span>
-        </li>
-        <li>
-          <span>{REVIEW_WORDS.replyTo}</span>
-          <span>{settings.reply_to}</span>
-        </li>
-      </ul>
-      {site && <Wording location={location} site={site} />}
-      <p className="small muted">
+      <dl className="set-tiles">
+        <div className="set-tile">
+          <dt>{REVIEW_WORDS.site}</dt>
+          <dd>{siteName(settings.site)}</dd>
+        </div>
+        <div className="set-tile">
+          <dt>{REVIEW_WORDS.replyTo}</dt>
+          <dd>{settings.reply_to}</dd>
+        </div>
+      </dl>
+      {site && (
+        <details className="set-inner set-more">
+          <summary>{REVIEW_WORDS.wording}</summary>
+          <Wording location={location} site={site} />
+        </details>
+      )}
+      <p className="set-hint">
         {REVIEW_WORDS.turnedOn(settings.turned_on_by_email, formatDay(settings.turned_on_at))}
       </p>
       {canManage && !stopping && (
-        <div className="paste-actions">
+        <>
           <button
             type="button"
-            className="secondary"
+            className="danger"
             disabled={turnOff.isPending}
-            onClick={() => {
-              if (window.confirm(REVIEW_WORDS.turnOffAsk)) turnOff.mutate();
-            }}
+            onClick={() => setAsking(true)}
           >
             {REVIEW_WORDS.turnOff}
           </button>
-        </div>
+          <Asking
+            ask={TURN_OFF_ASK}
+            open={asking}
+            destructive
+            onClose={() => setAsking(false)}
+            onConfirm={() => turnOff.mutate()}
+          />
+        </>
       )}
       <ErrorNote error={replace.error ?? turnOff.error} />
-    </div>
+    </>
   );
 }
 
@@ -284,29 +303,29 @@ function Receipts({ location, readOnly }: { location: Location; readOnly: boolea
   });
 
   return (
-    <div className="paste-block">
-      <h3 className="side-title">{REVIEW_WORDS.receipts}</h3>
-      {senders.length > 0 && (
-        <div>
-          <h4>{REVIEW_WORDS.sendersTitle}</h4>
-          <p className="small muted">{REVIEW_WORDS.sendersAbout}</p>
-          <ul className="facts">
-            {senders.map((sender) => (
-              <li key={sender.id}>
-                <span>{sender.address}</span>
-                <span>
-                  {senderNote(sender.status)}
+    <>
+      <h3 className="set-section">{REVIEW_WORDS.receipts}</h3>
+      <div className="set-columns">
+        {senders.length > 0 && (
+          <div className="set-inner">
+            <h4 className="set-eyebrow">{REVIEW_WORDS.sendersTitle}</h4>
+            <ul>
+              {senders.map((sender) => (
+                <li key={sender.id} className="set-row">
+                  <span className="set-who">
+                    <strong>{sender.address}</strong>
+                    <span className="set-hint">{senderNote(sender.status)}</span>
+                  </span>
                   {sender.status === "waiting" && canManage && !readOnly && (
-                    <>
-                      {" "}
+                    <span className="set-actions">
                       <button
                         type="button"
-                        className="link"
+                        className="secondary"
                         disabled={deciding}
                         onClick={() => confirm.mutate(sender.id)}
                       >
                         {REVIEW_WORDS.confirmSender}
-                      </button>{" "}
+                      </button>
                       <button
                         type="button"
                         className="link"
@@ -315,45 +334,46 @@ function Receipts({ location, readOnly }: { location: Location; readOnly: boolea
                       >
                         {REVIEW_WORDS.declineSender}
                       </button>
-                    </>
+                    </span>
                   )}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!canManage && senders.some((sender) => sender.status === "waiting") && (
-            <p className="small muted">{REVIEW_WORDS.onlyManagersDecide}</p>
-          )}
-        </div>
-      )}
-      <div>
-        <h4>{REVIEW_WORDS.contactsTitle}</h4>
-        {contacts.length === 0 ? (
-          <p className="small muted">{REVIEW_WORDS.noContacts}</p>
-        ) : (
-          <>
-            <p className="small muted">{REVIEW_WORDS.contactsAbout}</p>
-            <ul className="facts">
-              {contacts.map((contact) => (
-                <li key={contact.id}>
-                  <span>
-                    {contact.masked}
-                    {contact.sample_data && ` (${REVIEW_WORDS.sample})`}
-                  </span>
-                  <span>
-                    {formatDay(`${contact.job_day}T12:00:00Z`)}:{" "}
-                    {contact.status === "held" ? REVIEW_WORDS.held : REVIEW_WORDS.ready}
-                  </span>
                 </li>
               ))}
             </ul>
-          </>
+            <p className="set-hint">{REVIEW_WORDS.sendersAbout}</p>
+            {!canManage && senders.some((sender) => sender.status === "waiting") && (
+              <p className="set-hint">{REVIEW_WORDS.onlyManagersDecide}</p>
+            )}
+          </div>
         )}
+        <div className="set-inner">
+          <h4 className="set-eyebrow">{REVIEW_WORDS.contactsTitle}</h4>
+          {contacts.length === 0 ? (
+            <p className="set-hint">{REVIEW_WORDS.noContacts}</p>
+          ) : (
+            <>
+              <ul>
+                {contacts.map((contact) => (
+                  <li key={contact.id} className="set-row">
+                    <strong>
+                      {contact.masked}
+                      {contact.sample_data && ` (${REVIEW_WORDS.sample})`}
+                    </strong>
+                    <span className="set-hint">
+                      {formatDay(`${contact.job_day}T12:00:00Z`)}:{" "}
+                      {contact.status === "held" ? REVIEW_WORDS.held : REVIEW_WORDS.ready}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="set-hint">{REVIEW_WORDS.contactsAbout}</p>
+            </>
+          )}
+        </div>
       </div>
       {drops.length > 0 && (
-        <div>
-          <p className="small muted">In the last {RECEIPT_DROPS_DAYS} days:</p>
-          <ul className="small muted">
+        <div className="set-hint">
+          <p>In the last {RECEIPT_DROPS_DAYS} days:</p>
+          <ul className="set-drops">
             {drops.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -361,6 +381,6 @@ function Receipts({ location, readOnly }: { location: Location; readOnly: boolea
         </div>
       )}
       <ErrorNote error={confirm.error ?? decline.error} />
-    </div>
+    </>
   );
 }

@@ -9,17 +9,23 @@ import {
   withDrop,
   withNewBusiness,
   withOtherNumber,
+  withReviewRequests,
   withScannedLocation,
   withUncheckedDetails,
   withUnnamedSource,
 } from "../support/account";
+import { backsOut } from "../support/dialog";
 
 let account: Account;
+let organizationId: string;
+let locationId: string;
 let locationPath: string;
 
 test.beforeEach(async () => {
   account = await createAccount();
-  const { location } = await withScannedLocation(account);
+  const { organization, location } = await withScannedLocation(account);
+  organizationId = organization.id;
+  locationId = location.id;
   locationPath = `/locations/${location.id}`;
 });
 
@@ -185,6 +191,60 @@ test("checks a location's details beside each field, and saves them tidied", asy
   );
   // How often it is scanned is the plan's to say: the page states it and offers no setting.
   await expect(page.getByRole("group", { name: "Scheduled scans" })).toHaveCount(0);
+});
+
+test("deletes the location only once its dialog says everything that goes and is answered", async ({
+  page,
+}) => {
+  await signIn(page, account, `${locationPath}?tab=settings`);
+  const card = page.getByRole("region", { name: "Delete this location" });
+  // The card says what goes, in the dialog's own first sentence.
+  await expect(card).toContainText(
+    "This removes the location and everything recorded for it: its prompts and keywords, every scan, its alerts, tasks and drafts, its actions and their history, the pages Nearcited hosts for it, the visits and fetches counted for it, and its customer contacts.",
+  );
+
+  const dialog = await backsOut(
+    page,
+    card.getByRole("button", { name: "Delete location" }),
+    "Delete Joe's Pizza?",
+    "This removes the location and everything recorded for it: its prompts and keywords, every scan, its alerts, tasks and drafts, its actions and their history, the pages Nearcited hosts for it, the visits and fetches counted for it, and its customer contacts. Its answer subdomain and receipt address stop working. A page already published on your own site stays there. This can't be undone.",
+  );
+  // Backing out deleted nothing.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Joe's Pizza", level: 1 })).toBeVisible();
+
+  await card.getByRole("button", { name: "Delete location" }).click();
+  await dialog.getByRole("button", { name: "Delete location" }).click();
+  await expect(page.getByText("No locations yet")).toBeVisible();
+  const left = await api<unknown[]>(account, "GET", `/organizations/${organizationId}/locations`);
+  expect(left).toHaveLength(0);
+});
+
+test("turns review requests off only once their dialog is answered", async ({ page }) => {
+  await withReviewRequests(account, organizationId, locationId);
+  await signIn(page, account, `${locationPath}?tab=settings`);
+  const card = page.getByRole("region", { name: "Review requests", exact: true });
+  await expect(card.getByText("On", { exact: true })).toBeVisible();
+
+  await backsOut(
+    page,
+    card.getByRole("button", { name: "Turn off" }),
+    "Turn off review requests for this location?",
+    "Its receipt address stops working.",
+  );
+  // Backing out left them on.
+  await page.reload();
+  await expect(card.getByText("On", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Copy the address" })).toBeVisible();
+
+  await card.getByRole("button", { name: "Turn off" }).click();
+  await page
+    .getByRole("dialog", { name: "Turn off review requests for this location?" })
+    .getByRole("button", { name: "Turn off" })
+    .click();
+  await expect(card.getByRole("button", { name: "Copy the address" })).toHaveCount(0);
+  await expect(card.getByText("On", { exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Turn off" })).toHaveCount(0);
 });
 
 test("puts the score first, and reads the website's counts once for the Overview and the Website tab", async ({

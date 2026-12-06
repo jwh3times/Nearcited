@@ -1,8 +1,11 @@
-import type { LocationDetail, Organization } from "@nearcited/shared";
+import { CONNECTION_KIND_LABELS, type LocationDetail, type Organization } from "@nearcited/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../lib/api";
+import { DELETE_LOCATION_SUB, deleteLocationAsk } from "../lib/location";
 import { reviewRequestsKey } from "../lib/review-requests";
+import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { LocationEditor } from "./LocationEditor";
 import { ReviewRequests } from "./ReviewRequests";
@@ -17,11 +20,15 @@ interface SettingsTabProps {
   onChanged: () => unknown;
 }
 
-/** A location's Settings tab: its details, review requests, retired prompts, and deleting it. */
+/**
+ * A location's Settings tab: its details and review requests in the wide column, and beside them
+ * what it is connected to, its retired prompts, and deleting it.
+ */
 export function SettingsTab({ detail, organization, base, readOnly, onChanged }: SettingsTabProps) {
   const { location, queries, connections } = detail;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
   const setQueryActive = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) => api.setQueryActive(id, active),
     onSuccess: onChanged,
@@ -36,8 +43,8 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
   const retired = queries.filter((query) => !query.is_active);
 
   return (
-    <div className="settings">
-      <div className="settings-column">
+    <div className="set">
+      <div className="set-main">
         <LocationEditor
           // Another location starts the form from what is on file for it.
           key={location.id}
@@ -56,40 +63,47 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
           readOnly={readOnly}
         />
       </div>
-      <div className="settings-side">
+      <div className="set-side">
         {connections.length > 0 && (
-          <div className="card side-card">
-            <h3 className="side-title">Connected accounts</h3>
-            <ul className="facts">
+          <section className="card set-card" aria-labelledby="set-connected-title">
+            <h2 id="set-connected-title" className="set-side-title">
+              Connected accounts
+            </h2>
+            <dl className="set-accounts">
               {connections.map((connection) => (
-                <li key={connection.connection_id}>
-                  <span>{connection.label}</span>
-                  <span>{connection.external_label}</span>
-                </li>
+                <div key={connection.connection_id} className="set-account">
+                  <dt>
+                    {CONNECTION_KIND_LABELS[connection.kind]}
+                    <span className="set-hint">{connection.label}</span>
+                  </dt>
+                  <dd>{connection.external_label}</dd>
+                </div>
               ))}
-            </ul>
-            <p>
+            </dl>
+            <p className="set-hint">
               What this location is matched to is chosen on the{" "}
               <Link to={`${base}/connections`}>Connections</Link> page.
             </p>
-          </div>
+          </section>
         )}
-        <div className="card side-card">
-          <h3 className="side-title">Retired prompts</h3>
-          <p>
+        <section className="card set-card" aria-labelledby="set-retired-title">
+          <h2 id="set-retired-title" className="set-side-title">
+            Retired prompts
+          </h2>
+          <p className="set-hint">
             Retired prompts keep their history but aren't asked anymore. Their results count again
             if you restore them.
           </p>
           {retired.length === 0 ? (
-            <p>None retired.</p>
+            <p className="set-hint">None retired.</p>
           ) : (
             <ul>
               {retired.map((query) => (
-                <li key={query.id}>
+                <li key={query.id} className="set-row">
                   <span>
-                    {query.text}
+                    “{query.text}”
                     {query.set_aside_by_plan && (
-                      <span className="small muted"> · set aside by your plan</span>
+                      <span className="muted"> · set aside by your plan</span>
                     )}
                   </span>
                   {!readOnly && (
@@ -107,25 +121,30 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
             </ul>
           )}
           <ErrorNote error={setQueryActive.error} />
-        </div>
+        </section>
         {!readOnly && (
-          <div className="card side-card danger">
-            <h3 className="side-title bad">Delete this location</h3>
-            <p>Removes the location, its prompts and keywords, and every scan.</p>
+          <section className="card set-card set-danger" aria-labelledby="set-delete-title">
+            <h2 id="set-delete-title" className="set-side-title set-warn">
+              Delete this location
+            </h2>
+            <p className="set-hint">{DELETE_LOCATION_SUB}</p>
             <button
               type="button"
               className="danger"
               disabled={removeLocation.isPending}
-              onClick={() => {
-                if (window.confirm(`Delete ${location.name} and all of its scans?`)) {
-                  removeLocation.mutate();
-                }
-              }}
+              onClick={() => setAsking(true)}
             >
               Delete location
             </button>
             <ErrorNote error={removeLocation.error} />
-          </div>
+            <Asking
+              ask={deleteLocationAsk(location.name)}
+              open={asking}
+              destructive
+              onClose={() => setAsking(false)}
+              onConfirm={() => removeLocation.mutate()}
+            />
+          </section>
         )}
       </div>
     </div>
