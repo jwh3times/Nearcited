@@ -431,6 +431,18 @@ It is a statement about answers, not about pages. "Named in 0 of 6" means none o
 that cited the site named the business. Nothing fetches the site to see whether the business is
 on it.
 
+The location page's Sources tab (`SourcesTab`, `apps/web/src/components/SourcesTab.tsx`) shows
+`window.sources` as a table (`SourceTable` with `withKind`) of each site, its kind, how many answers
+cited it and how many of those named the business. The kind is worked out in the browser from the
+host, by the same `sourceKind` the tasks are worded by (see "Tasks"); no route sends it. Its words
+are `KIND_LABELS` (`apps/web/src/lib/tasks.ts`), which a task's tag uses too, so a review site says
+whether it lets a business ask ("Review site · may ask", "Review site · forbids asking"). The
+business's own site reads "Your website", and an `unknown` site "Kind not known", muted and with no
+tag (`kindCell`, `apps/web/src/lib/sources.ts`; `kindTag`, beside `KIND_LABELS`). Under the table
+a card for each kind the table shows, in the order of `KIND_LABELS`, says what it means for the
+owner (`kindLegend`); the business's own site adds none. The public audit page shows the same
+table without the Kind column.
+
 Two recommendation rules read it (`packages/shared/src/recommendations.ts`), and a third, `page:<prompt>`, is described under "Tasks":
 
 - `source:<host>`: a site other than the business's own, cited in at least two answers, where no
