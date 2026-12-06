@@ -1508,14 +1508,6 @@ button.go {
   padding-left: 1rem;
 }
 
-.split {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.75rem;
-  font-size: 0.875rem;
-}
-
 details.as-table summary {
   cursor: pointer;
   font-size: 0.8125rem;
@@ -3499,12 +3491,6 @@ mark {
   font-size: 0.875rem;
 }
 
-.closing-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 /* What something is set to: the name on the left in grey, the value on the right. */
 .facts span:first-child {
   color: var(--muted);
@@ -3849,84 +3835,141 @@ details.act-replaced > summary {
   align-self: flex-start;
 }
 
-/* Sign in */
+/* Sign in: what Nearcited is on one side, the email form on the other, stacked on a phone. */
 
 .signin {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(23.75rem, 1fr));
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
 }
 
 .signin-panel {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 3rem;
-  padding: clamp(2rem, 5vw, 3rem) clamp(1.5rem, 5vw, 3.5rem);
-  background: var(--soft);
-  border-right: 1px solid var(--line);
+  justify-content: center;
+  gap: 1.75rem;
+  padding: clamp(1.75rem, 5vw, 4.5rem);
 }
 
 .hero {
-  font-size: clamp(2.0625rem, 1rem + 3.4vw, 3.0625rem);
+  max-width: 40rem;
+  font-size: clamp(2.375rem, 1rem + 3.4vw, 3.875rem);
   line-height: 1.02;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
+/* The question's answer, marked as a name is in an answer. */
+.hero em {
+  padding: 0 0.5rem;
+  border-radius: var(--r-xs);
+  background: var(--mark);
+  color: var(--onmark);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .sample-card {
-  max-width: 28.75rem;
+  max-width: 35rem;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  padding: 1.125rem 1.25rem;
+  padding: 1.375rem;
 }
 
-.sample-card .display {
+.sample-card strong {
+  color: var(--ink);
+}
+
+.sample-card blockquote {
+  margin: 0;
   font-size: 1.0625rem;
-  line-height: 1.35;
-  font-weight: 400;
+  line-height: 1.6;
+}
+
+.sample-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.signin-lede {
+  max-width: 35rem;
+  font-size: 1rem;
+  color: var(--muted);
 }
 
 .signin-form {
   display: grid;
   place-items: center;
-  padding: 3rem 1.5rem;
+  padding: clamp(1.75rem, 5vw, 4.5rem);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
 }
 
 .signin-form > div {
   width: 100%;
-  max-width: 23.75rem;
+  max-width: 25rem;
   display: flex;
   flex-direction: column;
-  gap: 1.125rem;
+  gap: 1rem;
+}
+
+.signin-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 
 .signin-form form {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
+  gap: 1rem;
 }
 
 .signin-form input {
-  height: 2.875rem;
+  height: 3rem;
 }
 
-.sent-card {
+.signin-sent {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.25rem;
+  align-items: flex-start;
+  gap: 0.875rem;
 }
 
-/* Onboarding */
+.signin-sent-mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+@media (max-width: 52rem) {
+  .signin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .signin-form {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* Onboarding: four steps, one at a time, under a bar that says where you are. */
 
 .onb-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 0.75rem 1.5rem;
   flex-wrap: wrap;
-  padding: 1.25rem var(--gutter);
+  padding: 0.75rem var(--gutter);
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 
@@ -3940,134 +3983,286 @@ details.act-replaced > summary {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.3125rem 0.75rem 0.3125rem 0.375rem;
+  padding: 0.375rem 0.75rem 0.375rem 0.375rem;
   border-radius: var(--r-xs);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--muted);
+}
+
+.stepper li.done {
+  color: var(--ink);
 }
 
 .stepper li[aria-current="step"] {
   background: var(--soft);
   color: var(--ink);
+  font-weight: 700;
 }
 
 .stepper .num {
-  width: 1.375rem;
-  height: 1.375rem;
+  width: 1.625rem;
+  height: 1.625rem;
   display: grid;
   place-items: center;
-  border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 0.6875rem;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 
 .stepper .done .num {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--bg);
+  background: var(--ok);
+  box-shadow: none;
+  color: var(--onrate);
+}
+
+.stepper [aria-current="step"] .num {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--onaccent);
 }
 
 .onb-body {
-  max-width: 38.75rem;
+  max-width: 45rem;
   margin: 0 auto;
-  padding: clamp(2.5rem, 7vw, 4rem) 1.5rem 6rem;
+  padding: 2.5rem var(--gutter) 4.5rem;
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.25rem;
 }
 
 .onb-body header {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
 }
 
-.onb-body h1 {
-  font-size: clamp(1.6875rem, 1.4684rem + 0.8989vw, 2.1875rem);
-  line-height: 1.05;
+.onb-body h1,
+.invited h1 {
+  font-size: clamp(1.875rem, 1.2rem + 2.2vw, 2.625rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.onb-body .lede {
+  font-size: 1.0625rem;
 }
 
 .two-col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13.75rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
   gap: 0.25rem 0.875rem;
 }
 
-.choices li {
-  border-top: 1px solid var(--line);
-}
-
-.choices li:last-child {
-  border-bottom: 1px solid var(--line);
+/* The prompts to choose from, each a row the size of a field; a chosen one is outlined in ink. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .choices label {
   flex-direction: row;
   align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 0;
-  font-size: 1rem;
-  color: var(--ink);
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  font-size: 0.9375rem;
+  color: var(--muted);
   cursor: pointer;
+}
+
+.choices label:has(input:checked) {
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .choices input {
   appearance: none;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.375rem;
+  height: 1.375rem;
   flex: none;
   padding: 0;
   display: grid;
   place-items: center;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-xs);
   background: var(--surface);
 }
 
 .choices input:checked {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 
 .choices input:checked::after {
   content: "✓";
-  color: var(--bg);
+  color: var(--onrate);
   font-size: 0.8125rem;
   line-height: 1;
 }
 
 .summary-card {
-  padding: 0.25rem 1.25rem;
-}
-
-.summary-card li {
+  margin: 0;
+  padding: 1.25rem;
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: 1rem;
-  padding: 0.875rem 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.625rem 1.25rem;
   font-size: 0.9375rem;
 }
 
-.summary-card li + li {
-  border-top: 1px solid var(--line);
+.summary-card dt {
+  color: var(--muted);
 }
 
-.summary-card li > span:first-child {
-  font-size: 0.8125rem;
-  color: var(--muted);
+.summary-card dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .onb-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.onb-foot button.link {
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .onb-foot button:not(.link) {
-  height: 2.875rem;
+  height: 3.125rem;
   padding: 0 1.5rem;
   margin-left: auto;
+}
+
+/* You are invited: the wordmark, then a card for each invitation, in one narrow column. */
+
+.invited {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem var(--gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.invited-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.375rem;
+}
+
+.invited-head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+/* The inviting organization's initials. */
+.invited-mark {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  font-weight: 800;
+}
+
+.invited-who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.invited-line {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+/*
+ * A small page that says one thing (components/StatusPage.tsx): one centred card, the wordmark
+ * above its title where there is no app bar.
+ */
+
+.status-page {
+  display: flex;
+  justify-content: center;
+  padding: clamp(2.5rem, 7vw, 4rem) var(--gutter) 6rem;
+}
+
+.status-card {
+  width: 100%;
+  max-width: 35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 2rem;
+}
+
+.status-card h1 {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.status-card > p:not([role]) {
+  color: var(--muted);
+}
+
+.status-card .error {
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--r-sm);
+  background: var(--danger-bg);
+  font-weight: 600;
+}
+
+/* What is under way, with a turning ring. */
+.status-working {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: var(--r-sm);
+  background: var(--soft);
+  font-size: 0.875rem;
+}
+
+.status-actions {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status-actions a {
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.status-actions a:hover {
+  text-decoration: underline;
 }
 
 /* The operator's view */
@@ -4507,11 +4702,6 @@ details.act-replaced > summary {
     font-size: 1rem;
   }
 
-  .signin-panel {
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
   .page,
   .tab-body,
   .audit-body,
@@ -4583,9 +4773,13 @@ details.act-replaced > summary {
     flex-basis: auto;
   }
 
-  .summary-card li {
+  .summary-card {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.25rem;
+    gap: 0.125rem;
+  }
+
+  .summary-card dd + dt {
+    margin-top: 0.625rem;
   }
 
   .stepper li:not([aria-current="step"]) {

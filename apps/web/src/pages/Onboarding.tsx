@@ -126,15 +126,18 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
     <>
       <header className="onb-top">
         <Logo plain />
-        <ol className="stepper">
+        <ol className="stepper" aria-label="Steps">
           {STEPS.map((label, index) => (
             <li
               key={label}
               className={index < step ? "done" : undefined}
               aria-current={index === step ? "step" : undefined}
             >
-              <span className="num">{index < step ? "✓" : index + 1}</span>
+              <span className="num" aria-hidden="true">
+                {index < step ? "✓" : index + 1}
+              </span>
               {label}
+              {index < step && <span className="visually-hidden">, done</span>}
             </li>
           ))}
         </ol>
@@ -163,8 +166,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
             <>
               <h1>Add your first location</h1>
               <p className="lede">
-                A storefront or service area. Scans ask about the business by this name, in this
-                city.
+                A storefront or service area. Scans ask about it by this name, in this city.
               </p>
             </>
           )}
@@ -284,30 +286,22 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
         )}
 
         {step === 3 && (
-          <ul className="card summary-card">
-            <li>
-              <span>Organization</span>
-              <span>{organization}</span>
-            </li>
-            <li>
-              <span>Location</span>
-              <span>
-                {location.name}, {place}
-              </span>
-            </li>
-            <li>
-              <span>Prompts</span>
-              <span>
-                {chosen.length === 0
-                  ? "None yet. The first scan waits until you add one."
-                  : chosen.join(" · ")}
-              </span>
-            </li>
-            <li>
-              <span>After this</span>
-              <span>Scanned on a schedule, as often as your plan allows.</span>
-            </li>
-          </ul>
+          <dl className="card summary-card">
+            <dt>Organization</dt>
+            <dd>{organization}</dd>
+            <dt>Location</dt>
+            <dd>
+              {location.name}, {place}
+            </dd>
+            <dt>Prompts</dt>
+            <dd>
+              {chosen.length === 0
+                ? "None yet. The first scan waits until you add one."
+                : chosen.join(" · ")}
+            </dd>
+            <dt>After this</dt>
+            <dd>Scanned on a schedule, as often as your plan allows.</dd>
+          </dl>
         )}
 
         <ErrorNote error={start.error} />
@@ -320,7 +314,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
               disabled={start.isPending}
               onClick={() => setStep(step - 1)}
             >
-              ← Back
+              <span aria-hidden="true">← </span>Back
             </button>
           )}
           <button type="submit" disabled={start.isPending}>

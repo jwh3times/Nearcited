@@ -8,6 +8,13 @@ test("signs in with the link that is emailed, and starts a new account at onboar
   const email = freshEmail("link");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /is it you\?/ })).toBeVisible();
+  // It says how often it asks without promising every day: plans scan on their own schedules.
+  await expect(
+    page.getByText(
+      "Nearcited asks the assistants what your customers ask, on a schedule, and shows whether your business is named, who is named instead, and where the answers come from.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByLabel("Work email")).toHaveAttribute("placeholder", "you@company.com");
 
   await page.getByLabel("Work email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();

@@ -39,49 +39,62 @@ export function SignIn() {
 
   return (
     <main className="signin">
-      <div className="signin-panel">
+      <section className="signin-panel">
         <Logo plain large />
         <h1 className="hero">
           When people ask AI who to call, <em>is it you?</em>
         </h1>
         {/* An illustration of what the product shows, with an invented business. It says so. */}
         <figure className="card sample-card">
-          <figcaption className="mono muted">
-            Example · ChatGPT · “best emergency plumber in Asheville”
+          <figcaption className="small muted">
+            <strong>Example</strong> · ChatGPT · “best emergency plumber in Asheville”
           </figcaption>
-          <p className="display">
+          <blockquote>
             For a burst pipe at night I'd start with <mark>Blue Ridge Plumbing</mark>, which answers
             around the clock and has the most recent reviews.
-          </p>
-          <div className="split small muted">
-            <span>Named in 5 of the last 7 answers</span>
-            <span className="mono">Best #2</span>
+          </blockquote>
+          <div className="sample-tags">
+            <span className="tag ok">Named in 5 of the last 7 answers</span>
+            <span className="tag">Best #2</span>
           </div>
         </figure>
-        <div className="stack-tight">
-          <p className="small muted">
-            Nearcited asks the assistants what your customers ask, every day, and shows whether your
-            business is named, who is named instead, and where the answers come from.
-          </p>
-          <LegalLinks />
-        </div>
-      </div>
+        <p className="signin-lede">
+          Nearcited asks the assistants what your customers ask, on a schedule, and shows whether
+          your business is named, who is named instead, and where the answers come from.
+        </p>
+        <LegalLinks />
+      </section>
 
-      <div className="signin-form">
+      <section className="signin-form">
         <div>
           {sentTo ? (
-            <div className="card sent-card" role="status">
-              <h2 className="h-sm">Check your inbox</h2>
+            <div className="signin-sent" role="status">
+              <span className="signin-sent-mark" aria-hidden="true">
+                <svg
+                  aria-hidden="true"
+                  width="26"
+                  height="26"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M4 6h16v12H4zM4 7l8 6 8-6" />
+                </svg>
+              </span>
+              <h2 className="h-lg">Check your inbox</h2>
               <p>
                 We sent a sign-in link to <strong>{sentTo}</strong>. Open it on this device.
               </p>
-              <button type="button" className="go" onClick={() => setSentTo(null)}>
+              <button type="button" className="secondary" onClick={() => setSentTo(null)}>
                 Use another email
               </button>
             </div>
           ) : (
             <>
-              <div>
+              <div className="signin-head">
                 <h2 className="h-lg">Sign in</h2>
                 <p className="muted">We'll email you a link. No password.</p>
               </div>
@@ -91,6 +104,7 @@ export function SignIn() {
                   type="email"
                   required
                   autoComplete="email"
+                  placeholder="you@company.com"
                   value={email}
                   error={form$.error("email")}
                   onBlur={() => form$.touch("email")}
@@ -108,7 +122,7 @@ export function SignIn() {
             </>
           )}
         </div>
-      </div>
+      </section>
     </main>
   );
 }

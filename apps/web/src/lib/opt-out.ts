@@ -20,7 +20,7 @@ export function optOutPage(
     case "idle":
       return {
         heading: "Stop these review requests?",
-        body: "One click and the business that sent you this link stops emailing you to ask for a review, from every one of its locations.",
+        body: "One click and the business that sent you this link stops emailing you review requests, from all of its locations.",
         button: "Stop these emails",
       };
     case "pending":

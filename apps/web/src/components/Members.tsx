@@ -13,6 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
+import { initialsOf as nameInitials } from "../lib/appbar";
 import { formatDay } from "../lib/billing";
 import { useFormErrors } from "../lib/form";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../lib/members";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
+import { Logo } from "./Logo";
 
 interface MembersProps {
   organization: Organization;
@@ -338,7 +340,7 @@ function Answer({ invitation, mayAccept }: { invitation: MyInvitation; mayAccept
   });
   return (
     <>
-      <div className="closing-actions">
+      <div className="set-actions">
         {mayAccept && (
           <button
             type="button"
@@ -368,14 +370,22 @@ function Answer({ invitation, mayAccept }: { invitation: MyInvitation; mayAccept
  */
 export function InvitedPage({ invitations }: { invitations: MyInvitation[] }) {
   return (
-    <main className="page-narrow">
+    <main className="invited">
+      <Logo plain />
       <h1>You are invited</h1>
       {invitations.map((invitation) => (
-        <div key={invitation.id} className="card side-card">
-          <p>{invitationHeadline(invitation)}</p>
-          <p className="small muted">It waits until {formatDay(invitation.expires_at)}.</p>
+        <article key={invitation.id} className="card invited-card">
+          <div className="invited-head">
+            <span className="invited-mark" aria-hidden="true">
+              {nameInitials(invitation.organization_name)}
+            </span>
+            <div className="invited-who">
+              <p className="invited-line">{invitationHeadline(invitation)}</p>
+              <p className="small muted">It waits until {formatDay(invitation.expires_at)}.</p>
+            </div>
+          </div>
           <Answer invitation={invitation} mayAccept />
-        </div>
+        </article>
       ))}
       <p className="small muted">
         Declining every invitation takes you on to set up an organization of your own.

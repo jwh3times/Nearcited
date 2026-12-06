@@ -6,7 +6,9 @@ describe("the opt-out page", () => {
   it("asks for one click before anything is recorded", () => {
     const page = optOutPage("idle", null);
     expect(page.heading).toBe("Stop these review requests?");
-    expect(page.body).toMatch(/every one of its locations/);
+    expect(page.body).toBe(
+      "One click and the business that sent you this link stops emailing you review requests, from all of its locations.",
+    );
     expect(page.button).toBe("Stop these emails");
   });
 

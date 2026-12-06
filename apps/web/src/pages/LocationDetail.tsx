@@ -1,14 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { Actions } from "../components/Actions";
 import { AnswersTab } from "../components/AnswersTab";
-import { ErrorNote } from "../components/ErrorNote";
 import { LocationHeader, LocationTabs } from "../components/LocationHeader";
 import { OverviewTab } from "../components/OverviewTab";
 import { PromptsTab } from "../components/PromptsTab";
 import { SettingsTab } from "../components/SettingsTab";
 import { SourcesTab } from "../components/SourcesTab";
+import { BackLink, CouldNotLoad } from "../components/StatusPage";
 import { WebsiteTab } from "../components/WebsiteTab";
 import { actionsQuery, hasActions } from "../lib/actions";
 import { api } from "../lib/api";
@@ -72,10 +72,9 @@ export function LocationDetail() {
   if (detail.isPending) return <p className="page status">Loading location</p>;
   if (detail.isError) {
     return (
-      <main className="page">
-        <ErrorNote error={detail.error} />
-        <Link to={home}>Back to locations</Link>
-      </main>
+      <CouldNotLoad error={detail.error}>
+        <BackLink to={home}>Back to locations</BackLink>
+      </CouldNotLoad>
     );
   }
 
