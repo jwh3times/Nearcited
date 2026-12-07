@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.84] - 2026-12-07
+
+### Fixed
+
+- CI's end-to-end job no longer fails now and then at "Start the local Supabase stack" with
+  `address already in use`. The stack's ports, 54330-54339, sat inside the runner's range for
+  outgoing connections, so an image pull could be handed one, even one that had closed in the
+  minute before. The job now reserves the block before the stack starts, and when the start fails
+  it lists every socket on the block, in any state, so the log shows what held it.
+
 ## [1.7.83] - 2026-12-07
 
 ### Changed
@@ -1211,7 +1221,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.83...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.84...HEAD
+[1.7.84]: https://github.com/jwh3times/Nearcited/compare/v1.7.83...v1.7.84
 [1.7.83]: https://github.com/jwh3times/Nearcited/compare/v1.7.82...v1.7.83
 [1.7.82]: https://github.com/jwh3times/Nearcited/compare/v1.7.81...v1.7.82
 [1.7.81]: https://github.com/jwh3times/Nearcited/compare/v1.7.80...v1.7.81
