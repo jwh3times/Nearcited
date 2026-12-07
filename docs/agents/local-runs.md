@@ -74,6 +74,14 @@ It needs the local stack running, the env files written and the shell's `E2E_*` 
 - Catch a state that a mock scan passes through too fast with `page.route`, rewriting the
   response that shows it.
 - Run it alone: `pnpm exec playwright test <file> --project=desktop`, from `apps/e2e`.
+- The local stack keeps every account the browser tests ever made (about 1,400 organizations on
+  the maintainer's machine in December 2026), so `/operator` renders thousands of rows and a
+  full-page shot of it is tens of thousands of pixels tall. Trim its lists with `page.route` on
+  `/api/operator/overview`, `/api/operator/accounts`, `/api/operator/spend` and
+  `/api/operator/audits`: fetch the real response (`route.fetch()`), slice its lists, and
+  `route.fulfill` with the result. Say in the PR that the figures shown were trimmed.
+- Keep each image openable: take a tall page in chunks, `page.screenshot` with `fullPage: true`,
+  `scale: "css"` and a `clip` of 1500 px of height per chunk, and cap how many chunks are taken.
 
 ### Edge with canned responses
 
