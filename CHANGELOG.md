@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.85] - 2026-12-07
+
+### Changed
+
+- `docs/agents/local-runs.md` says how to screenshot the operator's pages locally. The local stack
+  keeps every account the browser tests made, so a screenshot spec trims the operator's lists with
+  `page.route`, says in the PR that it did, and takes a tall page in chunks.
+- The Doc map in `docs/agents/docs.md` sends a change to what the operator reading through an
+  account sees or is offered to `docs/architecture.md`, and a host port reserved in
+  `.github/workflows/ci.yml` to `local-runs.md` "Ports".
+
 ## [1.7.84] - 2026-12-07
 
 ### Fixed
@@ -1221,7 +1232,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.84...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.85...HEAD
+[1.7.85]: https://github.com/jwh3times/Nearcited/compare/v1.7.84...v1.7.85
 [1.7.84]: https://github.com/jwh3times/Nearcited/compare/v1.7.83...v1.7.84
 [1.7.83]: https://github.com/jwh3times/Nearcited/compare/v1.7.82...v1.7.83
 [1.7.82]: https://github.com/jwh3times/Nearcited/compare/v1.7.81...v1.7.82
