@@ -43,7 +43,10 @@
     `apps/api/src/scans/runner.ts`): "Rates over a window of scans";
   - a provider is added or changed: "Live providers", how it bills a check and which tuning values
     move the cost;
-  - a known gap closes (only once the code confirms it) or opens: "Known gaps".
+  - a known gap closes (only once the code confirms it) or opens: "Known gaps";
+  - what the operator reading through an account sees or is offered on a page changes
+    (`apps/web/src/pages/`, `useViewing` in `apps/web/src/lib/viewing.tsx`): the section that
+    describes that page, and the read-through in "Tenancy".
   "Open product questions" is the owner's: report a change that appears to answer one and leave the
   text as it is.
 - `AGENTS.md` — coding agents: the rules every change follows and a pointer to each area's rule
@@ -80,7 +83,8 @@
 - `docs/agents/merging.md`, `docs/agents/local-runs.md` — from open PR to finished merge and
   deploy, including Dependabot and production steps; the development machine's traps. **When:** a
   merge, deploy or local-run lesson is learned that no check enforces, or a command they quote
-  changes.
+  changes; a host port is set or reserved anywhere (`supabase/config.toml`, a `package.json` `dev`
+  script, `vite.config.ts`, `.github/workflows/ci.yml`): `local-runs.md` "Ports".
 - `docs/agents/dependabot.md` — what reviewing a Dependabot PR takes here: the install to
   reproduce, where each dependency is used, the stack facts a review must not get wrong, and the
   known fix for each kind of bump that has broken before. Read by the `dependabot` skill. **When:**
