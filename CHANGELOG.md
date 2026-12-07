@@ -14,6 +14,23 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.83] - 2026-12-07
+
+### Changed
+
+- The operator's pages are redrawn from the redesign's board. On the overview, each item that needs
+  attention is a card of its own, the totals are tiles, Spend sits beside Plans and Accounts beside
+  Audits, and "This deployment" now comes before the test organizations. A report's link reads
+  "Open ↗".
+- Plan and limits puts the limits in one card, with an "Allowances" heading over what the plan
+  includes, and what is not changed there in a card beside it. Saving says "✓ Saved."
+
+### Fixed
+
+- While the operator reads a customer's account, Connections no longer shows a greyed-out button to
+  connect an account, or the line saying only an owner or an admin can: nothing there can be
+  changed.
+
 ## [1.7.82] - 2026-12-06
 
 ### Changed
@@ -1194,7 +1211,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.82...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.83...HEAD
+[1.7.83]: https://github.com/jwh3times/Nearcited/compare/v1.7.82...v1.7.83
 [1.7.82]: https://github.com/jwh3times/Nearcited/compare/v1.7.81...v1.7.82
 [1.7.81]: https://github.com/jwh3times/Nearcited/compare/v1.7.80...v1.7.81
 [1.7.80]: https://github.com/jwh3times/Nearcited/compare/v1.7.79...v1.7.80
