@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.80] - 2026-12-06
+
+### Changed
+
+- The shareable audit is redrawn from the redesign's board. Its closing card now reads "Watch this
+  change over time." and says Nearcited asks these questions on a schedule, rather than promising
+  a check every day. The next steps are numbered cards, who else was named sits beside the website
+  check, and a screen reader can move between the report's sections by their headings. Every cited
+  link and the three-column sources table stay.
+- Pricing is redrawn: each plan's facts carry a tick, the current plan is marked, and the
+  locations stepper moves under its label when a card is narrow, so its buttons never run off the
+  card. What a change costs, and its tax wording, read as before.
+- Privacy, Terms and Our crawler are set in a wider reading column, with every section kept.
+
 ## [1.7.79] - 2026-12-06
 
 ### Changed
@@ -1164,7 +1178,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.79...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.80...HEAD
+[1.7.80]: https://github.com/jwh3times/Nearcited/compare/v1.7.79...v1.7.80
 [1.7.79]: https://github.com/jwh3times/Nearcited/compare/v1.7.78...v1.7.79
 [1.7.78]: https://github.com/jwh3times/Nearcited/compare/v1.7.77...v1.7.78
 [1.7.77]: https://github.com/jwh3times/Nearcited/compare/v1.7.76...v1.7.77
