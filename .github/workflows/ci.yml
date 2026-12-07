@@ -145,14 +145,30 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The stack's host ports, 54330-54339 (supabase/config.toml), sit inside Linux's ephemeral
+      # range, so the kernel can hand one to an outgoing connection such as an image pull, and the
+      # container then cannot bind it: "address already in use" (#414). A socket that has closed
+      # holds its port in TIME_WAIT for a minute more, so the pulls just before the bind are
+      # enough. Reserving the block keeps the kernel from handing it out; it can still be bound.
+      - name: Keep the stack's ports out of the ephemeral range
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54330-54339
+          echo "Sockets on 54330-54339 before the stack starts, in any state:"
+          sudo ss -tanp '( sport >= :54330 and sport <= :54339 )'
       # The Supabase CLI is the root package's dev dependency, so CI runs the version the lockfile
       # pins, and a newer one arrives only through a pull request.
       # Postgres, Auth, the REST API and the mail catcher the sign-in test reads. The rest of the
       # stack is not used by the app, and leaving it out saves a few minutes of image pulls.
+      # When it fails, the log shows what held the block: a listener, or a connection (any state).
       - name: Start the local Supabase stack
-        run: >-
-          pnpm exec supabase start
-          --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        run: |
+          pnpm exec supabase start \
+            --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor \
+            || {
+              echo "supabase start failed. Sockets on 54330-54339, in any state:" >&2
+              sudo ss -tanp '( sport >= :54330 and sport <= :54339 )' >&2
+              exit 1
+            }
       - name: Write the env files from the stack's keys
         run: pnpm local:env
       - name: Install the browser
