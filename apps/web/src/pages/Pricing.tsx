@@ -5,7 +5,7 @@ import {
   type SubscriptionChange,
 } from "@nearcited/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ErrorNote } from "../components/ErrorNote";
 import { LegalLinks } from "../components/LegalLinks";
@@ -68,7 +68,13 @@ export function Pricing() {
     <>
       <header className="audit-head">
         <Logo plain />
-        {session ? <Link to="/">Back to your locations</Link> : <Link to="/">Sign in</Link>}
+        {session ? (
+          <Link to="/">
+            <span aria-hidden="true">← </span>Back to your locations
+          </Link>
+        ) : (
+          <Link to="/">Sign in</Link>
+        )}
       </header>
       <main className="pricing">
         <h1>Pricing</h1>
@@ -205,26 +211,28 @@ function PlanCard({
         <span className="muted"> a month</span>
       </p>
       <ul className="plan-facts">
-        <li>
+        <Fact>
           {locationCount(plan.included_locations)}
           {prices.extra_location_price_cents !== null &&
             `, then ${formatPrice(prices.extra_location_price_cents)} for each one more`}
-        </li>
-        <li>{plan.max_queries_per_location} prompts and keywords for each location</li>
-        <li>
+        </Fact>
+        <Fact>{plan.max_queries_per_location} prompts and keywords for each location</Fact>
+        <Fact>
           {plan.assistants >= assistants.length
             ? `Checked on ${listOf(assistants)}`
             : `Checked on one assistant: your choice of ${assistants.join(" or ")}`}
-        </li>
-        <li>{every === 1 ? "Scanned every day" : `Scanned every ${every} days`}</li>
-        <li>
+        </Fact>
+        <Fact>{every === 1 ? "Scanned every day" : `Scanned every ${every} days`}</Fact>
+        <Fact>
           {plan.max_manual_scans_per_month === 0
             ? "No extra scans on demand"
             : `${plan.max_manual_scans_per_month} extra scans on demand a month`}
-        </li>
-        <li>{plan.emails_report ? "A report by email after each scan" : "No emailed report"}</li>
+        </Fact>
+        <Fact>
+          {plan.emails_report ? "A report by email after each scan" : "No emailed report"}
+        </Fact>
         {priceListLines(plan).map((line) => (
-          <li key={line}>{line}</li>
+          <Fact key={line}>{line}</Fact>
         ))}
       </ul>
 
@@ -245,7 +253,9 @@ function PlanCard({
 
         {picking && sellsMore && !preview.data && (
           <div className="plan-locations">
-            <span id={`${plan.key}-locations`}>Locations</span>
+            <span id={`${plan.key}-locations`} className="plan-locations-label">
+              Locations
+            </span>
             <div className="count-stepper">
               <button
                 type="button"
@@ -342,6 +352,18 @@ function PlanCard({
   );
 }
 
+/** One line of what a plan includes, with a tick that is only decoration. */
+function Fact({ children }: { children: ReactNode }) {
+  return (
+    <li className="plan-fact">
+      <span className="plan-tick" aria-hidden="true">
+        ✓
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
 interface ConfirmChangeProps {
   plan: Plan;
   change: SubscriptionChange;
@@ -387,21 +409,18 @@ function ConfirmChange({
           {monthly}. Anything the smaller plan does not cover is paused, not deleted.
         </p>
       )}
-      <button type="button" className="plan-button" disabled={confirming} onClick={onConfirm}>
-        {confirming
-          ? "Changing"
-          : change.kind === "upgrade"
-            ? "Confirm and pay"
-            : "Confirm the change"}
-      </button>
-      <button
-        type="button"
-        className="plan-button secondary"
-        disabled={confirming}
-        onClick={onBack}
-      >
-        Back
-      </button>
+      <div className="plan-confirm-buttons">
+        <button type="button" disabled={confirming} onClick={onConfirm}>
+          {confirming
+            ? "Changing"
+            : change.kind === "upgrade"
+              ? "Confirm and pay"
+              : "Confirm the change"}
+        </button>
+        <button type="button" className="link" disabled={confirming} onClick={onBack}>
+          Back
+        </button>
+      </div>
     </div>
   );
 }

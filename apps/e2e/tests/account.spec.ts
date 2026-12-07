@@ -147,7 +147,10 @@ test("lets a subscriber change plan and locations, saying what it costs before i
   // Another plan says what is charged before anything is.
   const standard = page.getByRole("region", { name: "Standard plan" });
   await standard.getByRole("button", { name: "Switch to Standard" }).click();
-  await expect(standard).toContainText("Your card is charged $21.45 today");
+  await expect(standard).toContainText(
+    "Your card is charged $21.45 today for the rest of this period, tax included.",
+  );
+  await expect(standard).toContainText("a month before tax.");
   expect(asked).toEqual([]);
   await standard.getByRole("button", { name: "Back" }).click();
   await standard.getByRole("button", { name: "Switch to Standard" }).click();

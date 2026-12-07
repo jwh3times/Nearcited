@@ -21,10 +21,10 @@ this file before changing `apps/web/src/styles.css` or how a component looks.
   amounts, numerals.
 - **The focus ring.** Every interactive element shows a 2px solid `--ink` outline, offset 2px,
   when focused from the keyboard (`:focus-visible`). Never remove it or hide it under
-  `outline: none`. Where the ring would not show, change only its colour or offset. It is `--bg`
-  on the audit's dark footer (`.audit-cta`), and `--onaccent` on the Overview's Waiting for your
-  yes card (`.ov-waiting`), whose ground is the accent. It is drawn inside the count stepper and
-  a location's tabs (offset -2px), whose edges, and the tab bar's scrolling edge, would clip it.
+  `outline: none`. Where the ring would not show, change only its colour or offset. It is
+  `--onaccent` where the ground is the accent: the audit's footer (`.audit-cta`) and the
+  Overview's Waiting for your yes card (`.ov-waiting`). It is drawn inside a location's tabs
+  (offset -2px), whose edges, and the tab bar's scrolling edge, would clip it.
 - **44px targets.** Buttons and fields are at least 44px tall. A smaller control gets a 44px
   height or hit area on a touch screen (`@media (pointer: coarse)`). A link inside a sentence is
   exempt.
