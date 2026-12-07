@@ -51,6 +51,11 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   for the tag (`git tag --points-at <merge sha>`) and the Deploy run, not the Version run's listed
   status. A Version run that found `main` moved succeeds with the notice "main moved during this
   run" and tags nothing: its merge still deploys, and the run after it tags it.
+- **A release's Deploy run is listed under the stamp commit's SHA, not the merge's.** It is a
+  `workflow_run` run, which GitHub records against `main`'s tip when Version finished, though it
+  checks out and deploys the merge. `gh run list --commit <merge sha>` shows no Deploy; find it
+  with `gh run list --workflow deploy.yml -L 1` or `--commit <stamp sha>`. A CodeQL run on the
+  stamp commit is expected too: GitHub's default setup ignores `[skip ci]`.
 - **CodeQL skips a Dependabot PR.** Its `Analyze` jobs do not run and the `CodeQL` check reports
   `skipping`; the PR still shows `CLEAN` and merges. On a human PR it runs.
 - **A failure before any test ran is the runner's.** "End-to-end in a browser" failed at

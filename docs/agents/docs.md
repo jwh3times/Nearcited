@@ -23,7 +23,9 @@
     issues;
   - a command, script or package is added (`package.json` files, `scripts/`): Commands and Layout,
     and "Private companion" for a script that manages `private/`;
-  - CI, Dependabot, the ruleset or a workflow changes (`.github/`): "Repository automation";
+  - CI, Dependabot, the ruleset or a workflow changes (`.github/`), or a repository variable or
+    secret a workflow reads (`vars.`, `secrets.`): "Repository automation", and Deploy for one the
+    Deploy workflow reads;
   - a skill is added, removed or replaced (`.agents/skills/`, `skills-lock.json`): "Working with
     coding agents" and Layout;
   - the app's navigation, where a page is linked from, or the theme choice changes
@@ -164,6 +166,8 @@ names; the companion's name or locator, and any reference to a private issue; ke
   `apps/api/.dev.vars.example`; the Pages Worker's `Env` in `apps/pages/src/index.ts` against the
   same table and `apps/pages/.dev.vars.example`; `import.meta.env.VITE_` in `apps/web/src` against
   `apps/web/.env.example`
+- Workflow variables and secrets: `grep -rhoE '(vars|secrets)\.[A-Z_]+' .github/workflows/` —
+  each name in README Deploy or "Repository automation"
 - Tables: `create table` in `supabase/migrations/*.sql` against the README Data model
 - Commands: `scripts` in the root `package.json` against the README Commands table
 - Surfaces and enums: `SURFACES`, `QUERY_KINDS` and the `z.enum` lists in
