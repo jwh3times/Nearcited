@@ -1576,7 +1576,9 @@ five can break or pause in practice.
 
 The Connections page is at `/connections`, and at `/operator/o/:organizationId/connections` for
 the operator reading through an account, where `can_manage` is false and nothing on it can be
-changed. The app bar links to it once an account has been connected or one could be, and says how
+changed: nothing is offered to connect, not even greyed out, and the note a member sees, that only
+an owner or an admin connects or removes an account, is left out (`useViewing().readOnly`). The
+app bar links to it once an account has been connected or one could be, and says how
 many are not working. Each account's card is headed by its kind and a chip saying where it stands
 (`connectionChip`, `apps/web/src/lib/connections.ts`), which says what is awaited rather than
 "Working" until the worker has read the account once. Once it has, a working account's card says

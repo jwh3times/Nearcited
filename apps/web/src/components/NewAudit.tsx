@@ -57,7 +57,7 @@ export function NewAudit({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="card settings-main" noValidate>
+    <form onSubmit={submit} className="op-inner op-form" noValidate>
       <div>
         <h3>New audit</h3>
         <p className="small muted">
@@ -89,7 +89,11 @@ export function NewAudit({ onDone }: { onDone: () => void }) {
         />
       ))}
       {prompts.length < AUDIT_MAX_PROMPTS && (
-        <button type="button" className="secondary" onClick={() => setPrompts([...prompts, ""])}>
+        <button
+          type="button"
+          className="secondary op-add"
+          onClick={() => setPrompts([...prompts, ""])}
+        >
           Add another prompt
         </button>
       )}
@@ -105,7 +109,7 @@ export function NewAudit({ onDone }: { onDone: () => void }) {
           ? `This asks every assistant for ${answers} ${answers === 1 ? "answer" : "answers"}, and each one is paid for.`
           : "Each answer an assistant gives is paid for."}
       </p>
-      <div className="head-actions">
+      <div className="button-row">
         <button type="submit" disabled={create.isPending}>
           {create.isPending ? "Making" : "Make audit"}
         </button>

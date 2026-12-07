@@ -63,6 +63,12 @@ test("shows the operator every organization, and lets them read a customer's acc
   await expect(page.getByLabel("Business name")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save changes" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Delete location" })).toBeHidden();
+  // Their connections are read, and nothing is offered to connect, even greyed out.
+  await page.getByRole("link", { name: /^Connections/ }).click();
+  await expect(page.getByRole("heading", { name: "Connections", level: 1 })).toBeVisible();
+  await expect(page.getByText("Nothing is connected.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Connect/ })).toHaveCount(0);
+  await expect(page.getByText("Only the organization's owner or an admin")).toHaveCount(0);
 
   // And back out to the operator's own account.
   await page.getByRole("link", { name: "Back to the operator view" }).click();
@@ -93,6 +99,11 @@ test("lets the operator change a customer's limits, which the customer then has"
   const locations = page.getByRole("textbox", { name: "Locations", exact: true });
   await expect(locations).toHaveValue(String(organization.max_locations));
   await expect(page.getByRole("button", { name: "Save limits" })).toBeDisabled();
+  // What a change does, and that it is kept, are said before anything is saved.
+  await expect(page.getByText(/^Lowering a limit removes nothing\./)).toBeVisible();
+  await expect(
+    page.getByText("Each change is recorded with who made it and what it replaced."),
+  ).toBeVisible();
 
   // A value the plan cannot hold is refused beside the field, before anything is sent.
   const every = page.getByLabel("Days between scheduled scans");
