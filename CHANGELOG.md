@@ -14,6 +14,24 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.88] - 2026-12-07
+
+### Changed
+
+- README, `docs/agents/merging.md` and the Deploy and Version workflows' comments say what runs on
+  and against a stamp commit as GitHub shows it: a release's Deploy run deploys the merge but is
+  listed under the stamp commit's SHA, where `gh run list --workflow deploy.yml --commit <stamp
+  sha>` finds it; a Deploy run by hand on `main` deploys its tip, usually a stamp commit whose code
+  is its merge's; and CodeQL's default setup, which ignores `[skip ci]`, analyses each stamp commit,
+  as well as pull requests (Dependabot's skipped) and a weekly run.
+- README names the Deploy workflow's two repository variables, `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_PUBLISHABLE_KEY`, and the Doc map in `docs/agents/docs.md` sends a repository
+  variable or secret a workflow reads to README, with a drift probe for each name.
+- ADR 0034 keeps its text and gains a dated correction note under "Nothing deploys a stamp
+  commit", for the hand-run Deploy and the CodeQL run.
+- `docs/agents/local-runs.md` says to run `pnpm install --frozen-lockfile` after a pull by hand
+  that changed the lockfile: until then a stale Supabase CLI fails `scripts/local-env.test.mjs`.
+
 ## [1.7.87] - 2026-12-07
 
 ### Changed
@@ -1250,7 +1268,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.87...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.88...HEAD
+[1.7.88]: https://github.com/jwh3times/Nearcited/compare/v1.7.87...v1.7.88
 [1.7.87]: https://github.com/jwh3times/Nearcited/compare/v1.7.86...v1.7.87
 [1.7.86]: https://github.com/jwh3times/Nearcited/compare/v1.7.85...v1.7.86
 [1.7.85]: https://github.com/jwh3times/Nearcited/compare/v1.7.84...v1.7.85
