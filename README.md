@@ -972,16 +972,20 @@ Review requests are sent through Resend from an address on a sending subdomain o
 
 Every merge to `main` is a release. `.github/workflows/version.yml` writes its `CHANGELOG.md`
 section from the branch's `changelog.d/` fragment (or its pull request's title, with none) and tags
-it, and `.github/workflows/deploy.yml`
-then deploys that merge commit, never the stamp commit that carries the section: it runs
-the tests, lists the migrations the hosted project has not applied (`pnpm exec supabase db push
---remote --dry-run`, with the CLI the lockfile pins), applies them, and only then does step 4. A
-failed migration stops the deploy, and the Workers already live keep running. The workflow can
-also be run by hand, which deploys the branch it is run on. It reads its credentials from the 1Password `Nearcited` vault at run time,
-so the one secret GitHub holds for it is `OP_SERVICE_ACCOUNT_TOKEN`, for a service account that can read only
-that vault. The vault items it expects are named at the top of that file: the Cloudflare token and
-account, the deploy key for the private companion, and the `Supabase` item's `access_token` and
-`database_password`. The project's ref comes from `VITE_SUPABASE_URL`. GitHub's runners have no
+it, and `.github/workflows/deploy.yml` then deploys that merge commit, not the stamp commit that
+carries the section: it runs the tests, lists the migrations the hosted project has not applied
+(`pnpm exec supabase db push --remote --dry-run`, with the CLI the lockfile pins), applies them,
+and only then does step 4. A failed migration stops the deploy, and the Workers already live keep
+running. GitHub lists that run under the stamp commit's SHA, `main`'s tip when Version finished,
+not the merge's. The workflow can also be run by hand, which deploys the tip of the branch it is
+run on: on `main`, usually a stamp commit, whose code is its merge's. It reads its credentials
+from the 1Password `Nearcited` vault at run time, so the one secret GitHub holds for it is
+`OP_SERVICE_ACCOUNT_TOKEN`, for a service account that can read only that vault. The vault items
+it expects are named at the top of that file: the Cloudflare token and account, the deploy key for
+the private companion, and the `Supabase` item's `access_token` and `database_password`. Its two
+repository variables, `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, are the project's
+public address and key, which the build and the smoke test read; the project's ref comes from
+`VITE_SUPABASE_URL`. GitHub's runners have no
 IPv6 and the project's direct database address has nothing else, so the workflow reaches the
 database through the project's shared pooler in session mode, whose host it asks the Supabase
 Management API for with the access token.
@@ -1025,6 +1029,9 @@ answers 503 `drafts_unavailable`, except for a test organization, whose drafts a
   commands all run the version the lockfile pins. Dependabot alerts and security updates are on.
 - **Secret scanning with push protection** and **private vulnerability reporting** are on. See
   [SECURITY.md](SECURITY.md) for how to report a problem.
+- **CodeQL** runs through GitHub's default setup, with no workflow file here: on pull requests
+  (Dependabot's are skipped), on every push to `main` and weekly. It ignores `[skip ci]`, so it
+  analyses each stamp commit too.
 - **Changelog Version** (`.github/workflows/changelog.yml`) runs on every pull request:
   `Changelog names the version this merge mints`, a name kept from before the move to fragments,
   fails a branch that adds, removes or renumbers a `CHANGELOG.md` section, adds entries to
@@ -1040,8 +1047,10 @@ answers 503 `drafts_unavailable`, except for a test organization, whose drafts a
   one. The App's client ID is the repository variable `RELEASE_APP_CLIENT_ID` and its private key
   the secret `RELEASE_APP_PRIVATE_KEY`. When `main` moves during a run, the run still succeeds and
   tags nothing, its merge deploys, and the next run tags it.
-- **Deploy** (`.github/workflows/deploy.yml`) runs when Version succeeds, and by hand. It deploys
-  the merge the Version run was for, never the stamp commit: it applies the hosted project's
+- **Deploy** (`.github/workflows/deploy.yml`) runs when Version succeeds, and by hand. After a
+  merge it deploys the merge the Version run was for, not the stamp commit, though GitHub lists the
+  run under the stamp commit's SHA; run by hand, it deploys the tip of the branch it runs on, on
+  `main` usually a stamp commit whose code is its merge's. It applies the hosted project's
   pending migrations, then deploys both Workers (see [Deploy](#deploy)). When
   the repository variable `SMOKE_TEST` is `on`, a second job, `Smoke test the deployment`, runs
   `pnpm smoke` against the result.

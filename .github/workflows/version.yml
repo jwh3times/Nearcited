@@ -19,6 +19,8 @@ name: Version
 # actor: GITHUB_TOKEN cannot bypass a ruleset. The App's client ID is the RELEASE_APP_CLIENT_ID
 # variable and its private key the RELEASE_APP_PRIVATE_KEY secret. `[skip ci]` keeps the App's push
 # from starting CI or this workflow again, so no run of this workflow is for a stamp commit.
+# CodeQL's default setup, which has no workflow file here, ignores `[skip ci]` and still analyses
+# the stamp commit.
 #
 # The Deploy workflow runs when this one succeeds and deploys the commit this run was for, the
 # merge, never main's tip, which by then is the stamp commit. When main moves during a run, the

@@ -41,6 +41,12 @@ workflow, and the Deploy workflow runs only when a Version run succeeds, so no d
 commit. Deploy checks out the commit that Version run was for, the merge, rather than `main`'s tip,
 which by then is the stamp commit. Nothing outside GitHub Actions deploys from the repository.
 
+_Correction, 2026-12-07 (#332): the paragraph above holds for the deploy that follows a merge, and
+the decision stands, but two things run on a stamp commit. The Deploy workflow run by hand on
+`main` deploys its tip, usually a stamp commit, whose code is its merge's. CodeQL runs through
+GitHub's default setup, which ignores `[skip ci]`, so it analyses every stamp commit. GitHub also
+lists a release's Deploy run under the stamp commit's SHA, though that run deploys the merge._
+
 **When `main` moves during a Version run, the next run releases both merges.** Runs share a
 concurrency group that never cancels the one running. A run whose push is refused as
 non-fast-forward has lost nothing: the run waiting behind it starts from the new tip and stamps and
