@@ -53,9 +53,14 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   run" and tags nothing: its merge still deploys, and the run after it tags it.
 - **CodeQL skips a Dependabot PR.** Its `Analyze` jobs do not run and the `CodeQL` check reports
   `skipping`; the PR still shows `CLEAN` and merges. On a human PR it runs.
-- **A failure before any test ran is the runner's.** "End-to-end in a browser" failing at
-  `supabase start` with `address already in use` on 54322 passed on `gh run rerun <id> --failed`.
-  Read `gh run view <id> --log-failed` first.
+- **A failure before any test ran is the runner's.** "End-to-end in a browser" failed at
+  `supabase start` with `failed to bind host port 0.0.0.0:<port>/tcp: address already in use` on
+  54324 (#280), then on 54334 and 54332 (#413), and passed on `gh run rerun <id> --failed`. The
+  stack's ports sat inside the runner's ephemeral range, so an outgoing connection, an image pull
+  or one closed in the minute before, could be handed one. Since #414 the job reserves 54330-54339
+  (`net.ipv4.ip_local_reserved_ports`) before the stack starts, and when `supabase start` fails it
+  lists every socket on the block, in any state. If it comes back, read that listing in
+  `gh run view <id> --log-failed`, then re-run the failed jobs once.
 - **A slow apt mirror can time out the smoke test.** On 2026-12-03 Deploy's "Smoke test the
   deployment" was cancelled at its 10-minute limit inside "Install the browser", with apt fetching
   from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The deploy job
