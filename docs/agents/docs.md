@@ -45,7 +45,8 @@
     `run_worker_first`, the `root.route(` lines in `apps/api/src/app.ts`, `apps/api/src/found.ts`):
     "One Worker, four entry points", its `fetch` paragraph;
   - a queue message type is added, removed or reshaped (the `SCAN_QUEUE` message union in
-    `apps/api/src/env.ts`): "One Worker, four entry points", its `queue` paragraph;
+    `apps/api/src/env.ts`, and each `*MessageSchema` it takes from
+    `packages/shared/src/schemas.ts`): "One Worker, four entry points", its `queue` paragraph;
   - the tuning schema or bundling changes (`packages/shared/src/tuning.ts`,
     `scripts/prepare-tuning.mjs`, `apps/api/src/tuning.ts`, "build" or "alias" in
     `wrangler.jsonc`): "Tuning";
