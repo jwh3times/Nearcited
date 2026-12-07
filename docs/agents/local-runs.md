@@ -165,6 +165,16 @@ fail this way locally, which is not a regression:
 - `pages.spec.ts`: "writes the copy for a page that answers a prompt, and counts the answers once
   it is up".
 
+## Dates in the browser's locale and time zone
+
+The web app writes dates with `Intl.DateTimeFormat(undefined, …)`, in the browser's own locale and
+time zone, such as the shareable audit's "available until" day (`apps/web/src/pages/Audit.tsx`). A
+browser test that asserts such a date passes or fails by the machine it runs on: a local run on the
+maintainer's machine, which is not on UTC, read back a different day than the spec expected.
+
+- Pin both in the spec, as `apps/e2e/tests/audit.spec.ts` does:
+  `test.use({ locale: "en-US", timezoneId: "UTC" })`.
+
 ## Adding a dependency
 
 On Windows, `pnpm install` drops the lockfile's `libc:` lines, so a plain install after adding a
