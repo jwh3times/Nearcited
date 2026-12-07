@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.81] - 2026-12-06
+
+### Changed
+
+- `docs/agents/local-runs.md` records that most of the web app's dates are written in the browser's
+  own locale and time zone, so a browser test that asserts one passes or fails by the machine it
+  runs on. Such a
+  spec pins both with `test.use({ locale: "en-US", timezoneId: "UTC" })`, as
+  `apps/e2e/tests/audit.spec.ts` does.
+
 ## [1.7.80] - 2026-12-06
 
 ### Changed
@@ -1178,7 +1188,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.80...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.81...HEAD
+[1.7.81]: https://github.com/jwh3times/Nearcited/compare/v1.7.80...v1.7.81
 [1.7.80]: https://github.com/jwh3times/Nearcited/compare/v1.7.79...v1.7.80
 [1.7.79]: https://github.com/jwh3times/Nearcited/compare/v1.7.78...v1.7.79
 [1.7.78]: https://github.com/jwh3times/Nearcited/compare/v1.7.77...v1.7.78
