@@ -1,4 +1,5 @@
 import {
+  ALLOWANCE_KINDS,
   allowanceErrors,
   allowancesAsText,
   allowancesFromText,
@@ -88,31 +89,39 @@ export function OperatorPlan({ organization }: { organization: Organization }) {
         </div>
       </div>
 
-      <div className="settings">
-        <form onSubmit={submit} className="card settings-main" noValidate>
-          <div>
-            <h2>Limits</h2>
-            <p className="small muted">
+      <div className="op-pair">
+        <form
+          onSubmit={submit}
+          className="card op-card op-limits"
+          aria-labelledby="op-limits-title"
+          noValidate
+        >
+          <div className="op-head">
+            <h2 id="op-limits-title">Limits</h2>
+            <p className="op-sub">
               Lowering a limit removes nothing. It only stops more being added, and a schedule
               change takes effect at the next daily run.
             </p>
           </div>
-          {FIELDS.map(({ name, label, hint }) => (
-            <Field
-              key={name}
-              label={label}
-              hint={hint}
-              inputMode="numeric"
-              required
-              value={text[name]}
-              error={form$.error(name)}
-              onBlur={() => form$.touch(name)}
-              onChange={(event) => {
-                setText({ ...text, [name]: event.target.value });
-                save.reset();
-              }}
-            />
-          ))}
+          <div className="op-fields">
+            {FIELDS.map(({ name, label, hint }) => (
+              <Field
+                key={name}
+                label={label}
+                hint={hint}
+                inputMode="numeric"
+                required
+                value={text[name]}
+                error={form$.error(name)}
+                onBlur={() => form$.touch(name)}
+                onChange={(event) => {
+                  setText({ ...text, [name]: event.target.value });
+                  save.reset();
+                }}
+              />
+            ))}
+          </div>
+          {Object.keys(ALLOWANCE_KINDS).length > 0 && <h3>Allowances</h3>}
           <AllowanceFields
             text={allowanceText}
             errors={form$.error("allowances") ? allowanceErrors(allowances) : undefined}
@@ -122,41 +131,41 @@ export function OperatorPlan({ organization }: { organization: Organization }) {
               save.reset();
             }}
           />
-          <button type="submit" disabled={save.isPending || unchanged}>
-            {save.isPending ? "Saving" : "Save limits"}
-          </button>
+          <div className="op-save">
+            <button type="submit" disabled={save.isPending || unchanged}>
+              {save.isPending ? "Saving" : "Save limits"}
+            </button>
+            <p className="small muted">
+              Each change is recorded with who made it and what it replaced.
+            </p>
+          </div>
           {save.isSuccess && (
-            <p className="small muted" role="status">
-              Saved.
+            <p className="set-saved" role="status">
+              <span aria-hidden="true">✓ </span>Saved.
             </p>
           )}
           <ErrorNote error={save.error} />
         </form>
 
-        <div className="settings-side">
-          <div className="card side-card">
-            <h3 className="side-title">Not changed here</h3>
-            <ul className="facts">
-              <li>
-                <span>Checked on</span>
-                <span>
-                  {organization.surfaces
-                    ? listOf(
-                        organization.surfaces.map((surface) =>
-                          surfaceWithTier(surface, tierOf(organization, surface)),
-                        ),
-                      )
-                    : "Everything that is set up"}
-                </span>
-              </li>
-              <li>
-                <span>Sample data</span>
-                <span>{organization.is_test ? "Yes, a test organization" : "No"}</span>
-              </li>
-            </ul>
-            <p>Each change to the limits is recorded with who made it and what it replaced.</p>
-          </div>
-        </div>
+        <section className="card op-card op-side" aria-labelledby="op-fixed-title">
+          <h2 id="op-fixed-title" className="op-side-title">
+            Not changed here
+          </h2>
+          <dl className="op-facts">
+            <dt>Checked on</dt>
+            <dd>
+              {organization.surfaces
+                ? listOf(
+                    organization.surfaces.map((surface) =>
+                      surfaceWithTier(surface, tierOf(organization, surface)),
+                    ),
+                  )
+                : "Everything that is set up"}
+            </dd>
+            <dt>Sample data</dt>
+            <dd>{organization.is_test ? "Yes, a test organization" : "No"}</dd>
+          </dl>
+        </section>
       </div>
     </main>
   );

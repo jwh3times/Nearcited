@@ -1296,27 +1296,6 @@ button.loc-tab:focus-visible {
   color: var(--muted);
 }
 
-.head-actions {
-  flex: none;
-  display: flex;
-  gap: 0.625rem;
-}
-
-.badge {
-  padding: 0.1875rem 0.375rem;
-  border-radius: var(--r-xs);
-  background: var(--soft);
-  color: var(--muted);
-  font-size: 0.6875rem;
-  font-weight: 400;
-  line-height: 1;
-}
-
-.badge.bad {
-  background: var(--danger-bg);
-  color: var(--danger);
-}
-
 .tab-body {
   max-width: max(72.5rem, 60vw);
   margin: 0 auto;
@@ -2065,7 +2044,8 @@ button.ov-waiting-open {
 
 /* A tile: what it counts, its figure, and the lines beneath. */
 .prompts-tile,
-.locs-tile {
+.locs-tile,
+.op-tile {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2078,13 +2058,15 @@ button.ov-waiting-open {
 }
 
 .prompts-tile dt,
-.locs-tile dt {
+.locs-tile dt,
+.op-tile dt {
   font-weight: 700;
   color: var(--muted);
 }
 
 .prompts-tile dd,
-.locs-tile dd {
+.locs-tile dd,
+.op-tile dd {
   margin: 0;
 }
 
@@ -2093,7 +2075,8 @@ button.ov-waiting-open {
 }
 
 .prompts-big,
-.locs-big {
+.locs-big,
+.op-big {
   font-family: var(--display);
   font-size: 1.875rem;
   font-weight: 800;
@@ -2942,13 +2925,15 @@ h3.set-section {
 
 /* What something is: its name in grey, its value beside it. */
 .conn-facts,
-.acct-facts {
+.acct-facts,
+.op-facts {
   display: grid;
   margin: 0;
   font-size: 0.875rem;
 }
 
-.conn-facts {
+.conn-facts,
+.op-facts {
   grid-template-columns: max-content 1fr;
   gap: 0.25rem 1rem;
 }
@@ -2959,12 +2944,14 @@ h3.set-section {
 }
 
 .conn-facts dt,
-.acct-facts dt {
+.acct-facts dt,
+.op-facts dt {
   color: var(--muted);
 }
 
 .conn-facts dd,
-.acct-facts dd {
+.acct-facts dd,
+.op-facts dd {
   margin: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -3059,7 +3046,9 @@ h3.set-section {
 /* Links on a line of their own, not inside a sentence, are 44px tall on a touch screen. */
 @media (pointer: coarse) {
   .acct-plans,
-  .conn-open a {
+  .conn-open a,
+  .op-open,
+  .op-who {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -3415,34 +3404,6 @@ mark {
 
 /* Settings */
 
-.settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-  align-items: flex-start;
-}
-
-.settings-main {
-  flex: 2 1 32.5rem;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1.125rem;
-  padding: 1.5rem;
-}
-
-.settings-side {
-  flex: 1 1 18.75rem;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.settings-main h2 {
-  font-size: 1.375rem;
-}
-
 .side-card {
   display: flex;
   flex-direction: column;
@@ -3453,24 +3414,6 @@ mark {
 .side-card p {
   font-size: 0.875rem;
   color: var(--muted);
-}
-
-.side-card li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--line);
-  font-size: 0.875rem;
-}
-
-/* What something is set to: the name on the left in grey, the value on the right. */
-.facts span:first-child {
-  color: var(--muted);
-}
-
-.facts span:last-child {
-  text-align: right;
 }
 
 .side-card button {
@@ -3802,10 +3745,6 @@ details.act-replaced > summary {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow);
-}
-
-.settings-main > button {
-  align-self: flex-start;
 }
 
 /* Sign in: what Nearcited is on one side, the email form on the other, stacked on a phone. */
@@ -4253,82 +4192,237 @@ details.act-replaced > summary {
   font-size: 0.875rem;
 }
 
-.stack {
+/*
+ * The operator's own pages: the overview (pages/Operator.tsx, with components/Spend.tsx and
+ * components/OperatorPlans.tsx), and a customer's plan and limits (pages/OperatorPlan.tsx).
+ */
+
+.op-section,
+.op-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-}
-
-.attention {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.attention-item {
-  display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr) auto;
-  gap: 0.375rem 1rem;
-  align-items: start;
-  padding: 0.875rem 1.25rem;
-}
-
-.attention-item .badge {
-  justify-self: start;
-  padding: 0.3125rem 0.5rem;
-  font-size: 0.75rem;
-}
-
-.attention-who {
-  font-weight: 500;
-}
-
-.totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: 0.75rem;
 }
 
-.funnel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem;
+.op-card {
+  padding: 1.375rem;
 }
 
-.total {
+/* A section's title, and the sentence under it. */
+.op-head {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 1rem 1.25rem;
 }
 
-.total .display {
-  font-size: 2rem;
-  line-height: 1.1;
-  letter-spacing: -0.022em;
+.op-sub {
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 
-.deployment {
-  max-width: 34rem;
-  padding: 0.25rem 1.25rem;
-}
-
-.fact-row {
+/* A title with its button beside it. The button drops under it on a narrow card. */
+.op-head-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Two cards side by side while both fit, one above the other once they don't. */
+.op-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.op-half {
+  flex: 1 1 32.5rem;
+}
+
+/* The operator's tables sit in half a page, so their columns sit closer than a full page's. */
+.op-card .gtable-head,
+.op-card .gtable-row {
+  gap: 0.75rem;
+  padding-inline: 0.25rem;
+}
+
+.op-card .gtable-row > .op-edit {
+  justify-self: end;
+}
+
+/* Needs attention: a tile for each item, as many to a row as fit. */
+.op-attention {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.75rem), 1fr));
+  gap: 0.75rem;
+}
+
+.op-alert {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.op-who {
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* The totals across every organization: a tile each, two to a row on a phone. */
+.op-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+/* A count that went well, and one that did not. */
+.op-good {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.op-bad {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* What each month cost, as tiles inside the Spend card. */
+.op-months {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.op-month {
+  flex: 1 1 8.75rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--softer);
+  font-size: 0.8125rem;
+}
+
+.op-month dt {
+  color: var(--muted);
+}
+
+.op-month dd {
+  margin: 0;
+}
+
+.op-amount {
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+/* A part of a card set apart: a form opened inside it, or a note about its figures. */
+.op-inner {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--softer);
+}
+
+.op-note {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.op-form {
+  display: flex;
+  flex-direction: column;
   gap: 1rem;
-  padding: 0.625rem 0;
+}
+
+.op-add {
+  align-self: flex-start;
+}
+
+.op-editors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Accounts: how far everyone got, as a bar for each stage. */
+.op-funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.op-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   font-size: 0.875rem;
 }
 
-.fact-row + .fact-row {
-  border-top: 1px solid var(--line);
+.op-funnel-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-@media (max-width: 700px) {
-  .attention-item {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.op-funnel .bar {
+  height: 0.625rem;
+}
+
+/* Fields side by side while they fit, and ticks one to a row under them. */
+.op-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.25rem 1rem;
+}
+
+.op-checks {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A tick's whole row is its target. */
+.op-checks .check,
+.op-form > .check {
+  min-height: 2.75rem;
+}
+
+/* Plan and limits: the limits, and beside them what is not changed there. */
+.op-limits {
+  flex: 2 1 35rem;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.op-side {
+  flex: 1 1 20rem;
+}
+
+.op-side-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.op-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
 }
 
 /* Policies: long-form reading, signed in or not */
@@ -4861,7 +4955,6 @@ details.act-replaced > summary {
     margin-left: auto;
   }
 
-  .head-actions,
   .fill-narrow {
     width: 100%;
   }

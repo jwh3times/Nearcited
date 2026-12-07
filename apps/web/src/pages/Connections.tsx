@@ -24,6 +24,7 @@ import {
 } from "../lib/connections";
 import { CLOUDFLARE_TOKENS_URL, CLOUDFLARE_WORDS } from "../lib/fetches";
 import { GOOGLE_WORDS, noteGoogleStarted } from "../lib/google";
+import { useViewing } from "../lib/viewing";
 
 /** The kinds connected with one press, with nothing to give. */
 type OnePress = Exclude<
@@ -53,19 +54,22 @@ export function Connections({ organization }: { organization: Organization }) {
   });
 
   const { current, removed } = splitConnections(found.data?.connections ?? []);
-  const canManage = found.data?.can_manage ?? false;
+  // The operator reading through changes nothing, so nothing is offered, not even greyed out.
+  const { readOnly } = useViewing();
+  const canManage = !readOnly && (found.data?.can_manage ?? false);
   // A WordPress site is connected by approving on the site, from its location's Website tab. A
   // Cloudflare account is connected with a token, through its own form, and a Google Analytics
   // account by signing in on Google's screen. Review requests are turned on from a location's
   // Settings tab.
-  const here =
-    found.data?.available.filter(
-      (kind): kind is OnePress =>
-        kind !== "wordpress" &&
-        kind !== "cloudflare" &&
-        kind !== "google_analytics" &&
-        kind !== "review_requests",
-    ) ?? [];
+  const here = readOnly
+    ? []
+    : (found.data?.available.filter(
+        (kind): kind is OnePress =>
+          kind !== "wordpress" &&
+          kind !== "cloudflare" &&
+          kind !== "google_analytics" &&
+          kind !== "review_requests",
+      ) ?? []);
   const fromLocation = found.data?.available.includes("wordpress") ?? false;
   const withToken = found.data?.available.includes("cloudflare") ?? false;
   const withGoogle = found.data?.available.includes("google_analytics") ?? false;
@@ -132,7 +136,7 @@ export function Connections({ organization }: { organization: Organization }) {
           {found.data && found.data.available.length === 0 && (
             <p className="set-hint">Nothing can be connected here yet.</p>
           )}
-          {found.data && found.data.available.length > 0 && !canManage && (
+          {found.data && found.data.available.length > 0 && !canManage && !readOnly && (
             <p className="set-hint">
               Only the organization's owner or an admin can connect an account or remove one.
             </p>

@@ -75,22 +75,22 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function OperatorPlans() {
   const plans = useQuery({ queryKey: ["operator-plans"], queryFn: api.operatorPlans });
   const [editing, setEditing] = useState<string | null>(null);
-  const columns = "minmax(9rem,1.2fr) 7rem 7.5rem 6.5rem 7.5rem 5rem";
+  const columns = "minmax(6rem,1.4fr) 3.5rem 5.25rem 4.75rem 4rem auto";
 
   return (
-    <section className="stack">
-      <div className="section-head">
-        <h2>Plans</h2>
-        <span className="small">
+    <section className="card op-card op-half" aria-labelledby="op-plans-title">
+      <div className="op-head">
+        <h2 id="op-plans-title">Plans</h2>
+        <p className="op-sub">
           Who is on what, without test organizations. A change to a plan's limits reaches everyone
           on it at once.
-        </span>
+        </p>
       </div>
       {plans.isPending && <p className="status">Loading</p>}
       <ErrorNote error={plans.error} />
       {plans.data && (
         <div className="gtable-scroll">
-          <div className="gtable stacks" style={{ "--cols": columns, "--min": "44rem" } as never}>
+          <div className="gtable stacks" style={{ "--cols": columns, "--min": "31rem" } as never}>
             <div className="gtable-head">
               <span>Plan</span>
               <span>Price</span>
@@ -127,7 +127,7 @@ export function OperatorPlans() {
                 </Labelled>
                 <button
                   type="button"
-                  className="link"
+                  className="secondary op-edit"
                   aria-label={`Edit ${plan.name}`}
                   aria-expanded={editing === plan.key}
                   onClick={() => setEditing(editing === plan.key ? null : plan.key)}
@@ -142,7 +142,7 @@ export function OperatorPlans() {
       {plans.data
         ?.filter((plan) => plan.key === editing)
         .map((plan) => (
-          <div key={plan.key} className="stack">
+          <div key={plan.key} className="op-editors">
             <PlanEditor plan={plan} onDone={() => setEditing(null)} />
             {plan.price_cents > 0 && (
               // Remade when the prices change, so the fields start from what was just saved.
@@ -232,7 +232,7 @@ function PlanEditor({ plan, onDone }: { plan: OperatorPlan; onDone: () => void }
   return (
     <form
       onSubmit={submit}
-      className="card settings-main"
+      className="op-inner op-form"
       noValidate
       aria-label={`Edit ${plan.name}`}
     >
@@ -244,35 +244,37 @@ function PlanEditor({ plan, onDone }: { plan: OperatorPlan; onDone: () => void }
           locations it includes ({plan.included_locations}) are not changed here.
         </p>
       </div>
-      <Field
-        label="Name"
-        required
-        maxLength={40}
-        value={name}
-        error={form$.error("name")}
-        onBlur={() => form$.touch("name")}
-        onChange={(event) => {
-          setName(event.target.value);
-          changed();
-        }}
-      />
-      {NUMBERS.map((field) => (
+      <div className="op-fields">
         <Field
-          key={field.name}
-          label={field.label}
-          hint={field.hint}
-          inputMode="numeric"
+          label="Name"
           required
-          disabled={held(field.name)}
-          value={text[field.name]}
-          error={form$.error(field.name)}
-          onBlur={() => form$.touch(field.name)}
+          maxLength={40}
+          value={name}
+          error={form$.error("name")}
+          onBlur={() => form$.touch("name")}
           onChange={(event) => {
-            setText({ ...text, [field.name]: event.target.value });
+            setName(event.target.value);
             changed();
           }}
         />
-      ))}
+        {NUMBERS.map((field) => (
+          <Field
+            key={field.name}
+            label={field.label}
+            hint={field.hint}
+            inputMode="numeric"
+            required
+            disabled={held(field.name)}
+            value={text[field.name]}
+            error={form$.error(field.name)}
+            onBlur={() => form$.touch(field.name)}
+            onChange={(event) => {
+              setText({ ...text, [field.name]: event.target.value });
+              changed();
+            }}
+          />
+        ))}
+      </div>
       <label className="check">
         <input
           type="checkbox"
@@ -473,7 +475,7 @@ function PriceEditor({ plan }: { plan: OperatorPlan }) {
   return (
     <form
       onSubmit={submit}
-      className="card settings-main"
+      className="op-inner op-form"
       noValidate
       aria-label={`Prices of ${plan.name}`}
     >

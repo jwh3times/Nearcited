@@ -57,33 +57,33 @@ export function Spend() {
   const unpriced = months.flatMap((month) =>
     month.unpriced.map((model) => ({ ...model, month: month.month })),
   );
-  const columns = `minmax(11rem,1.6fr) repeat(${months.length}, minmax(7rem,1fr))`;
+  const columns = `minmax(9rem,1.6fr) repeat(${months.length}, minmax(5.5rem,1fr))`;
 
   return (
-    <section className="stack">
-      <div className="section-head">
-        <h2>Spend</h2>
-        <span className="small">
+    <section className="card op-card op-half" aria-labelledby="op-spend-title">
+      <div className="op-head">
+        <h2 id="op-spend-title">Spend</h2>
+        <p className="op-sub">
           What the assistants cost to ask, by calendar month in UTC. Test organizations use nothing.
-        </span>
+        </p>
       </div>
       {spend.isPending && <p className="status">Loading</p>}
       <ErrorNote error={spend.error} />
       {spend.data && (
         <>
-          <ul className="totals">
+          <dl className="op-months">
             {months.map((month, at) => (
-              <li key={month.month} className="card total">
-                <span className="small muted">
+              <div key={month.month} className="op-month">
+                <dt>
                   {formatMonth(month.month)}
                   {at === 0 ? ", so far" : ""}
-                </span>
-                <span className="display">{formatDollars(month.total)}</span>
-              </li>
+                </dt>
+                <dd className="op-amount">{formatDollars(month.total)}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
           {unpriced.length > 0 && (
-            <p className="card notice" role="status">
+            <p className="op-inner op-note" role="status">
               Not counted, because the model has no rate yet:{" "}
               {unpriced
                 .map(
@@ -95,12 +95,12 @@ export function Spend() {
             </p>
           )}
           {rows.length === 0 ? (
-            <p className="lede">Nothing has been spent in these months.</p>
+            <p className="muted">Nothing has been spent in these months.</p>
           ) : (
             <div className="gtable-scroll">
               <div
                 className="gtable stacks"
-                style={{ "--cols": columns, "--min": "38rem" } as never}
+                style={{ "--cols": columns, "--min": "30rem" } as never}
               >
                 <div className="gtable-head">
                   <span>Spent by</span>

@@ -7,7 +7,7 @@ import {
   type Surface,
 } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { ErrorNote } from "../components/ErrorNote";
 import { Labelled } from "../components/Labelled";
@@ -39,6 +39,14 @@ const SCAN_WORDS = {
   running: "Running",
 } as const;
 
+/** How a scan's state is drawn: green once it worked, the danger colour when it did not. */
+const SCAN_TONES = {
+  succeeded: "op-good",
+  failed: "op-bad",
+  queued: undefined,
+  running: undefined,
+} as const;
+
 /**
  * The operator's first screen: what is wrong now, how much is going on, and every organization.
  * Everything on it is read, and nothing here changes a customer's account. The one thing made here
@@ -66,15 +74,15 @@ export function Operator() {
 
       {overview.data && (
         <>
-          <section className="stack">
-            <div className="section-head">
-              <h2>Needs attention</h2>
-              <span className="small">What is wrong now. An item leaves when it is fixed.</span>
+          <section className="op-section" aria-labelledby="op-attention-title">
+            <div className="op-head">
+              <h2 id="op-attention-title">Needs attention</h2>
+              <p className="op-sub">What is wrong now. An item leaves when it is fixed.</p>
             </div>
             {overview.data.attention.length === 0 ? (
               <p className="card notice">Nothing needs looking at.</p>
             ) : (
-              <ul className="attention">
+              <ul className="op-attention">
                 {overview.data.attention.map((item, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: the list is rebuilt whole each time
                   <Attention key={index} item={item} />
@@ -83,64 +91,74 @@ export function Operator() {
             )}
           </section>
 
-          <ul className="totals">
-            <Total label="Organizations" value={overview.data.totals.organizations} />
-            <Total label="Locations" value={overview.data.totals.locations} />
-            <Total
-              label="Scans, last 24 hours"
-              value={overview.data.totals.scans_24h.total}
-              failed={overview.data.totals.scans_24h.failed}
-            />
-            <Total
-              label="Scans, last 7 days"
-              value={overview.data.totals.scans_7d.total}
-              failed={overview.data.totals.scans_7d.failed}
-            />
-          </ul>
+          <section aria-label="Totals">
+            <dl className="op-tiles">
+              <Total label="Organizations" value={overview.data.totals.organizations} />
+              <Total label="Locations" value={overview.data.totals.locations} />
+              <Total
+                label="Scans, last 24 hours"
+                value={overview.data.totals.scans_24h.total}
+                failed={overview.data.totals.scans_24h.failed}
+              />
+              <Total
+                label="Scans, last 7 days"
+                value={overview.data.totals.scans_7d.total}
+                failed={overview.data.totals.scans_7d.failed}
+              />
+            </dl>
+          </section>
 
-          <Spend />
-          <OperatorPlans />
+          <div className="op-pair">
+            <Spend />
+            <OperatorPlans />
+          </div>
 
-          <section className="stack">
-            <h2>Organizations</h2>
+          <section className="card op-card" aria-labelledby="op-organizations-title">
+            <h2 id="op-organizations-title">Organizations</h2>
             <Organizations rows={overview.data.organizations} empty="No organizations yet." />
           </section>
 
-          <Accounts />
-          <Audits />
+          <div className="op-pair">
+            <Accounts />
+            <Audits />
+          </div>
 
-          <section className="stack">
-            <div className="section-head">
-              <h2>Test organizations</h2>
-              <span className="small">
-                Made by test accounts. Their scans are generated, and they are never counted above.
-              </span>
-            </div>
-            <Organizations rows={overview.data.test_organizations} empty="None." />
+          <section className="card op-card" aria-labelledby="op-deployment-title">
+            <h2 id="op-deployment-title">This deployment</h2>
+            <dl className="op-facts">
+              <dt>Scans</dt>
+              <dd>
+                {overview.data.deployment.sample_data
+                  ? "Generated sample data, for everyone"
+                  : "Live"}
+              </dd>
+              {Object.entries(overview.data.deployment.models).map(([surface, model]) => (
+                <Fragment key={surface}>
+                  <dt>{SURFACE_LABELS[surface as Surface] ?? surface} model</dt>
+                  <dd>
+                    <code>{model}</code>
+                  </dd>
+                </Fragment>
+              ))}
+              <dt>Deployed commit</dt>
+              <dd>
+                {overview.data.deployment.commit ? (
+                  <code>{overview.data.deployment.commit}</code>
+                ) : (
+                  "Not recorded"
+                )}
+              </dd>
+            </dl>
           </section>
 
-          <section className="stack">
-            <h2>This deployment</h2>
-            <ul className="card facts deployment">
-              <li className="fact-row">
-                <span>Scans</span>
-                <span>
-                  {overview.data.deployment.sample_data
-                    ? "Generated sample data, for everyone"
-                    : "Live"}
-                </span>
-              </li>
-              {Object.entries(overview.data.deployment.models).map(([surface, model]) => (
-                <li key={surface} className="fact-row">
-                  <span>{SURFACE_LABELS[surface as Surface] ?? surface} model</span>
-                  <span className="mono">{model}</span>
-                </li>
-              ))}
-              <li className="fact-row">
-                <span>Deployed commit</span>
-                <span className="mono">{overview.data.deployment.commit ?? "Not recorded"}</span>
-              </li>
-            </ul>
+          <section className="card op-card" aria-labelledby="op-test-title">
+            <div className="op-head">
+              <h2 id="op-test-title">Test organizations</h2>
+              <p className="op-sub">
+                Made by test accounts. Their scans are generated, and they are never counted above.
+              </p>
+            </div>
+            <Organizations rows={overview.data.test_organizations} empty="None." />
           </section>
         </>
       )}
@@ -153,39 +171,37 @@ function Attention({ item }: { item: AttentionItem }) {
   const to = account && item.location_id ? `${account}/locations/${item.location_id}` : account;
   const who = [item.organization_name, item.location_name].filter(Boolean).join(" · ");
   return (
-    <li className="card attention-item">
-      <span className="badge bad">{KIND_LABELS[item.kind]}</span>
-      <div className="stack-tight">
-        {to ? (
-          <Link to={to} className="attention-who">
-            {who}
-          </Link>
-        ) : (
-          who && <span className="attention-who">{who}</span>
-        )}
-        <span className="small muted">{item.detail}</span>
-      </div>
-      <span className="mono muted">{item.at ? formatDate(item.at) : ""}</span>
+    <li className="op-alert">
+      <span className="tag danger">{KIND_LABELS[item.kind]}</span>
+      {to ? (
+        <Link to={to} className="op-who">
+          {who}
+        </Link>
+      ) : (
+        who && <span className="op-who">{who}</span>
+      )}
+      <span className="small muted">{item.detail}</span>
+      {item.at && <span className="small muted">{formatDate(item.at)}</span>}
     </li>
   );
 }
 
 function Total({ label, value, failed }: { label: string; value: number; failed?: number }) {
   return (
-    <li className="card total">
-      <span className="small muted">{label}</span>
-      <span className="display">{value}</span>
+    <div className="op-tile">
+      <dt>{label}</dt>
+      <dd className="op-big">{value}</dd>
       {failed !== undefined && (
-        <span className={failed > 0 ? "small change down" : "small muted"}>
+        <dd className={failed > 0 ? "op-bad" : "op-good"}>
           {failed === 0 ? "None failed" : `${failed} failed`}
-        </span>
+        </dd>
       )}
-    </li>
+    </div>
   );
 }
 
 function Organizations({ rows, empty }: { rows: OperatorOrganization[]; empty: string }) {
-  if (rows.length === 0) return <p className="lede">{empty}</p>;
+  if (rows.length === 0) return <p className="muted">{empty}</p>;
   const columns =
     "minmax(11rem,1.6fr) 7.5rem minmax(9rem,1fr) 5.5rem minmax(9rem,1.2fr) minmax(7rem,0.8fr)";
   return (
@@ -224,7 +240,7 @@ function Organizations({ rows, empty }: { rows: OperatorOrganization[]; empty: s
             <Labelled label="Last scan">
               {row.last_scan ? (
                 <span className="stack-tight">
-                  <span className={row.last_scan.status === "failed" ? "change down" : undefined}>
+                  <span className={SCAN_TONES[row.last_scan.status]}>
                     {SCAN_WORDS[row.last_scan.status]}
                   </span>
                   <span className="small muted">{formatDate(row.last_scan.at)}</span>
@@ -234,7 +250,7 @@ function Organizations({ rows, empty }: { rows: OperatorOrganization[]; empty: s
               )}
             </Labelled>
             <Labelled label="Failed, 7 days">
-              <span className={row.failed_7d > 0 ? "mono change down" : "mono muted"}>
+              <span className={row.failed_7d > 0 ? "mono op-bad" : "mono muted"}>
                 {row.failed_7d}
               </span>
             </Labelled>
@@ -272,24 +288,26 @@ const STAGE_LABELS: Record<AccountStage, string> = {
 /** Who has signed up, and how far each of them got. */
 function Accounts() {
   const accounts = useQuery({ queryKey: ["operator-accounts"], queryFn: api.operatorAccounts });
-  const columns = "minmax(13rem,1.6fr) minmax(8rem,1fr) minmax(8rem,1fr) minmax(10rem,1.2fr)";
+  const columns = "minmax(10rem,1.6fr) 6rem 6.5rem minmax(8rem,1.2fr)";
   const started = accounts.data?.funnel[0]?.count ?? 0;
 
   return (
-    <section className="stack">
-      <div className="section-head">
-        <h2>Accounts</h2>
-        <span className="small">Each stage counts everyone who got at least that far.</span>
+    <section className="card op-card op-half" aria-labelledby="op-accounts-title">
+      <div className="op-head">
+        <h2 id="op-accounts-title">Accounts</h2>
+        <p className="op-sub">Each stage counts everyone who got at least that far.</p>
       </div>
       {accounts.isPending && <p className="status">Loading</p>}
       <ErrorNote error={accounts.error} />
       {accounts.data && (
         <>
-          <ol className="funnel">
+          <ol className="op-funnel">
             {accounts.data.funnel.map(({ stage, count }) => (
-              <li key={stage} className="card total">
-                <span className="small muted">{STAGE_LABELS[stage]}</span>
-                <span className="display">{count}</span>
+              <li key={stage} className="op-stage">
+                <span className="op-funnel-row">
+                  <span>{STAGE_LABELS[stage]}</span>
+                  <strong className="display">{count}</strong>
+                </span>
                 <span className="bar ink">
                   <i style={{ width: `${started === 0 ? 0 : (count / started) * 100}%` }} />
                 </span>
@@ -297,12 +315,12 @@ function Accounts() {
             ))}
           </ol>
           {accounts.data.accounts.length === 0 ? (
-            <p className="lede">Nobody has signed up yet.</p>
+            <p className="muted">Nobody has signed up yet.</p>
           ) : (
             <div className="gtable-scroll">
               <div
                 className="gtable stacks"
-                style={{ "--cols": columns, "--min": "44rem" } as never}
+                style={{ "--cols": columns, "--min": "33rem" } as never}
               >
                 <div className="gtable-head">
                   <span>Account</span>
@@ -349,6 +367,7 @@ function Accounts() {
 }
 
 const AUDIT_WORDS = { queued: "Still asking", ready: "Ready", failed: "Failed" } as const;
+const AUDIT_TAGS = { queued: "tag", ready: "tag ok", failed: "tag danger" } as const;
 
 /** Every shareable audit. They belong to no organization, so this is the only list they are on. */
 function Audits() {
@@ -360,13 +379,15 @@ function Audits() {
       query.state.data?.some((audit) => audit.status === "queued" && audit.link) ? 10_000 : false,
   });
   const [making, setMaking] = useState(false);
-  const columns = "minmax(12rem,1.5fr) 7rem minmax(8rem,1fr) minmax(8rem,1fr) 6rem";
+  const columns = "minmax(8rem,1.5fr) 6.5rem 5.5rem 5.5rem 3.5rem";
 
   return (
-    <section className="stack">
-      <div className="section-head">
-        <h2>Audits</h2>
-        <span className="small">Reports made for businesses that have not signed up.</span>
+    <section className="card op-card op-half" aria-labelledby="op-audits-title">
+      <div className="op-head-row">
+        <div className="op-head">
+          <h2 id="op-audits-title">Audits</h2>
+          <p className="op-sub">Reports made for businesses that have not signed up.</p>
+        </div>
         {!making && (
           <button type="button" className="secondary" onClick={() => setMaking(true)}>
             New audit
@@ -376,10 +397,10 @@ function Audits() {
       {making && <NewAudit onDone={() => setMaking(false)} />}
       {audits.isPending && <p className="status">Loading</p>}
       <ErrorNote error={audits.error} />
-      {audits.data?.length === 0 && <p className="lede">No audits have been made.</p>}
+      {audits.data?.length === 0 && <p className="muted">No audits have been made.</p>}
       {audits.data && audits.data.length > 0 && (
         <div className="gtable-scroll">
-          <div className="gtable stacks" style={{ "--cols": columns, "--min": "46rem" } as never}>
+          <div className="gtable stacks" style={{ "--cols": columns, "--min": "33rem" } as never}>
             <div className="gtable-head">
               <span>Business</span>
               <span>Status</span>
@@ -396,7 +417,7 @@ function Audits() {
                   </span>
                 </span>
                 <Labelled label="Status">
-                  <span className={audit.status === "failed" ? "small change down" : "small"}>
+                  <span className={audit.revoked_at ? "tag" : AUDIT_TAGS[audit.status]}>
                     {audit.revoked_at ? "Withdrawn" : AUDIT_WORDS[audit.status]}
                   </span>
                 </Labelled>
@@ -412,9 +433,9 @@ function Audits() {
                       href={audit.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="small"
+                      className="small op-open"
                     >
-                      Open
+                      Open<span aria-hidden="true"> ↗</span>
                     </a>
                   ) : (
                     <span className="small muted">Gone</span>
