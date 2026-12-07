@@ -14,6 +14,18 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.87] - 2026-12-07
+
+### Changed
+
+- The Routes drift probe in `docs/agents/docs.md` now finds every route: the `app.post(` routes in
+  `apps/api/src/app.ts`, the `/r/:token` routes in `apps/api/src/found.ts`, and a route whose path
+  is on the line after the call, one match for each of the README API table's 94 rows.
+- The Doc map sends a change to which paths reach the Worker (the Vite proxy, `run_worker_first`,
+  what `app.ts` mounts beside the API) and to the queue's message types to their paragraphs in
+  `docs/architecture.md`, and a change to a location tab or to `apps/web/src/lib/` to README's
+  "How it works" and its test lists.
+
 ## [1.7.86] - 2026-12-07
 
 ### Changed
@@ -1238,7 +1250,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.86...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.87...HEAD
+[1.7.87]: https://github.com/jwh3times/Nearcited/compare/v1.7.86...v1.7.87
 [1.7.86]: https://github.com/jwh3times/Nearcited/compare/v1.7.85...v1.7.86
 [1.7.85]: https://github.com/jwh3times/Nearcited/compare/v1.7.84...v1.7.85
 [1.7.84]: https://github.com/jwh3times/Nearcited/compare/v1.7.83...v1.7.84
