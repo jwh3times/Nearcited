@@ -197,6 +197,13 @@ put back each `libc:` line from `main`'s lockfile in the same package entry, aft
 (34 lines in #424). The lockfile's diff then touches no `libc:` line; confirm with
 `pnpm install --frozen-lockfile`.
 
+## A pull that changed the lockfile
+
+`node_modules` keeps the old packages until `pnpm install --frozen-lockfile` runs, and a stale
+Supabase CLI then fails `scripts/local-env.test.mjs`, which holds the CLI to the version the root
+`package.json` pins (after the Dependabot merge #330). `end-session` and `lets-go` install from a
+changed lockfile after their sync; after a pull by hand, run it before any check.
+
 ## The companion's wiki
 
 The private companion's wiki is turned on but has no pages yet, so cloning `<repo>.wiki.git` answers

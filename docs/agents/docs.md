@@ -167,7 +167,8 @@ names; the companion's name or locator, and any reference to a private issue; ke
   same table and `apps/pages/.dev.vars.example`; `import.meta.env.VITE_` in `apps/web/src` against
   `apps/web/.env.example`
 - Workflow variables and secrets: `grep -rhoE '(vars|secrets)\.[A-Z_]+' .github/workflows/` —
-  each name in README Deploy or "Repository automation"
+  each name in README Deploy or "Repository automation", called a repository variable or secret
+  there, not only mentioned
 - Tables: `create table` in `supabase/migrations/*.sql` against the README Data model
 - Commands: `scripts` in the root `package.json` against the README Commands table
 - Surfaces and enums: `SURFACES`, `QUERY_KINDS` and the `z.enum` lists in

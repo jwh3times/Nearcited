@@ -63,11 +63,8 @@ mode without it.
 
 ## Hook: after sync
 
-1. When the sync changed `pnpm-lock.yaml`, run `pnpm install --frozen-lockfile` before any check:
-   `node_modules` keeps the old packages until then, and a stale Supabase CLI fails
-   `scripts/local-env.test.mjs`, which holds the CLI to the version the root `package.json` pins.
-2. When the sync brought new files under `supabase/migrations/` and the local stack is running, say
+1. When the sync brought new files under `supabase/migrations/` and the local stack is running, say
    so and offer `pnpm exec supabase migration up` (applies only the pending migrations, keeping the
    data). Never `supabase db reset`.
-3. When `apps/api/.dev.vars`, `apps/pages/.dev.vars` or `apps/web/.env.local` is missing and the
+2. When `apps/api/.dev.vars`, `apps/pages/.dev.vars` or `apps/web/.env.local` is missing and the
    stack is running, offer `pnpm local:env` (never `--force`).
