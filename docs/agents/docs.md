@@ -5,8 +5,9 @@
 - `README.md` — anyone arriving: what the product is and its status, stack, layout, local setup,
   configuration, commands, API table, data model, tests, deploy, repository automation, private
   companion, working with coding agents, what is not built. **When:**
-  - a route is added, removed or changed (`apps/api/src/routes/`, `apps/api/src/app.ts`): the API
-    table;
+  - a route is added, removed or changed (`apps/api/src/routes/`, `apps/api/src/app.ts`,
+    `apps/api/src/found.ts`, or any other file a `.route(` line in `app.ts` mounts): the API
+    table, and the paragraph above it naming the routes that need no sign-in;
   - a migration is added (`supabase/migrations/`), or a usage limit or plan setting changes: Data
     model, and the sentence naming the migration files;
   - a wire type adds or removes a surface, query kind, status or frequency value it names
@@ -28,7 +29,11 @@
     coding agents" and Layout;
   - the app's navigation, where a page is linked from, or the theme choice changes
     (`apps/web/src/components/Shell.tsx`, `apps/web/src/lib/theme.ts`): "How it works", where it
-    says what the app bar holds and where each page is linked from.
+    says what the app bar holds and where each page is linked from;
+  - a location tab, a component it uses or a web rule module changes
+    (`apps/web/src/components/*Tab.tsx` and the components they use, such as `Quote.tsx`;
+    `apps/web/src/lib/*.ts`, such as `answers.ts`): "How it works", where it describes that tab,
+    and the `apps/web` and `apps/e2e` lists under Tests, which name each rule module's tests.
 - `docs/architecture.md` — developers: how a scan flows, failure handling, tenancy, Worker limits,
   known gaps, open product questions, and how each provider bills a check (a vendor's published
   rate may be quoted; never what a check was measured to use or cost). **When:**
@@ -36,6 +41,11 @@
   - scan behaviour changes (`apps/api/src/scans/`, `apps/api/src/index.ts`, the queue or cron
     settings in `apps/api/wrangler.jsonc`): "How a scan runs", its failure handling, "Limits to
     design around";
+  - which paths reach the Worker changes (the `proxy` in `apps/web/vite.config.ts`, the `assets`
+    block of `apps/api/wrangler.jsonc` and its `run_worker_first`): "One Worker, four entry
+    points", its `fetch` paragraph;
+  - a queue message type is added, removed or reshaped (the `SCAN_QUEUE` message union in
+    `apps/api/src/env.ts`): "One Worker, four entry points", its `queue` paragraph;
   - the tuning schema or bundling changes (`packages/shared/src/tuning.ts`,
     `scripts/prepare-tuning.mjs`, `apps/api/src/tuning.ts`, "build" or "alias" in
     `wrangler.jsonc`): "Tuning";
@@ -144,9 +154,11 @@ names; the companion's name or locator, and any reference to a private issue; ke
 
 ## Drift probes
 
-- Routes: `Routes\.(get|post|patch|put|delete)\(` in `apps/api/src/routes/` and `app\.get\(` in
-  `apps/api/src/app.ts` — one README API-table row per match and one match per row (`app.route(`
-  lines mount files and are not rows)
+- Routes: `grep -rE '\b(app|[a-z][A-Za-z]*Routes)\.(get|post|patch|put|delete)\('` over
+  `apps/api/src/app.ts`, `apps/api/src/found.ts`, `apps/api/src/routes/` and any other file a
+  `.route(` line in `app.ts` mounts — one README API-table row per match and one match per row.
+  It matches the call, so a route whose path is on the next line counts; `.route(` and `.use(`
+  lines mount files or middleware and are not rows
 - Environment: the `Env` interface in `apps/api/src/env.ts` against README Configuration and
   `apps/api/.dev.vars.example`; the Pages Worker's `Env` in `apps/pages/src/index.ts` against the
   same table and `apps/pages/.dev.vars.example`; `import.meta.env.VITE_` in `apps/web/src` against
