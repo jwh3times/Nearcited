@@ -222,6 +222,42 @@ export async function withDrop(account: Account, locationId: string): Promise<st
 }
 
 /**
+ * Makes one of the latest scan's answers name the business: its first prompt's answer on
+ * ChatGPT. The sample data names it in an answer by a draw seeded with the location's id, so a
+ * new location's answers can all leave it out (issue #433). Returns the prompt. Local stack only.
+ */
+export async function withNamedAnswer(account: Account, locationId: string): Promise<string> {
+  const detail = await api<{
+    location: { name: string; city: string };
+    queries: { id: string; text: string }[];
+    latest_scan: { results: { id: string; tracked_query_id: string; surface: string }[] } | null;
+  }>(account, "GET", `/locations/${locationId}`);
+  const [query] = detail.queries;
+  const result = detail.latest_scan?.results.find(
+    (row) => row.tracked_query_id === query?.id && row.surface === "chatgpt",
+  );
+  if (!query || !result) throw new Error("The location has no ChatGPT answer to name it in.");
+  const { name, city } = detail.location;
+  const excerpt = `For "${query.text}" in ${city}, people most often point to ${name}. (Generated sample, not a real answer.)`;
+  await asWorker(
+    `scan_results?id=eq.${result.id}`,
+    {
+      mentioned: true,
+      answer_excerpt: excerpt,
+    },
+    "PATCH",
+  );
+  // A PATCH that matches no row still succeeds, so read the row back.
+  const [row] = await readAsWorker<{ mentioned: boolean; answer_excerpt: string }>(
+    `scan_results?id=eq.${result.id}&select=mentioned,answer_excerpt`,
+  );
+  if (!row?.mentioned || row.answer_excerpt !== excerpt) {
+    throw new Error("Could not make the answer name the business.");
+  }
+  return query.text;
+}
+
+/**
  * Gives a location a business its answers named for the first time, as a scan's rule would once
  * the location had a record to be new against. Local stack only.
  */
