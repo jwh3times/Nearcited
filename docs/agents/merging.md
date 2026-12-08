@@ -36,7 +36,9 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   maintainer may choose for that PR; an agent asks first and never takes it by default. Its merge
   commit costs something only while the PR stays open (CI goes red after the update), since
   Dependabot will not rebase it again, so merge as soon as the required checks pass on the new head.
-  On #412, with the maintainer's word, that landed it with no problem.
+  On #412, with the maintainer's word, that landed it with no problem. It recurs: on 2026-12-08
+  Dependabot answered neither `@dependabot rebase` on #451 (at about 16:58 and 17:03 UTC), and the
+  maintainer's merge of `main` into its branch landed it the same way.
 - **`gh pr update-branch` can report that it did nothing when it did.** On #412 it printed
   "✓ PR branch already up-to-date" although it had just pushed a merge commit (new head `d0c565a`,
   whose parents are the old head and `main`'s tip). Read the PR's head sha and commits afterwards
