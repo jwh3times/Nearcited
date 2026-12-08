@@ -36,7 +36,9 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   maintainer may choose for that PR; an agent asks first and never takes it by default. Its merge
   commit costs something only while the PR stays open (CI goes red after the update), since
   Dependabot will not rebase it again, so merge as soon as the required checks pass on the new head.
-  On #412, with the maintainer's word, that landed it with no problem.
+  On #412, with the maintainer's word, that landed it with no problem. It recurs: on 2026-12-08
+  Dependabot answered neither `@dependabot rebase` on #451 (at about 16:58 and 17:03 UTC), and the
+  maintainer's merge of `main` into its branch landed it the same way.
 - **`gh pr update-branch` can report that it did nothing when it did.** On #412 it printed
   "✓ PR branch already up-to-date" although it had just pushed a merge commit (new head `d0c565a`,
   whose parents are the old head and `main`'s tip). Read the PR's head sha and commits afterwards
@@ -60,6 +62,14 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   expected too: GitHub's default setup ignores `[skip ci]`.
 - **CodeQL skips a Dependabot PR.** Its `Analyze` jobs do not run and the `CodeQL` check reports
   `skipping`; the PR still shows `CLEAN` and merges. On a human PR it runs.
+- **A regular expression that can match one text in many ways fails `CodeQL`.** On #463 a new
+  pattern in `packages/shared/src/analysis.ts` raised the high-severity `js/polynomial-redos` alert
+  ("Polynomial regular expression used on uncontrolled data"), which failed the check and blocked
+  the merge. In `\[([^\]\n]+)\]` the class also matches `[`, so a text of many `[` is read from
+  each one to its end, in time the square of its length. The fix is in the pattern, not a
+  dismissal: keep the delimiters out of the class (`[^\][\n]+`) so each pattern matches in one way,
+  with a test that feeds it a long run of the delimiter (#463's are 200,000 characters). A new
+  pattern run on answer or page text is written that way from the start.
 - **A failure before any test ran is the runner's.** "End-to-end in a browser" failed at
   `supabase start` with `failed to bind host port 0.0.0.0:<port>/tcp: address already in use` on
   54324 (#280), then on 54334 and 54332 (#413), and passed on `gh run rerun <id> --failed`. The
@@ -68,11 +78,16 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   (`net.ipv4.ip_local_reserved_ports`) before the stack starts, and when `supabase start` fails it
   lists every socket on the block, in any state. If it comes back, read that listing in
   `gh run view <id> --log-failed`, then re-run the failed jobs once.
-- **A slow apt mirror can time out the smoke test.** On 2026-12-03 Deploy's "Smoke test the
-  deployment" was cancelled at its 10-minute limit inside "Install the browser", with apt fetching
-  from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The deploy job
-  had already succeeded. The maintainer's `gh run rerun <id> --failed` re-ran only the smoke job,
-  which passed. An agent hands the maintainer that command and does not run it.
+- **A slow apt mirror can time out the smoke test, and slow CI's browser job.** On 2026-12-03, and
+  again for v1.7.91 on 2026-12-08, Deploy's "Smoke test the deployment" was cancelled at its
+  10-minute limit inside "Install the browser" (`playwright install --with-deps chromium`), with apt
+  fetching from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The
+  deploy job had already succeeded each time. The maintainer's `gh run rerun <id> --failed` re-ran
+  only the smoke job, which passed (in about a minute on 2026-12-08). An agent hands the maintainer
+  that command and does not run it. CI's "End-to-end in a browser" installs the browser the same
+  way: the same day it took 16 minutes on #463, most of them in that step, and passed inside its
+  20-minute limit, so read that step's time before suspecting the tests of a slow run. #464 tracks
+  making both browser installs stop waiting on the mirror (a cache, or Playwright's own image).
 - **No pull request check runs the smoke test.** `apps/e2e/smoke/deployment.spec.ts` runs only in
   Deploy, after the release, so a class, label or phrase a change removes from the web app can
   break it unseen: #419 removed the Overview's `.score-card` class, and the smoke test after the
