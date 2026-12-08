@@ -45,12 +45,16 @@ export function citedSites(urls: readonly string[]): CitedSite[] {
 
 /** What AI Mode wrote around a highlighted phrase, left in excerpts stored before #453. */
 const HIGHLIGHT_MARKER = / ?\[Highlight (?:start|end)\]/gi;
-/** A link an excerpt was cut inside at its end: in its address, then in its words. */
-const CUT_IN_ADDRESS = /\[([^\]\n]*)\]\([^\s)]*…$/;
+/**
+ * A link an excerpt was cut inside at its end: in its address, then in its words. Like
+ * `readableText`'s, each pattern can be matched in only one way, so none takes time in the square
+ * of a text's length: link words hold no bracket, and an address is read up to its first `/?=&#`.
+ */
+const CUT_IN_ADDRESS = /\[([^\][\n]*)\]\([^\s)]*…$/;
 const CUT_IN_WORDS = /\[([^\][\n]*…)$/;
 /** A link an excerpt was cut inside at its start: in its words, then in its address. */
 const STARTS_IN_WORDS = /^…[^\][\n]*\]\([^\s)]*\)+/;
-const STARTS_IN_ADDRESS = /^…[^\s()[\]]*[/?=&#][^\s()[\]]*\)+/;
+const STARTS_IN_ADDRESS = /^…[^\s()[\]/?=&#]*[/?=&#][^\s()[\]]*\)+/;
 
 /**
  * An assistant's answer as plain text: its Markdown emphasis marks dropped and its links shown as

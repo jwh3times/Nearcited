@@ -361,6 +361,12 @@ describe("readableText", () => {
     );
   });
 
+  it("reads a text of many brackets in time that grows with its length", () => {
+    // A pattern that read each `[` to the end of the text took seconds on this (CodeQL, #463).
+    const brackets = "[".repeat(200_000);
+    expect(readableText(brackets)).toBe(brackets);
+  });
+
   it("leaves brackets that are not a link as they are", () => {
     expect(readableText("Rated [4.5] (on 200 reviews), see [1] and (2)")).toBe(
       "Rated [4.5] (on 200 reviews), see [1] and (2)",

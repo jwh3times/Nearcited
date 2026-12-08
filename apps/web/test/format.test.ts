@@ -109,6 +109,11 @@ describe("plainText", () => {
     expect(plainText("…ple.com](https://www.example.com/a)) 3. Northstar Realty")).toBe(
       "… 3. Northstar Realty",
     );
+    // Patterns that could match these many ways took seconds on them (CodeQL, #463).
+    // The last `[` is read as a link cut inside its words.
+    expect(plainText(`${"[".repeat(200_000)}…`)).toBe(`${"[".repeat(199_999)}…`);
+    const slashes = `…${"/".repeat(200_000)}`;
+    expect(plainText(slashes)).toBe(slashes);
     // Words cut inside a parenthesis are not a link's address, and stay.
     expect(plainText("…(Raleigh) has Northstar Realty")).toBe("…(Raleigh) has Northstar Realty");
     expect(plainText("…Raleigh) has Northstar Realty")).toBe("…Raleigh) has Northstar Realty");

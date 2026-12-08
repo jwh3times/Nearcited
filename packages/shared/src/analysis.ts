@@ -230,9 +230,10 @@ function unique(values: string[], limit: number): string[] {
 
 /**
  * A Markdown link: its words in brackets, then its address, which may hold one level of
- * parentheses (`https://example.com/menu_(new)`).
+ * parentheses (`https://example.com/menu_(new)`). The words hold no bracket, so each `[` is read
+ * only up to the next one: a text of many `[` would otherwise take time in the square of its length.
  */
-const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+const MARKDOWN_LINK = /\[([^\][\n]+)\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g;
 
 /**
  * An answer's text as a reader reads it: each Markdown link becomes its words. ChatGPT writes the
