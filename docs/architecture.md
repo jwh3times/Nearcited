@@ -159,7 +159,11 @@ name as a run of whole words, however spaced or with whatever legal ending (`tex
 it cites the business's own site (the term is in `GLOSSARY.md`). The same goes for which phone
 numbers a written answer gave for the business. A result keeps only an excerpt of an answer, 280
 characters centred where the text names the business, so those numbers are read while the
-whole answer is in hand and kept with the result as `scan_results.phones` (see "Alerts"). A
+whole answer is in hand and kept with the result as `scan_results.phones` (see "Alerts"). Whether
+the text names the business, the excerpt and the numbers are read from it as a reader reads it
+(`readableText`): ChatGPT writes the pages it cited into its answer as Markdown links, and each
+link becomes its words, so no excerpt quotes a link's address and no digits in one are taken for
+the business's phone. The cited pages are listed beside the quote instead. A
 provider also reports what each call it is charged for used (`onUsage`); the scan and audit
 runners add those up and store them in `provider_usage`, and so does the worker that writes a
 draft (see "Drafts"), whose rows name the draft and no surface. A failure to store them is logged
@@ -275,7 +279,9 @@ asked to load the AI Overview in full, for the AI Overview too (one call serves 
 Local Finder, read as the map pack; and AI Mode. Each call is made from the location's point, a
 radius and zoom from the tuning's `google` block, and a call that fails fails the scan. A
 provider only fetches here too: `analyzeObservation` decides whether the business was named.
-AI Mode, like the AI Overview, lists the sites it cites.
+AI Mode, like the AI Overview, lists the sites it cites. The markers AI Mode writes around a
+phrase it highlights (`[Highlight start]`, `[Highlight end]`) are not part of the answer, and the
+provider drops them from its text.
 
 The point comes from Mapbox's forward geocoding with permanent results
 (`apps/api/src/providers/mapbox.ts`), the kind whose terms allow keeping it. The scan runner
