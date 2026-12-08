@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.89] - 2026-12-08
+
+### Fixed
+
+- The browser test "moves between the tabs by click, by arrow key and by address" no longer fails
+  about one run in 120. Its check of the highlighted name on the Answers tab needed a sample answer
+  that named the business, and the sample data names it by a draw seeded with the location's id, so
+  a new location's six answers could all leave it out. A new helper, `withNamedAnswer` in
+  `apps/e2e/support/account.ts`, makes one of the latest scan's answers name the business, and the
+  test checks the highlight in that answer. The product and its sample data are unchanged.
+
 ## [1.7.88] - 2026-12-07
 
 ### Changed
@@ -1268,7 +1279,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.88...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.89...HEAD
+[1.7.89]: https://github.com/jwh3times/Nearcited/compare/v1.7.88...v1.7.89
 [1.7.88]: https://github.com/jwh3times/Nearcited/compare/v1.7.87...v1.7.88
 [1.7.87]: https://github.com/jwh3times/Nearcited/compare/v1.7.86...v1.7.87
 [1.7.86]: https://github.com/jwh3times/Nearcited/compare/v1.7.85...v1.7.86
