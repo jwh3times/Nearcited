@@ -14,6 +14,39 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.91] - 2026-12-08
+
+### Fixed
+
+- A quoted answer on the Answers tab and in an audit reads as words. ChatGPT writes the pages it
+  cited into its answer as Markdown links, and a quote showed them whole, address and tracking
+  parameter included, which also used up the quote's 280 characters before it reached the
+  business's name. An answer is now read with each link turned into its words before it is
+  matched, quoted and searched for phone numbers, so digits in a link's address are no longer taken
+  for the business's phone. Google's AI Mode answers no longer carry the `[Highlight start]` and
+  `[Highlight end]` markers DataForSEO returns around a highlighted phrase. Quotes stored before
+  this are shown the same way, with what is left of a link they were cut inside dropped.
+- The sources line under a quote names each site once. A site the answer cited more than once is
+  followed by a numbered link to each of its pages, as in `yelp.com (1, 2, 3)`, so every cited page
+  is still shown and can be opened; a screen reader reads each number as "yelp.com, page 2".
+
+## [1.7.90] - 2026-12-08
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#450)
+
+## [1.7.89] - 2026-12-08
+
+### Fixed
+
+- The browser test "moves between the tabs by click, by arrow key and by address" no longer fails
+  about one run in 120. Its check of the highlighted name on the Answers tab needed a sample answer
+  that named the business, and the sample data names it by a draw seeded with the location's id, so
+  a new location's six answers could all leave it out. A new helper, `withNamedAnswer` in
+  `apps/e2e/support/account.ts`, makes one of the latest scan's answers name the business, and the
+  test checks the highlight in that answer. The product and its sample data are unchanged.
+
 ## [1.7.88] - 2026-12-07
 
 ### Changed
@@ -1268,7 +1301,10 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.88...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.91...HEAD
+[1.7.91]: https://github.com/jwh3times/Nearcited/compare/v1.7.90...v1.7.91
+[1.7.90]: https://github.com/jwh3times/Nearcited/compare/v1.7.89...v1.7.90
+[1.7.89]: https://github.com/jwh3times/Nearcited/compare/v1.7.88...v1.7.89
 [1.7.88]: https://github.com/jwh3times/Nearcited/compare/v1.7.87...v1.7.88
 [1.7.87]: https://github.com/jwh3times/Nearcited/compare/v1.7.86...v1.7.87
 [1.7.86]: https://github.com/jwh3times/Nearcited/compare/v1.7.85...v1.7.86
