@@ -518,6 +518,37 @@ test("opens the menu on a phone, and stacks the tables @phone", async ({ page })
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test("keeps a quoted answer with a long address inside its card on a phone @phone", async ({
+  page,
+}) => {
+  // ChatGPT's answers carry addresses with no break in them (issue #454). The sample data has
+  // none, so one answer's excerpt is given one as the API sends it. At 390px, the width it was
+  // seen at, the quote spills far enough past its card to widen the page.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const address =
+    "https://www.example.com/professionals/real-estate-agent-reviews/raleigh-nc-pizza-restaurants-ranked?utm_source=openai";
+  await page.route(`**/api/locations/${locationId}`, async (route) => {
+    const response = await route.fetch();
+    const detail = await response.json();
+    const [result] = detail.latest_scan.results;
+    result.answer_excerpt = `People in Raleigh point to Joe's Pizza (${address}).`;
+    await route.fulfill({ response, json: detail });
+  });
+  await signIn(page, account, `${locationPath}?tab=answers`);
+  const quote = page.getByRole("tabpanel").locator(".quote-text").filter({ hasText: address });
+  await expect(quote).toBeVisible();
+
+  // The quote breaks the address to fit its card, so neither it nor the page scrolls sideways.
+  const spill = await quote.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(spill).toBeLessThanOrEqual(0);
+  // On a phone the window's own width grows with what it holds, so the page is measured against
+  // the screen's width, which does not.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 test("pauses what a smaller plan does not cover, deletes nothing, and lets the owner swap", async ({
   page,
 }, testInfo) => {
