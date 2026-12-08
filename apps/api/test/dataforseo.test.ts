@@ -377,6 +377,31 @@ describe("the DataForSEO provider", () => {
     expect(used).toEqual([search("dataforseo/ai-mode", 1)]);
   });
 
+  it("leaves out the markers AI Mode puts around what it highlights", async () => {
+    // AI Mode's text marks a highlighted phrase in words (issue #453).
+    const marked = envelope([
+      {
+        type: "ai_overview",
+        rank_group: 1,
+        items: [
+          {
+            type: "ai_overview_element",
+            text: "Here are a few places in [Highlight start] Raleigh, NC (27601) [Highlight end] to try: Joe's Pizza.",
+            references: [],
+          },
+        ],
+        references: [],
+      },
+    ]);
+    const { observation } = await check(
+      "google_ai_mode",
+      vi.fn<typeof fetch>(async () => Response.json(marked)),
+    );
+    expect(observation).toMatchObject({
+      text: "Here are a few places in Raleigh, NC (27601) to try: Joe's Pizza.",
+    });
+  });
+
   it("reads no results as an empty list", async () => {
     const none = envelope(null, 40102, "No Search Results.");
     const { observation, used } = await check(

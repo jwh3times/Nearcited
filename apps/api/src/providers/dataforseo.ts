@@ -88,6 +88,14 @@ function byRank(items: readonly Item[], type: string): Item[] {
     .sort((a, b) => (a.rank_group ?? 0) - (b.rank_group ?? 0));
 }
 
+/** What AI Mode writes around a phrase it highlights, which is not part of the answer (#453). */
+const HIGHLIGHT_MARKER = /\[Highlight (?:start|end)\]/gi;
+
+/** A part of an answer's text, without highlight markers. */
+function partText(part: Item): string | undefined {
+  return part.text?.replace(HIGHLIGHT_MARKER, "").replace(/ {2,}/g, " ").trim();
+}
+
 /** An AI Overview, or AI Mode's answer, as a written answer with the pages it links to. */
 function answerOf(item: Item | undefined): Observation {
   if (!item) return { kind: "answer", text: "", businesses: [], cited_urls: [] };
@@ -98,10 +106,7 @@ function answerOf(item: Item | undefined): Observation {
   ];
   return {
     kind: "answer",
-    text: parts
-      .map((part) => part.text?.trim())
-      .filter(Boolean)
-      .join("\n\n"),
+    text: parts.map(partText).filter(Boolean).join("\n\n"),
     // An overview names businesses in its text and nowhere else; `analyzeObservation` reads it.
     businesses: [],
     cited_urls: [...new Set(references.flatMap((reference) => reference.url ?? []))],
