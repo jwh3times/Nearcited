@@ -14,6 +14,18 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.93] - 2026-12-08
+
+### Changed
+
+- `docs/agents/merging.md` records three more lessons from merging. Dependabot answered neither
+  `@dependabot rebase` on #451, as on #412, and the maintainer's merge of `main` into its branch
+  landed it again. A regular expression that can match one text in many ways fails the `CodeQL`
+  check (`js/polynomial-redos`, as on #463), and the fix is a pattern whose class leaves out its
+  own delimiters, tested on a long run of them. The slow apt mirror that timed out Deploy's smoke
+  test came back for v1.7.91, and CI's "End-to-end in a browser" spends its slow runs in the same
+  browser install, which #464 tracks making both stop waiting on.
+
 ## [1.7.92] - 2026-12-08
 
 ### Changed
@@ -1307,7 +1319,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.92...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.93...HEAD
+[1.7.93]: https://github.com/jwh3times/Nearcited/compare/v1.7.92...v1.7.93
 [1.7.92]: https://github.com/jwh3times/Nearcited/compare/v1.7.91...v1.7.92
 [1.7.91]: https://github.com/jwh3times/Nearcited/compare/v1.7.90...v1.7.91
 [1.7.90]: https://github.com/jwh3times/Nearcited/compare/v1.7.89...v1.7.90
