@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.95] - 2026-12-08
+
+### Fixed
+
+- A quoted answer that holds a long address with no break in it, as ChatGPT's answers do, now
+  breaks the address to fit its card on the Answers tab and on the shareable audit. At phone width
+  the address ran past the card, and the page scrolled sideways.
+
 ## [1.7.94] - 2026-12-08
 
 ### Changed
@@ -1325,7 +1333,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.94...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...HEAD
+[1.7.95]: https://github.com/jwh3times/Nearcited/compare/v1.7.94...v1.7.95
 [1.7.94]: https://github.com/jwh3times/Nearcited/compare/v1.7.93...v1.7.94
 [1.7.93]: https://github.com/jwh3times/Nearcited/compare/v1.7.92...v1.7.93
 [1.7.92]: https://github.com/jwh3times/Nearcited/compare/v1.7.91...v1.7.92
