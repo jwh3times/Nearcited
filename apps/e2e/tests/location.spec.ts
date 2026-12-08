@@ -7,6 +7,7 @@ import {
   signIn,
   withCounted,
   withDrop,
+  withNamedAnswer,
   withNewBusiness,
   withOtherNumber,
   withReviewRequests,
@@ -73,6 +74,7 @@ test("shows a dash in a tile until what it adds up has loaded", async ({ page })
 });
 
 test("moves between the tabs by click, by arrow key and by address", async ({ page }) => {
+  const prompt = await withNamedAnswer(account, locationId);
   await signIn(page, account, locationPath);
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByRole("heading", { name: "What to do next" })).toBeVisible();
@@ -93,8 +95,13 @@ test("moves between the tabs by click, by arrow key and by address", async ({ pa
 
   await page.goto(`${locationPath}?tab=answers`);
   await expect(panel.getByRole("heading", { name: "What the answers said" })).toBeVisible();
-  // The business's name is marked wherever an answer says it.
-  await expect(panel.locator("mark").first()).toHaveText("Joe's Pizza");
+  // The business's name is marked wherever an answer says it, as in the answer made to name it.
+  const named = panel
+    .getByRole("figure")
+    .filter({ hasText: /^ChatGPT/ })
+    .filter({ hasText: prompt })
+    .filter({ has: page.getByText("Named", { exact: true }) });
+  await expect(named.locator("mark")).toHaveText(["Joe's Pizza"]);
 });
 
 test("filters the answers by surface and by whether they named the business", async ({ page }) => {
