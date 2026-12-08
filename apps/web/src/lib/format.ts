@@ -1,3 +1,5 @@
+import { readableText } from "@nearcited/shared";
+
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function formatDate(iso: string): string {
@@ -22,9 +24,47 @@ export function cadence(days: number): string {
   return `every ${days} days`;
 }
 
-/** An assistant's answer with its Markdown emphasis marks removed, for showing as plain text. */
+/** A site an answer cited, by its name, and each page of it the answer cited, in order. */
+export interface CitedSite {
+  label: string;
+  pages: string[];
+}
+
+/** The sites among an answer's cited pages, each once, in the order the answer first cited it. */
+export function citedSites(urls: readonly string[]): CitedSite[] {
+  const sites = new Map<string, string[]>();
+  for (const url of urls) {
+    const label = sourceLabel(url);
+    if (!label) continue;
+    const pages = sites.get(label) ?? [];
+    if (!pages.includes(url)) pages.push(url);
+    sites.set(label, pages);
+  }
+  return [...sites].map(([label, pages]) => ({ label, pages }));
+}
+
+/** What AI Mode wrote around a highlighted phrase, left in excerpts stored before #453. */
+const HIGHLIGHT_MARKER = / ?\[Highlight (?:start|end)\]/gi;
+/** A link an excerpt was cut inside at its end: in its address, then in its words. */
+const CUT_IN_ADDRESS = /\[([^\]\n]*)\]\([^\s)]*…$/;
+const CUT_IN_WORDS = /\[([^\][\n]*…)$/;
+/** A link an excerpt was cut inside at its start: in its words, then in its address. */
+const STARTS_IN_WORDS = /^…[^\][\n]*\]\([^\s)]*\)+/;
+const STARTS_IN_ADDRESS = /^…[^\s()[\]]*[/?=&#][^\s()[\]]*\)+/;
+
+/**
+ * An assistant's answer as plain text: its Markdown emphasis marks dropped and its links shown as
+ * their words (`readableText`). Excerpts stored before issue #453 kept their links and AI Mode's
+ * highlight markers, and may be cut inside a link, whose remains are dropped too.
+ */
 export function plainText(text: string): string {
-  return text.replace(/\*\*|__/g, "");
+  return readableText(text)
+    .replace(HIGHLIGHT_MARKER, "")
+    .replace(CUT_IN_ADDRESS, "$1…")
+    .replace(CUT_IN_WORDS, "$1")
+    .replace(STARTS_IN_WORDS, "…")
+    .replace(STARTS_IN_ADDRESS, "…")
+    .replace(/\*\*|__/g, "");
 }
 
 /** "1 scan", "7 scans". */

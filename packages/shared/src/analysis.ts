@@ -228,6 +228,20 @@ function unique(values: string[], limit: number): string[] {
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))].slice(0, limit);
 }
 
+/**
+ * A Markdown link: its words in brackets, then its address, which may hold one level of
+ * parentheses (`https://example.com/menu_(new)`).
+ */
+const MARKDOWN_LINK = /\[([^\]\n]+)\]\(([^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g;
+
+/**
+ * An answer's text as a reader reads it: each Markdown link becomes its words. ChatGPT writes the
+ * pages it cited into its answer as links (issue #453); they are listed beside the quote instead.
+ */
+export function readableText(text: string): string {
+  return text.replace(MARKDOWN_LINK, "$1");
+}
+
 function excerptAround(text: string, name: string): string | null {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return null;
@@ -366,8 +380,10 @@ export function analyzeObservation(
     };
   }
 
+  // Matched and quoted as it reads, so the quote is cut from words and not from link addresses.
+  const text = readableText(observation.text);
   const listedIndex = observation.businesses.findIndex((name) => namesMatch(name, business.name));
-  const namedInText = textNames(observation.text, business.name);
+  const namedInText = textNames(text, business.name);
   const cited = observation.cited_urls.some((url) => hostsMatch(hostOf(url), businessHost));
 
   return {
@@ -376,7 +392,7 @@ export function analyzeObservation(
     position: listedIndex === -1 ? null : listedIndex + 1,
     competitors: unique(othersThan(business.name, observation.businesses), MAX_COMPETITORS),
     cited_urls: unique(observation.cited_urls, MAX_CITED_URLS),
-    answer_excerpt: excerptAround(observation.text, business.name),
-    phones: phonesGivenFor(observation.text, observation.businesses, business),
+    answer_excerpt: excerptAround(text, business.name),
+    phones: phonesGivenFor(text, observation.businesses, business),
   };
 }

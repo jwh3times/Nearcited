@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cadence,
+  citedSites,
   formatDollars,
   formatMonth,
   listOf,
@@ -20,6 +21,33 @@ describe("sourceLabel", () => {
     expect(sourceLabel("data:text/html,hi")).toBeNull();
     expect(sourceLabel("not a url")).toBeNull();
     expect(sourceLabel("")).toBeNull();
+  });
+});
+
+describe("citedSites", () => {
+  it("names a site once, with every page of it the answer cited", () => {
+    // Different pages of one site read as a fault when each is listed by the site (issue #453).
+    expect(
+      citedSites([
+        "https://www.yelp.com/biz/joes-pizza",
+        "https://joespizza.example/menu",
+        "https://yelp.com/search?find_desc=pizza",
+        "https://m.yelp.com/biz/joes-pizza",
+      ]),
+    ).toEqual([
+      {
+        label: "yelp.com",
+        pages: ["https://www.yelp.com/biz/joes-pizza", "https://yelp.com/search?find_desc=pizza"],
+      },
+      { label: "joespizza.example", pages: ["https://joespizza.example/menu"] },
+      { label: "m.yelp.com", pages: ["https://m.yelp.com/biz/joes-pizza"] },
+    ]);
+  });
+
+  it("lists a page cited twice once, and leaves out anything that is not a web link", () => {
+    expect(
+      citedSites(["https://yelp.com/biz/joes", "javascript:alert(1)", "https://yelp.com/biz/joes"]),
+    ).toEqual([{ label: "yelp.com", pages: ["https://yelp.com/biz/joes"] }]);
   });
 });
 
@@ -54,6 +82,36 @@ describe("plainText", () => {
     expect(plainText("1. **Joe's Pizza** is __the__ pick, 2 * 3")).toBe(
       "1. Joe's Pizza is the pick, 2 * 3",
     );
+  });
+
+  // Excerpts stored before issue #453 still carry these.
+  it("shows a stored excerpt's links as their words and leaves out AI Mode's highlight markers", () => {
+    expect(
+      plainText(
+        "…sell homes ([example.com](https://www.example.com/floorplans/?utm_source=openai)) 3. Northstar Realty",
+      ),
+    ).toBe("…sell homes (example.com) 3. Northstar Realty");
+    expect(
+      plainText("Listings in [Highlight start] Raleigh, NC (27601) [Highlight end] to give you"),
+    ).toBe("Listings in Raleigh, NC (27601) to give you");
+  });
+
+  it("drops the part of a link a stored excerpt was cut inside", () => {
+    expect(plainText("Northstar Realty sells homes ([example.com](https://www.exam…")).toBe(
+      "Northstar Realty sells homes (example.com…",
+    );
+    expect(plainText("Northstar Realty sells homes ([example.c…")).toBe(
+      "Northstar Realty sells homes (example.c…",
+    );
+    expect(plainText("…oorplans/?utm_source=openai)) 3. Northstar Realty")).toBe(
+      "… 3. Northstar Realty",
+    );
+    expect(plainText("…ple.com](https://www.example.com/a)) 3. Northstar Realty")).toBe(
+      "… 3. Northstar Realty",
+    );
+    // Words cut inside a parenthesis are not a link's address, and stay.
+    expect(plainText("…(Raleigh) has Northstar Realty")).toBe("…(Raleigh) has Northstar Realty");
+    expect(plainText("…Raleigh) has Northstar Realty")).toBe("…Raleigh) has Northstar Realty");
   });
 });
 

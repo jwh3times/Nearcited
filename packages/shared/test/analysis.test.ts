@@ -9,6 +9,7 @@ import {
   normalizeName,
   phonesGivenFor,
   placesNamed,
+  readableText,
   textNames,
 } from "../src/analysis";
 
@@ -312,6 +313,58 @@ describe("analyzeObservation: answers", () => {
     );
     expect(finding.answer_excerpt).toContain("Joe's Pizza");
     expect(finding.answer_excerpt?.length).toBeLessThanOrEqual(282);
+  });
+
+  it("quotes an answer's Markdown links as their words, and cuts the quote from the words", () => {
+    // ChatGPT writes its citations into the answer as Markdown links (issue #453).
+    const link = "([example.com](https://www.example.com/floorplans/?utm_source=openai))";
+    const filler = `Lots of places serve pizza in this town ${link}. `.repeat(20);
+    const finding = analyzeObservation(
+      {
+        kind: "answer",
+        text: `${filler}Joe's Pizza stands out ${link}. ${filler}`,
+        businesses: ["Joe's Pizza"],
+        cited_urls: [],
+      },
+      business,
+      "chatgpt",
+    );
+    expect(finding.answer_excerpt).toContain("Joe's Pizza stands out (example.com).");
+    expect(finding.answer_excerpt).not.toMatch(/\]\(|https?:|utm_/);
+    expect(finding.answer_excerpt?.length).toBeLessThanOrEqual(282);
+  });
+
+  it("reads no phone number from the address of a link", () => {
+    const finding = analyzeObservation(
+      {
+        kind: "answer",
+        text: "Joe's Pizza ([menu](https://joespizza.example/919-555-0123)) is open late.",
+        businesses: ["Joe's Pizza"],
+        cited_urls: [],
+      },
+      { ...business, country_code: "US" },
+      "chatgpt",
+    );
+    expect(finding.phones).toEqual([]);
+  });
+});
+
+describe("readableText", () => {
+  it("turns a Markdown link into its words", () => {
+    expect(
+      readableText(
+        "Homes ([example.com](https://www.example.com/floorplans/?utm_source=openai)) 3. Next",
+      ),
+    ).toBe("Homes (example.com) 3. Next");
+    expect(readableText("See [Joe's Pizza](https://joespizza.example/menu_(new)) today")).toBe(
+      "See Joe's Pizza today",
+    );
+  });
+
+  it("leaves brackets that are not a link as they are", () => {
+    expect(readableText("Rated [4.5] (on 200 reviews), see [1] and (2)")).toBe(
+      "Rated [4.5] (on 200 reviews), see [1] and (2)",
+    );
   });
 });
 
