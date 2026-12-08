@@ -3386,6 +3386,8 @@ button.answers-chip[aria-pressed="true"] {
   margin: 0;
   font-size: 1.0625rem;
   line-height: 1.45;
+  /* An answer can quote an address with no break in it; it breaks rather than widen the card. */
+  overflow-wrap: anywhere;
 }
 
 mark {

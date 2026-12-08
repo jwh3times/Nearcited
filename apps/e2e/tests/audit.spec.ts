@@ -75,8 +75,8 @@ const REPORT = {
   expires_at: "2026-12-30T15:00:00.000Z",
 };
 
-async function openReport(page: Page) {
-  await page.route(`**/api/audits/${TOKEN}`, (route) => route.fulfill({ json: REPORT }));
+async function openReport(page: Page, report = REPORT) {
+  await page.route(`**/api/audits/${TOKEN}`, (route) => route.fulfill({ json: report }));
   await page.goto(`/audit/${TOKEN}`);
   await expect(
     page.getByRole("heading", {
@@ -140,4 +140,35 @@ test("keeps every cited link, the intros and fixes, and the sources table's thre
     await expect(sources.getByText(header, { exact: true }).first()).toBeVisible();
   }
   await expect(sources.getByText("Kind", { exact: true })).toHaveCount(0);
+});
+
+test("keeps a quoted answer with a long address inside its card on a phone @phone", async ({
+  page,
+}) => {
+  // ChatGPT's answers carry addresses with no break in them (issue #454). At 390px, the width it
+  // was seen at, the quote spills far enough past its card to widen the page.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const address =
+    "https://www.example.com/professionals/plumber-reviews/tacoma-wa-plumbers-ranked-by-locals?utm_source=openai";
+  await openReport(page, {
+    ...REPORT,
+    prompts: [
+      {
+        text: "plumber near me in Tacoma",
+        cells: [cell("chatgpt", 0, `Rainier Rooter answers around the clock (${address}).`, [])],
+      },
+    ],
+  });
+  const quote = page.locator(".quote-text").filter({ hasText: address });
+  await expect(quote).toBeVisible();
+
+  // The quote breaks the address to fit its card, so neither it nor the page scrolls sideways.
+  const spill = await quote.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(spill).toBeLessThanOrEqual(0);
+  // On a phone the window's own width grows with what it holds, so the page is measured against
+  // the screen's width, which does not.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });
