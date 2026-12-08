@@ -87,7 +87,7 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   that command and does not run it. CI's "End-to-end in a browser" installs the browser the same
   way: the same day it took 16 minutes on #463, most of them in that step, and passed inside its
   20-minute limit, so read that step's time before suspecting the tests of a slow run. #464 tracks
-  caching the browser install.
+  making both browser installs stop waiting on the mirror (a cache, or Playwright's own image).
 - **No pull request check runs the smoke test.** `apps/e2e/smoke/deployment.spec.ts` runs only in
   Deploy, after the release, so a class, label or phrase a change removes from the web app can
   break it unseen: #419 removed the Overview's `.score-card` class, and the smoke test after the
