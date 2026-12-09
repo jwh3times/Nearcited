@@ -207,6 +207,13 @@ export function buildOperatorOverview(facts: OperatorFacts): Omit<OperatorOvervi
     const scans = scansOf(organization.id);
     const mine = facts.locations.filter((location) => location.organization_id === organization.id);
     const latest = scans[0];
+    // The scans read are only the last week's. Before that, a location's `last_scanned_at`, which
+    // only a scan that succeeded sets, says when it last went through.
+    const lastSucceeded = mine
+      .map((location) => location.last_scanned_at)
+      .filter((at): at is string => at !== null)
+      .sort()
+      .at(-1);
     return {
       id: organization.id,
       name: organization.name,
@@ -215,7 +222,11 @@ export function buildOperatorOverview(facts: OperatorFacts): Omit<OperatorOvervi
       created_at: organization.created_at,
       locations: mine.length,
       max_locations: organization.max_locations,
-      last_scan: latest ? { status: latest.status, at: latest.created_at } : null,
+      last_scan: latest
+        ? { status: latest.status, at: latest.created_at }
+        : lastSucceeded
+          ? { status: "succeeded", at: lastSucceeded }
+          : null,
       failed_7d: scans.filter(
         (scan) => scan.status === "failed" && within(scan.created_at, ATTENTION_WINDOW_MS),
       ).length,

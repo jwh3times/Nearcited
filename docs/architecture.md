@@ -2712,7 +2712,10 @@ organization (the week's scans, say, or every location) is read a page at a time
 database's API answers with at most 1,000 rows and says nothing about the rest (see "Limits to
 design around"). `buildOperatorOverview` in
 `packages/shared/src/operator.ts` decides what needs attention over the last seven days, and never
-counts a test organization. One of its items, `action_untold`, is a line for each organization held
+counts a test organization. Its list of organizations gives each one's last scan: the newest of the
+week's scans, or, with none that recent, the last that succeeded, read from its locations'
+`last_scanned_at` (which only `complete_scan()` sets), so "Never" means no scan of it ever went
+through. One of its items, `action_untold`, is a line for each organization held
 (see "Actions"). Reading through a customer's account (`/operator/o/:organizationId/...`)
 reuses the Locations and location pages with every control that changes something hidden.
 
