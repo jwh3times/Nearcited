@@ -5,8 +5,10 @@ import {
   deleteLocationAsk,
   googlePointLine,
   inFlight,
+  listStatus,
   locationFormValues,
   scanningLine,
+  scheduleLine,
   startingKind,
   wantsGoogleKeyword,
 } from "../src/lib/location";
@@ -259,6 +261,52 @@ describe("scanningLine", () => {
     expect(scanningLine({ assistants: [], surfaces: [], queries: [prompt, prompt] })).toBe(
       "Asking the assistants your 2 prompts.",
     );
+  });
+});
+
+describe("scheduleLine", () => {
+  const prompt = { is_active: true };
+  const line = {
+    scanEveryDays: 1,
+    pausedByPlan: false,
+    scannedOn: "ChatGPT, Claude and Google",
+    surfaces: ["chatgpt", "claude", "google_organic"] as const,
+    queries: [prompt],
+  };
+
+  it("says how often and on what while a prompt or keyword is active", () => {
+    expect(scheduleLine(line)).toBe("Scanned daily on ChatGPT, Claude and Google");
+  });
+
+  it("says the location is not scanned, and why, when nothing is active", () => {
+    const nothing = "Not being scanned: no prompt or keyword is active";
+    expect(scheduleLine({ ...line, queries: [{ is_active: false }] })).toBe(nothing);
+    expect(scheduleLine({ ...line, queries: [] })).toBe(nothing);
+  });
+
+  it("is left out while the plan pauses the location, or before the organization loads", () => {
+    expect(scheduleLine({ ...line, pausedByPlan: true, queries: [] })).toBeNull();
+    expect(scheduleLine({ ...line, scanEveryDays: undefined })).toBeNull();
+  });
+
+  it("is left out where nothing is checked, with or without a prompt", () => {
+    expect(scheduleLine({ ...line, surfaces: [] })).toBeNull();
+    expect(scheduleLine({ ...line, surfaces: [], queries: [] })).toBeNull();
+  });
+});
+
+describe("listStatus", () => {
+  const due = { paused_by_plan: false, next_scan_at: "2026-12-10T06:00:00Z" };
+
+  it("says when the plan pauses the location, or nothing in it is scanned", () => {
+    expect(listStatus({ ...due, paused_by_plan: true, next_scan_at: null })).toBe(
+      "paused by your plan",
+    );
+    expect(listStatus({ ...due, next_scan_at: null })).toBe("nothing to scan");
+  });
+
+  it("says nothing of a location a run will scan", () => {
+    expect(listStatus(due)).toBeNull();
   });
 });
 

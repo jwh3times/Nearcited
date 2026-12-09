@@ -6,8 +6,8 @@ import {
 } from "@nearcited/shared";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import { scanCount } from "../lib/format";
-import { windowChip } from "../lib/overview";
+import { formatDate, scanCount } from "../lib/format";
+import { notScannedNotice, windowChip } from "../lib/overview";
 import { namedInsteadCard, noScoreReason, windowRate } from "../lib/summary";
 import type { Tab } from "../lib/tabs";
 import type { TrendPoint } from "../lib/trend";
@@ -86,8 +86,27 @@ export function OverviewTab({
     );
   }
 
+  const stopped = notScannedNotice(queries, location.last_scanned_at, formatDate);
+
   return (
     <div className="ov">
+      {stopped && (
+        <div className="not-scanned" role="status">
+          <p>{stopped.text}</p>
+          {!readOnly && (
+            <div className="paused-choices">
+              <button type="button" onClick={() => onOpenTab("prompts")}>
+                Add a prompt
+              </button>
+              {stopped.restore && (
+                <button type="button" className="secondary" onClick={() => onOpenTab("settings")}>
+                  Restore a retired prompt
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {noScore ? (
         <VisibilityHero score={null} line={<p className="muted">{noScore}</p>} />
       ) : (
