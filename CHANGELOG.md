@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.100] - 2026-12-09
+
+### Fixed
+
+- The operator page's Organizations table no longer says an organization was never scanned when it
+  simply was not scanned in the last week, as a fortnightly plan between scans is not. With no scan
+  that week, its last scan is the last one that succeeded, from its locations, and "Never" is left
+  for an organization none of whose scans ever went through. The failures counted and "Needs
+  attention" still look at the last week only (#457).
+
 ## [1.7.99] - 2026-12-09
 
 ### Fixed
@@ -1371,7 +1381,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.99...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.100...HEAD
+[1.7.100]: https://github.com/jwh3times/Nearcited/compare/v1.7.99...v1.7.100
 [1.7.99]: https://github.com/jwh3times/Nearcited/compare/v1.7.98...v1.7.99
 [1.7.98]: https://github.com/jwh3times/Nearcited/compare/v1.7.97...v1.7.98
 [1.7.97]: https://github.com/jwh3times/Nearcited/compare/v1.7.96...v1.7.97
