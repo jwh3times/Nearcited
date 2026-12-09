@@ -127,7 +127,7 @@ export interface PageEvidence {
 export interface PageTaskInput {
   name: string;
   recommendations: readonly Recommendation[];
-  queries: readonly Pick<TrackedQuery, "id" | "text">[];
+  queries: readonly Pick<TrackedQuery, "id" | "text" | "is_active" | "set_aside_by_plan">[];
   /** The results of the scan window. */
   results: readonly PromptResult[];
   /** By recommendation ID, for each one marked done. */
@@ -147,6 +147,12 @@ const MAX_CLOSED_PAGES = 3;
  * The page tasks to show: one for each prompt that wants a page now, in the order the prompts
  * were added, then the few most recently done whose prompt has since been named. A dismissed
  * recommendation, and one whose prompt is gone, has none.
+ *
+ * An inactive prompt, retired by its owner or set aside by the plan, is not scanned, so nothing
+ * clears its open recommendation until the next scan finishes, and a location with nothing to scan
+ * never has one (issue #455). Its task is left out while it is still to do, and comes back when
+ * the prompt is restored. One already published stays, with its page and its counts, saying why
+ * the scans no longer ask its prompt.
  */
 export function buildPageTasks(input: PageTaskInput): PageTask[] {
   const writes = input.writes ?? (() => true);
@@ -155,7 +161,8 @@ export function buildPageTasks(input: PageTaskInput): PageTask[] {
     const queryId = promptOfRule(recommendation.rule);
     const query = queryId && input.queries.find((candidate) => candidate.id === queryId);
     if (!queryId || !query || recommendation.status === "dismissed") continue;
-    const open = recommendation.status === "open";
+    // Marking a page published leaves its recommendation open until a scan clears it.
+    const open = recommendation.status === "open" && query.is_active;
     if (!open && !recommendation.acted_at) continue;
 
     const page = input.pages.find((kept) => kept.recommendation_id === recommendation.id) ?? null;
@@ -169,9 +176,13 @@ export function buildPageTasks(input: PageTaskInput): PageTask[] {
       title: pageTaskTitle(query.text),
       summary: open
         ? `None of the ${now.length} assistant answers to this prompt in the latest scans named ${input.name}.`
-        : named > 0
-          ? `${named} of the ${now.length} assistant answers to this prompt in the latest scans named ${input.name}.`
-          : `This prompt is no longer one the latest scans left ${input.name} out of.`,
+        : !query.is_active
+          ? query.set_aside_by_plan
+            ? "This prompt is set aside, as the plan covers fewer, so the scans no longer ask it."
+            : "This prompt is retired, so the scans no longer ask it."
+          : named > 0
+            ? `${named} of the ${now.length} assistant answers to this prompt in the latest scans named ${input.name}.`
+            : `This prompt is no longer one the latest scans left ${input.name} out of.`,
       open,
       acted_at: recommendation.acted_at,
       acted_by_action: recommendation.acted_by_action,
