@@ -460,6 +460,10 @@ describe("organizations and locations", () => {
       ["keep_listings", ["maps.example"]],
       ["competitors", ["Tony's Slice House"]],
     ]);
+    // Only an assistant was checked, so the plan does not say Google's results are among them.
+    expect(detail.action_plan.find((step) => step.id === "competitors")?.summary).not.toContain(
+      "Google",
+    );
 
     // A stranger sees neither.
     expect((await call(bob, "GET", `/locations/${location.id}`)).status).toBe(404);
@@ -523,6 +527,9 @@ describe("organizations and locations", () => {
       { label: "Tony's Slice House", detail: "Named in 4 of 4 checks", url: null },
       { label: "Mellow Mushroom", detail: "Named in 2 of 4 checks", url: null },
     ]);
+    expect(detail.action_plan.find((step) => step.id === "competitors")?.summary).toContain(
+      "Google's results included",
+    );
   });
 
   it("hides another organization's location as a 404, for reads and writes", async () => {

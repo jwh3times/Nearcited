@@ -202,6 +202,16 @@ describe("toPublicAudit", () => {
     ).toEqual(["Tony's Slice House"]);
   });
 
+  it("does not say its plan's competitors include Google's results: an audit asks only the assistants", () => {
+    const cell = buildAuditCell("chatgpt", [
+      finding(null, { competitors: ["Tony's Slice House"] }),
+    ]);
+    const audit = toPublicAudit({ ...stored, parts: { "0": { cells: [cell] } } });
+    const step = audit.action_plan.find((step) => step.id === "competitors");
+    expect(step?.items.map((item) => item.label)).toEqual(["Tony's Slice House"]);
+    expect(step?.summary).not.toContain("Google");
+  });
+
   it("links a competitor to its own site even when that site is too rarely cited to be listed", () => {
     const busy = Array.from({ length: 14 }, (_, index) => `https://dir${index}.example/a`);
     const cell = buildAuditCell("chatgpt", [

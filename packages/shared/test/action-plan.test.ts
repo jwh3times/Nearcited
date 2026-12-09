@@ -35,6 +35,7 @@ const plan = (change: Partial<ActionPlanInput> = {}) =>
     sources: [],
     site: null,
     competitors: [],
+    google: true,
     ...change,
   });
 const ids = (change: Partial<ActionPlanInput> = {}) => plan(change).map((action) => action.id);
@@ -227,6 +228,15 @@ describe("the listings steps", () => {
     expect(steps.find((step) => step.id === "competitors")?.items).toEqual([
       { label: "Tony's Slice House", detail: "Named in 12 of 26 checks", url: null },
     ]);
+  });
+
+  it("says Google's results are among who is named instead only when Google was checked", () => {
+    const competitors = [{ name: "Tony's Slice House", count: 12 }];
+    const summary = (google: boolean) =>
+      plan({ google, competitors }).find((step) => step.id === "competitors")?.summary;
+    expect(summary(true)).toContain("Google's results included");
+    expect(summary(false)).toMatch(/^The businesses the checks named most\. /);
+    expect(summary(false)).not.toContain("Google");
   });
 
   it("leaves the business itself out of who is named instead, however it was spelled", () => {
