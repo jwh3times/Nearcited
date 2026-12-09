@@ -5,7 +5,9 @@ import {
   auditAnswers,
   auditCompetitors,
   auditPending,
+  auditQuotesIntro,
   auditSurfaces,
+  auditTimesEach,
 } from "../src/lib/audit";
 
 const cell = (surface: AuditCell["surface"], competitors: [string, number][] = []): AuditCell => ({
@@ -143,5 +145,19 @@ describe("auditPending", () => {
   it("does not wait for one that is finished or has failed", () => {
     expect(auditPending(audit({ status: "ready" }), new Date(created))).toBe(false);
     expect(auditPending(audit({ status: "failed" }), new Date(created))).toBe(false);
+  });
+});
+
+describe("auditTimesEach", () => {
+  it("says once for one sample, and how many times for several", () => {
+    expect(auditTimesEach(1)).toBe("once each");
+    expect(auditTimesEach(5)).toBe("5 times each");
+  });
+});
+
+describe("auditQuotesIntro", () => {
+  it("says one answer of several only when there were several", () => {
+    expect(auditQuotesIntro(1)).toBe("What each assistant answered to each question.");
+    expect(auditQuotesIntro(5)).toBe("One answer of the 5 for each question and assistant.");
   });
 });

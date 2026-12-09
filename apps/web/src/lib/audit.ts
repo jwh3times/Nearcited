@@ -26,6 +26,18 @@ export function auditAnswers(audit: PublicAudit): number {
   );
 }
 
+/** How many times each question was put to each assistant, for the report's opening line. */
+export function auditTimesEach(samples: number): string {
+  return samples === 1 ? "once each" : `${samples} times each`;
+}
+
+/** The line over the quoted answers: one of several, or the only one there was. */
+export function auditQuotesIntro(samples: number): string {
+  return samples === 1
+    ? "What each assistant answered to each question."
+    : `One answer of the ${samples} for each question and assistant.`;
+}
+
 /**
  * Who else was named across the whole report, most often first, spellings of one counted
  * together. A spelling of the business itself, which an older report may hold, is left out.

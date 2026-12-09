@@ -191,6 +191,7 @@ export function toPublicAudit(stored: StoredAudit): PublicAudit {
       sources: everySource,
       site,
       competitors: cells.flatMap((cell) => cell.competitors),
+      google: false,
     }),
     created_at: stored.created_at,
     expires_at: stored.expires_at,

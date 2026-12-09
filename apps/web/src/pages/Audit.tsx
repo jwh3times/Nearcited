@@ -10,7 +10,14 @@ import { RateCell } from "../components/RateCell";
 import { SiteChecklist } from "../components/SiteChecklist";
 import { SourceTable } from "../components/SourceTable";
 import { ApiRequestError, api } from "../lib/api";
-import { auditAnswers, auditCompetitors, auditPending, auditSurfaces } from "../lib/audit";
+import {
+  auditAnswers,
+  auditCompetitors,
+  auditPending,
+  auditQuotesIntro,
+  auditSurfaces,
+  auditTimesEach,
+} from "../lib/audit";
 import { listOf } from "../lib/format";
 import { useNoIndex } from "../lib/no-index";
 import { useTheme } from "../lib/theme";
@@ -113,9 +120,10 @@ function Report({ audit }: { audit: PublicAudit }) {
             </p>
           ) : (
             <p className="explain">
-              We asked {assistants} the questions a customer would ask, {audit.samples} times each,
-              and counted how often {audit.business_name} was named. An assistant can give a
-              different answer every time, so one answer on its own says little.
+              We asked {assistants} the questions a customer would ask,{" "}
+              {auditTimesEach(audit.samples)}, and counted how often {audit.business_name} was
+              named. An assistant can give a different answer every time, so one answer on its own
+              says little.
             </p>
           )}
         </div>
@@ -316,7 +324,7 @@ function Answers({ audit }: { audit: PublicAudit }) {
       <h2 id="audit-said-h" className="h-lg">
         What they said
       </h2>
-      <p className="intro">One answer of the {audit.samples} for each question and assistant.</p>
+      <p className="intro">{auditQuotesIntro(audit.samples)}</p>
       <div className="quotes audit-quotes">
         {quotes.map(({ key, prompt, cell }) => (
           <Quote

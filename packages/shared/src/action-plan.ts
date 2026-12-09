@@ -26,6 +26,8 @@ export interface ActionPlanInput {
   site: SiteCheck | null;
   /** Who else the checks named, with how many checks named each. */
   competitors: readonly NameCount[];
+  /** Whether any of the checks was a Google search. An audit asks only the assistants. */
+  google: boolean;
 }
 
 /** Fewer answers than this say too little to call the business's own site unread. */
@@ -203,8 +205,7 @@ export function buildActionPlan(input: ActionPlanInput): ActionPlanStep[] {
     steps.push({
       id: "competitors",
       title: "See who is recommended instead",
-      summary:
-        "The businesses the checks named most, Google's results included. Where their own site was one of the pages read, it is linked: it shows what an assistant found worth quoting.",
+      summary: `The businesses the checks named most${input.google ? ", Google's results included" : ""}. Where their own site was one of the pages read, it is linked: it shows what an assistant found worth quoting.`,
       items: named.map(({ name, count, url }) => ({
         label: name,
         detail: `Named in ${count} of ${input.checks} ${plural(input.checks, "check", "checks")}`,

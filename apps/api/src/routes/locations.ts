@@ -12,6 +12,7 @@ import {
   FETCHES_SHOWN_DAYS,
   isCounted,
   isCountedAnswer,
+  isGoogle,
   type LocationDetail,
   LocationInputSchema,
   MAX_SCANS_SINCE,
@@ -162,6 +163,7 @@ locationRoutes.get("/locations/:id", async (c) => {
       sources,
       site,
       competitors,
+      google: checked.some((check) => isGoogle(check.surface)),
     }),
     surfaces: planSurfaces(
       sample ? [...SURFACES] : checkedSurfaces(c.env),
