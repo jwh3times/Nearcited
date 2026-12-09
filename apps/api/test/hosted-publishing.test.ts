@@ -9,6 +9,7 @@ import {
   LocationSchema,
   OrganizationSchema,
   pageRule,
+  promptOfRule,
   TrackedQuerySchema,
 } from "@nearcited/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -244,6 +245,23 @@ describe("proposing to publish a page on the answer subdomain", () => {
       taken_back_at: null,
     });
     expect(await proposeAfterSync(connection, worker())).toBe(0);
+  });
+
+  it("offers nothing for a task no longer to do", async () => {
+    const { connection, task } = await withCopy();
+    const kept = db.recommendations.find((candidate) => candidate.id === task.id);
+    if (kept) kept.status = "done";
+    expect(await proposeAfterSync(connection, worker())).toBe(0);
+  });
+
+  it("offers nothing while the task's prompt is retired, and offers it again once restored", async () => {
+    const { connection, task } = await withCopy();
+    const retire = (is_active: boolean) =>
+      call(alice, "PATCH", `/queries/${promptOfRule(task.rule)}`, { is_active });
+    expect((await retire(false)).status).toBe(200);
+    expect(await proposeAfterSync(connection, worker())).toBe(0);
+    expect((await retire(true)).status).toBe(200);
+    expect(await proposeAfterSync(connection, worker())).toBe(1);
   });
 
   it("offers nothing where a member has said where the task's page is", async () => {

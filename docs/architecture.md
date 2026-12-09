@@ -659,7 +659,11 @@ from counts the product holds; nothing a model wrote is in one.
   (`PageTaskSchema`), which the Website tab shows as "Pages that answer your prompts": the prompt, the
   count of answers and how many named the business, a mark done (the same `PATCH
   /api/recommendations/:id`) and its draft. A task marked done is kept in view while its prompt has
-  since been named, as the other tasks are. For a marked task it sets side by side how many answers to
+  since been named, as the other tasks are. A retired prompt is not scanned, so nothing clears its
+  task until a scan finishes, and a location with nothing to scan never has one: `buildPageTasks`
+  leaves the task out while it is still to do, so neither it nor its draft is offered, and
+  `currentDraftSubjects` refuses a draft for it. Restoring the prompt brings it back. One already
+  marked published stays, with its page and counts, and says the scans no longer ask its prompt. For a marked task it sets side by side how many answers to
   the prompt named the business over the scans before the mark and over those since (`before` and
   `since`, a `PromptCount`, read by `Store.listResultsAround`); nothing says the page caused the
   change. Once a member says where the page is, `since.cited` also counts the answers that cited it
@@ -1932,7 +1936,7 @@ A decision about what the product may change on a business's site is in
   `details:<page id>` and `seen.text` is the product's block as it stands on the page, or null.
   A site that cannot be read while proposing is logged and skipped.
 - **A page is proposed once its copy is written.** After `proposeDetails`, `proposePages` goes
-  through the location's open page tasks (`page:` recommendations; `pagesToOffer`, which the hosted kind shares) that have no `prompt_pages` row,
+  through the location's open page tasks (`page:` recommendations; `pagesToOffer`, which the hosted kind shares) whose prompt is not retired and that have no `prompt_pages` row,
   whose draft is of kind `page` with text, and where no page is at the address the copy's title
   makes (`pageSlug(pageParts(text).title)`, read with `readPageAt`). A page that is pending, a
   draft, private or scheduled counts as there; one in the trash does not. The subject is

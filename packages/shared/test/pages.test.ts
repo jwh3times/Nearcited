@@ -141,6 +141,36 @@ describe("the page tasks shown", () => {
     });
   });
 
+  it("leave out a retired prompt's open task, and bring it back when the prompt is restored", () => {
+    const recommendations = [recommendation(pageRule(PIZZA)), recommendation(pageRule(PASTA))];
+    const retired = queries.map((query) => ({ ...query, is_active: query.id !== PIZZA }));
+    const tasks = buildPageTasks({ ...input, queries: retired, recommendations });
+    expect(tasks.map((task) => task.prompt)).toEqual(["fresh pasta"]);
+
+    const restored = buildPageTasks({ ...input, recommendations });
+    expect(restored.map((task) => task.prompt)).toEqual(["late night pizza", "fresh pasta"]);
+    expect(restored[0]?.draft_kind).toBe("page");
+  });
+
+  it("keep a retired prompt's published task, saying the scans no longer ask it", () => {
+    const retired = queries.map((query) => ({ ...query, is_active: query.id !== PIZZA }));
+    // Marking it published left the recommendation open; no scan has cleared it since.
+    const published = { status: "open" as const, acted_at: "2026-10-02T00:00:00Z" };
+    const tasks = buildPageTasks({
+      ...input,
+      queries: retired,
+      recommendations: [recommendation(pageRule(PIZZA), published)],
+    });
+    expect(tasks).toEqual([
+      expect.objectContaining({
+        prompt: "late night pizza",
+        open: false,
+        draft_kind: null,
+        summary: "This prompt is retired, so the scans no longer ask it.",
+      }),
+    ]);
+  });
+
   it("offer no copy where it cannot be written", () => {
     const [task] = buildPageTasks({
       ...input,

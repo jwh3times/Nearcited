@@ -492,18 +492,22 @@ interface PageToOffer {
 }
 
 /**
- * The page tasks of a location that could be offered for publishing: still to do, with their copy
- * written, and nobody has said where their page is already.
+ * The page tasks of a location that could be offered for publishing: still to do, for a prompt
+ * that is not retired (issue #455), with their copy written, and nobody has said where their page
+ * is already.
  */
 async function pagesToOffer(store: Store, locationId: string): Promise<PageToOffer[]> {
-  const [recommendations, drafts, pages] = await Promise.all([
+  const [recommendations, drafts, pages, queries] = await Promise.all([
     store.listRecommendations(locationId),
     store.listDrafts(locationId),
     store.listPromptPages(locationId),
+    store.listQueries(locationId),
   ]);
+  const asked = new Set(queries.filter((query) => query.is_active).map((query) => query.id));
   const offered: PageToOffer[] = [];
   for (const task of recommendations) {
-    if (task.status !== "open" || !promptOfRule(task.rule)) continue;
+    const prompt = promptOfRule(task.rule);
+    if (task.status !== "open" || !prompt || !asked.has(prompt)) continue;
     if (pages.some((page) => page.recommendation_id === task.id)) continue;
     const draft = drafts.find((kept) => kept.recommendation_id === task.id);
     if (draft?.kind !== "page" || !draft.text) continue;
