@@ -397,4 +397,33 @@ describe("the organizations list", () => {
     facts.scans = [];
     expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toBeNull();
   });
+
+  it("gives the success of a scanned location even beside one never scanned", () => {
+    const facts = healthy();
+    facts.locations = [
+      location("l1", "a", { last_scanned_at: ago(24 * 10) }),
+      location("l2", "a", { last_scanned_at: null }),
+    ];
+    facts.scans = [];
+    expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toEqual({
+      status: "succeeded",
+      at: ago(24 * 10),
+    });
+  });
+
+  it("reads an organization's last success from its own locations only", () => {
+    const facts = healthy();
+    facts.organizations = [org("a"), org("b")];
+    facts.locations = [
+      location("l1", "a", { last_scanned_at: null }),
+      location("l2", "b", { last_scanned_at: ago(24 * 10) }),
+    ];
+    facts.scans = [];
+    const rows = buildOperatorOverview(facts).organizations;
+    expect(rows.find((row) => row.id === "a")?.last_scan).toBeNull();
+    expect(rows.find((row) => row.id === "b")?.last_scan).toEqual({
+      status: "succeeded",
+      at: ago(24 * 10),
+    });
+  });
 });
