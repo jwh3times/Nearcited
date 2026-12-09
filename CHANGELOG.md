@@ -14,6 +14,18 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.96] - 2026-12-08
+
+### Fixed
+
+- A retired prompt no longer asks for a page. Its page task left "Pages that answer your prompts"
+  on the Website tab only once a scan cleared it, and a location with nothing to scan kept it, with
+  "Write a draft" taking from the month's drafts and, once the copy was written, a proposal to
+  publish it on WordPress or the answer subdomain. The task now goes as the prompt is retired and
+  comes back when it is restored. A page already marked published stays, with its address and its
+  counts, and says the scans no longer ask its prompt. A prompt the plan set aside is treated the
+  same, and its published page says it is set aside rather than retired (#455).
+
 ## [1.7.95] - 2026-12-08
 
 ### Fixed
@@ -1333,7 +1345,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.96...HEAD
+[1.7.96]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...v1.7.96
 [1.7.95]: https://github.com/jwh3times/Nearcited/compare/v1.7.94...v1.7.95
 [1.7.94]: https://github.com/jwh3times/Nearcited/compare/v1.7.93...v1.7.94
 [1.7.93]: https://github.com/jwh3times/Nearcited/compare/v1.7.92...v1.7.93
