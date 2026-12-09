@@ -22,9 +22,27 @@ const PIZZA = "a0000000-0000-4000-8000-00000000000a";
 const PASTA = "b0000000-0000-4000-8000-00000000000b";
 const KEYWORD = "c0000000-0000-4000-8000-00000000000c";
 const queries = [
-  { id: PIZZA, kind: "ai_prompt" as const, text: "late night pizza", is_active: true },
-  { id: PASTA, kind: "ai_prompt" as const, text: "fresh pasta", is_active: true },
-  { id: KEYWORD, kind: "search_keyword" as const, text: "pizza", is_active: true },
+  {
+    id: PIZZA,
+    kind: "ai_prompt" as const,
+    text: "late night pizza",
+    is_active: true,
+    set_aside_by_plan: false,
+  },
+  {
+    id: PASTA,
+    kind: "ai_prompt" as const,
+    text: "fresh pasta",
+    is_active: true,
+    set_aside_by_plan: false,
+  },
+  {
+    id: KEYWORD,
+    kind: "search_keyword" as const,
+    text: "pizza",
+    is_active: true,
+    set_aside_by_plan: false,
+  },
 ];
 const ASSISTANTS: Surface[] = ["chatgpt", "gemini", "perplexity", "claude"];
 
@@ -169,6 +187,17 @@ describe("the page tasks shown", () => {
         summary: "This prompt is retired, so the scans no longer ask it.",
       }),
     ]);
+
+    // One the plan set aside is not called retired: a larger plan restores it.
+    const setAside = retired.map((query) => ({ ...query, set_aside_by_plan: !query.is_active }));
+    const [aside] = buildPageTasks({
+      ...input,
+      queries: setAside,
+      recommendations: [recommendation(pageRule(PIZZA), published)],
+    });
+    expect(aside?.summary).toBe(
+      "This prompt is set aside, as the plan covers fewer, so the scans no longer ask it.",
+    );
   });
 
   it("offer no copy where it cannot be written", () => {

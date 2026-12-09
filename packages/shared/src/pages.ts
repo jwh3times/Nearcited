@@ -127,7 +127,7 @@ export interface PageEvidence {
 export interface PageTaskInput {
   name: string;
   recommendations: readonly Recommendation[];
-  queries: readonly Pick<TrackedQuery, "id" | "text" | "is_active">[];
+  queries: readonly Pick<TrackedQuery, "id" | "text" | "is_active" | "set_aside_by_plan">[];
   /** The results of the scan window. */
   results: readonly PromptResult[];
   /** By recommendation ID, for each one marked done. */
@@ -148,10 +148,11 @@ const MAX_CLOSED_PAGES = 3;
  * were added, then the few most recently done whose prompt has since been named. A dismissed
  * recommendation, and one whose prompt is gone, has none.
  *
- * A retired prompt is not scanned, so nothing clears its open recommendation until the next scan
- * finishes, and a location with nothing to scan never has one (issue #455). Its task is left out
- * while it is still to do, and comes back when the prompt is restored. One already published
- * stays, with its page and its counts, saying the scans no longer ask its prompt.
+ * An inactive prompt, retired by its owner or set aside by the plan, is not scanned, so nothing
+ * clears its open recommendation until the next scan finishes, and a location with nothing to scan
+ * never has one (issue #455). Its task is left out while it is still to do, and comes back when
+ * the prompt is restored. One already published stays, with its page and its counts, saying why
+ * the scans no longer ask its prompt.
  */
 export function buildPageTasks(input: PageTaskInput): PageTask[] {
   const writes = input.writes ?? (() => true);
@@ -176,7 +177,9 @@ export function buildPageTasks(input: PageTaskInput): PageTask[] {
       summary: open
         ? `None of the ${now.length} assistant answers to this prompt in the latest scans named ${input.name}.`
         : !query.is_active
-          ? "This prompt is retired, so the scans no longer ask it."
+          ? query.set_aside_by_plan
+            ? "This prompt is set aside, as the plan covers fewer, so the scans no longer ask it."
+            : "This prompt is retired, so the scans no longer ask it."
           : named > 0
             ? `${named} of the ${now.length} assistant answers to this prompt in the latest scans named ${input.name}.`
             : `This prompt is no longer one the latest scans left ${input.name} out of.`,
