@@ -267,6 +267,27 @@ describe("the copy for a page", () => {
     expect(written?.draft?.text?.split("\n")[0]).toContain(PROMPT);
   });
 
+  it("is neither offered nor written while its prompt is retired, and is again once restored", async () => {
+    const { organization, location, query } = await withPage();
+    const [task] = await pageTasksOf(alice, location.id);
+    if (!task) throw new Error("no page task");
+    const retire = (is_active: boolean) =>
+      call(alice, "PATCH", `/queries/${query.id}`, { is_active });
+
+    expect((await retire(false)).status).toBe(200);
+    // No scan has run since, so the recommendation is still open.
+    expect(await pageTasksOf(alice, location.id)).toEqual([]);
+    const refused = await call(bob, "POST", `/locations/${location.id}/tasks/${task.id}/draft`);
+    expect(refused.status).toBe(404);
+    expect(queued).toEqual([]);
+    expect(await worker().getAllowanceUse(organization.id)).toEqual({});
+
+    expect((await retire(true)).status).toBe(200);
+    expect(await pageTasksOf(alice, location.id)).toEqual([
+      expect.objectContaining({ id: task.id, open: true, draft_kind: "page" }),
+    ]);
+  });
+
   it("is refused once an answer to the prompt names the business, as the task is gone", async () => {
     const { location } = await withPage({ named: true });
     expect(await pageTasksOf(alice, location.id)).toEqual([]);

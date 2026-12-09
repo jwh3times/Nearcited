@@ -201,6 +201,38 @@ test("adds a prompt, refuses one that says nothing, and retires and restores one
   await expect(page.getByText("“Who delivers pizza in Raleigh?”")).toBeVisible();
 });
 
+test("says a location with every prompt retired is not scanned, and how to start again", async ({
+  page,
+}) => {
+  const { queries } = await api<{ queries: { id: string }[] }>(
+    account,
+    "GET",
+    `/locations/${locationId}`,
+  );
+  for (const query of queries) {
+    await api(account, "PATCH", `/queries/${query.id}`, { is_active: false });
+  }
+
+  await signIn(page, account);
+  const row = page.getByRole("link", { name: /Joe's Pizza/ }).filter({ hasText: "Raleigh, NC" });
+  await expect(row.first()).toContainText("nothing to scan · scanned");
+
+  await page.goto(locationPath);
+  const meta = page.locator(".loc-meta");
+  await expect(meta).toContainText("Not being scanned: no prompt or keyword is active");
+  await expect(meta).not.toContainText(/Scanned (daily|weekly|every)/);
+  const stopped = page.getByRole("status").filter({ hasText: "Scanning has stopped" });
+  await expect(stopped).toContainText("The figures below are from the last scan, on");
+
+  await stopped.getByRole("button", { name: "Restore a retired prompt" }).click();
+  await page
+    .getByRole("button", { name: 'Restore "Who makes the best pizza in Raleigh?"' })
+    .click();
+  await page.getByRole("tab", { name: "Overview" }).click();
+  await expect(meta).toContainText(/Scanned (daily|weekly|every)/);
+  await expect(page.getByText("Scanning has stopped")).toBeHidden();
+});
+
 test("checks a location's details beside each field, and saves them tidied", async ({ page }) => {
   await signIn(page, account, `${locationPath}?tab=settings`);
   const phone = page.getByLabel("Phone");

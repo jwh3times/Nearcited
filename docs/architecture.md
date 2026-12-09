@@ -146,10 +146,14 @@ same way. Only a scan that finishes moves `last_scanned_at` on, so while a locat
 queued or running it reads the next run as though that scan were not there (from 09:00,
 tomorrow's), and after a run that failed it reads tomorrow's, the run that will take it again.
 `next_scan_at` replaced `next_scan_on()`, a date (issue #382), which was dropped once no
-deployed Worker selected it (issue #403). The web app shows it in one place, the Locations page's
-Next scan tile (`nextScanTile`, `apps/web/src/lib/location-tiles.ts`): the earliest of the
-locations' runs, named by its day in the viewer's own time zone, and how many of the locations,
-paused ones counted, it takes.
+deployed Worker selected it (issue #403). The web app reads it in two places on the Locations
+page. Its Next scan tile (`nextScanTile`, `apps/web/src/lib/location-tiles.ts`) shows the earliest
+of the locations' runs, named by its day in the viewer's own time zone, and how many of the
+locations, paused ones counted, it takes. And a row whose location has none, and is not paused by
+its plan, says "nothing to scan" before its last scan's date (`listStatus`,
+`apps/web/src/lib/location.ts`, issue #456). The location page does not read it: its header and
+Overview say the location is not being scanned when none of its prompts and keywords is active
+(`scheduleLine` in the same file, `notScannedNotice` in `apps/web/src/lib/overview.ts`).
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
@@ -659,7 +663,13 @@ from counts the product holds; nothing a model wrote is in one.
   (`PageTaskSchema`), which the Website tab shows as "Pages that answer your prompts": the prompt, the
   count of answers and how many named the business, a mark done (the same `PATCH
   /api/recommendations/:id`) and its draft. A task marked done is kept in view while its prompt has
-  since been named, as the other tasks are. For a marked task it sets side by side how many answers to
+  since been named, as the other tasks are. An inactive prompt, retired by its owner or set
+  aside by the plan, is not scanned, so nothing clears its task until a scan finishes, and a location
+  with nothing to scan never has one (issue #455): `buildPageTasks` leaves the task out while it is
+  still to do, so the tab offers neither it nor a draft, `currentDraftSubjects` leaves it out too,
+  so asking for a draft is a 404, and `pagesToOffer` proposes no page for it (see "Actions").
+  Restoring the prompt brings it back. One already marked published stays, with its page and
+  counts, and says the prompt is retired or set aside, so the scans no longer ask it. For a marked task it sets side by side how many answers to
   the prompt named the business over the scans before the mark and over those since (`before` and
   `since`, a `PromptCount`, read by `Store.listResultsAround`); nothing says the page caused the
   change. Once a member says where the page is, `since.cited` also counts the answers that cited it
@@ -1932,7 +1942,7 @@ A decision about what the product may change on a business's site is in
   `details:<page id>` and `seen.text` is the product's block as it stands on the page, or null.
   A site that cannot be read while proposing is logged and skipped.
 - **A page is proposed once its copy is written.** After `proposeDetails`, `proposePages` goes
-  through the location's open page tasks (`page:` recommendations; `pagesToOffer`, which the hosted kind shares) that have no `prompt_pages` row,
+  through the location's open page tasks (`page:` recommendations; `pagesToOffer`, which the hosted kind shares) whose prompt is active and that have no `prompt_pages` row,
   whose draft is of kind `page` with text, and where no page is at the address the copy's title
   makes (`pageSlug(pageParts(text).title)`, read with `readPageAt`). A page that is pending, a
   draft, private or scheduled counts as there; one in the trash does not. The subject is
@@ -1941,8 +1951,9 @@ A decision about what the product may change on a business's site is in
   it writes a page draft for a location with a WordPress connection (`connectionToPublishWith`),
   queues that connection's sync, so the proposal comes without waiting for the daily run.
   For a working `hosted_pages` connection, which has no sign-in, `proposeHostedPages` offers
-  `hosted_page` for the same page tasks (open, copy written, no address a member gave) while the
-  location's answer subdomain is live and still under its website (`underWebsite`), and where no
+  `hosted_page` for the same page tasks (open, prompt active, copy written, no address a
+  member gave) while the location's answer subdomain is live and still under its website
+  (`underWebsite`), and where no
   page is served at the address the title makes (`getHostedPage`). The subject is `page:<task id>`
   and the summary is "Publish the page “<title>” at <hostname>". `connectionToPublishWith` also
   returns a location's `hosted_pages` connection, so a written page draft queues a check that
@@ -2306,8 +2317,9 @@ instructions the private tuning holds for its kind.
   source tasks of `currentTasks`, the same pool the rates use, and the page tasks of `buildPageTasks`, each
   reduced to what its draft is written for, without the counts either side of a mark, and for the
   kind of data the page shows)
-  and refuses what it can before anything is recorded (`draftRequest`): 409 `no_draft` for a task
-  that is gone or has no wording to write, and 409 `what_we_do_missing` until the location has said
+  and refuses what it can before anything is recorded: 404 for a task not among them (one that is
+  gone, or a page task still to do whose prompt is inactive), then (`draftRequest`) 409 `no_draft` for a task
+  that has no wording to write, and 409 `what_we_do_missing` until the location has said
   what the business does (`locations.what_we_do`), because without it a draft would be a name and a
   city and whatever a writer made up. On real data it answers 503 `drafts_unavailable` where the
   build has no instructions for the draft's kind (`Deployment.draft_kinds`, from `liveDraftKinds`)

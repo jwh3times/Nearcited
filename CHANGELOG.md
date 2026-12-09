@@ -14,6 +14,28 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.97] - 2026-12-08
+
+### Fixed
+
+- A location with no prompt or keyword active, which is never scanned, no longer says it is
+  scanned daily. Its header says "Not being scanned: no prompt or keyword is active" in place of
+  how often, and its Overview opens by saying scanning has stopped, the date its figures are from,
+  and how to start again: add a prompt, or restore a retired one from Settings. The Locations list
+  says "nothing to scan" beside its last scan's date, as it says "paused by your plan" (#456).
+
+## [1.7.96] - 2026-12-08
+
+### Fixed
+
+- A retired prompt no longer asks for a page. Its page task left "Pages that answer your prompts"
+  on the Website tab only once a scan cleared it, and a location with nothing to scan kept it, with
+  "Write a draft" taking from the month's drafts and, once the copy was written, a proposal to
+  publish it on WordPress or the answer subdomain. The task now goes as the prompt is retired and
+  comes back when it is restored. A page already marked published stays, with its address and its
+  counts, and says the scans no longer ask its prompt. A prompt the plan set aside is treated the
+  same, and its published page says it is set aside rather than retired (#455).
+
 ## [1.7.95] - 2026-12-08
 
 ### Fixed
@@ -1333,7 +1355,9 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.97...HEAD
+[1.7.97]: https://github.com/jwh3times/Nearcited/compare/v1.7.96...v1.7.97
+[1.7.96]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...v1.7.96
 [1.7.95]: https://github.com/jwh3times/Nearcited/compare/v1.7.94...v1.7.95
 [1.7.94]: https://github.com/jwh3times/Nearcited/compare/v1.7.93...v1.7.94
 [1.7.93]: https://github.com/jwh3times/Nearcited/compare/v1.7.92...v1.7.93
