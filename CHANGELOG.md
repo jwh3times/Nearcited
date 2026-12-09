@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.99] - 2026-12-09
+
+### Fixed
+
+- A shareable audit that asks each prompt once now says it asked "once each", not "1 times each",
+  and introduces its quoted answers as "What each assistant answered to each question." instead of
+  "One answer of the 1". An audit asks only the assistants, so its "See who is recommended instead"
+  step no longer says Google's results are among them; a location's says so only when Google was
+  checked in the scans it counts (#460).
+
 ## [1.7.98] - 2026-12-08
 
 ### Changed
@@ -1361,7 +1371,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.98...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.99...HEAD
+[1.7.99]: https://github.com/jwh3times/Nearcited/compare/v1.7.98...v1.7.99
 [1.7.98]: https://github.com/jwh3times/Nearcited/compare/v1.7.97...v1.7.98
 [1.7.97]: https://github.com/jwh3times/Nearcited/compare/v1.7.96...v1.7.97
 [1.7.96]: https://github.com/jwh3times/Nearcited/compare/v1.7.95...v1.7.96
