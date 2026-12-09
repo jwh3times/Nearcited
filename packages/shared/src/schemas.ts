@@ -418,7 +418,10 @@ export const OperatorOrganizationSchema = z.object({
   created_at: Timestamp,
   locations: z.number().int().nonnegative(),
   max_locations: z.number().int().nonnegative(),
-  /** Its most recent scan of any location, whatever became of it. */
+  /**
+   * Its most recent scan of any location in the last week, whatever became of it; with none that
+   * recent, the last that succeeded. Null when none ever has.
+   */
   last_scan: z.object({ status: ScanStatusSchema, at: Timestamp }).nullable(),
   failed_7d: z.number().int().nonnegative(),
   scan_every_days: z.number().int().positive(),

@@ -375,4 +375,55 @@ describe("the organizations list", () => {
       last_scan: { status: "succeeded" },
     });
   });
+
+  it("gives an organization not scanned in the last week the success its locations last had", () => {
+    const facts = healthy();
+    // A fortnightly plan between scans: nothing in the week's scans, two locations done before.
+    facts.organizations = [org("a", { scan_every_days: 14 })];
+    facts.locations = [
+      location("l1", "a", { last_scanned_at: ago(24 * 10) }),
+      location("l2", "a", { last_scanned_at: ago(24 * 12) }),
+    ];
+    facts.scans = [];
+
+    const [row] = buildOperatorOverview(facts).organizations;
+    expect(row?.last_scan).toEqual({ status: "succeeded", at: ago(24 * 10) });
+    expect(row?.failed_7d).toBe(0);
+  });
+
+  it("says never only for an organization none of whose locations has been scanned", () => {
+    const facts = healthy();
+    facts.locations = [location("l1", "a", { last_scanned_at: null })];
+    facts.scans = [];
+    expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toBeNull();
+  });
+
+  it("gives the success of a scanned location even beside one never scanned", () => {
+    const facts = healthy();
+    facts.locations = [
+      location("l1", "a", { last_scanned_at: ago(24 * 10) }),
+      location("l2", "a", { last_scanned_at: null }),
+    ];
+    facts.scans = [];
+    expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toEqual({
+      status: "succeeded",
+      at: ago(24 * 10),
+    });
+  });
+
+  it("reads an organization's last success from its own locations only", () => {
+    const facts = healthy();
+    facts.organizations = [org("a"), org("b")];
+    facts.locations = [
+      location("l1", "a", { last_scanned_at: null }),
+      location("l2", "b", { last_scanned_at: ago(24 * 10) }),
+    ];
+    facts.scans = [];
+    const rows = buildOperatorOverview(facts).organizations;
+    expect(rows.find((row) => row.id === "a")?.last_scan).toBeNull();
+    expect(rows.find((row) => row.id === "b")?.last_scan).toEqual({
+      status: "succeeded",
+      at: ago(24 * 10),
+    });
+  });
 });
