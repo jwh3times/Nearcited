@@ -7,10 +7,30 @@ import {
   type ScanWindow,
   SURFACE_LABELS,
   SURFACES,
+  type TrackedQuery,
   VISITS_SHOWN_DAYS,
 } from "@nearcited/shared";
 import { FETCH_WORDS, fetchesInView } from "./fetches";
 import { LINE_WORDS, type visitsOffer, visitsShown, visitsWorthShowing } from "./visits";
+
+/**
+ * What the Overview of a location with no prompt or keyword active says above its figures: that
+ * scanning has stopped, since when the figures stand, and whether a retired prompt can be restored
+ * from Settings (one the plan set aside comes back with a larger plan instead). Null while
+ * something is active (issue #456).
+ */
+export function notScannedNotice(
+  queries: readonly Pick<TrackedQuery, "is_active" | "set_aside_by_plan">[],
+  lastScannedAt: string | null,
+  date: (iso: string) => string,
+): { text: string; restore: boolean } | null {
+  if (queries.some((query) => query.is_active)) return null;
+  const since = lastScannedAt ? `, on ${date(lastScannedAt)}` : "";
+  return {
+    text: `Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan${since}, and stay as they are until a prompt is added or restored.`,
+    restore: queries.some((query) => !query.set_aside_by_plan),
+  };
+}
 
 /**
  * What kind of change an alert is, over its title, with the mark beside it and whether the change

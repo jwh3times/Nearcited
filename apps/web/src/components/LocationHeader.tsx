@@ -12,8 +12,8 @@ import { useMutation } from "@tanstack/react-query";
 import type { KeyboardEvent, Ref } from "react";
 import { Link } from "react-router";
 import { api } from "../lib/api";
-import { cadence, formatDate, listOf } from "../lib/format";
-import { inFlight, scanningLine } from "../lib/location";
+import { formatDate, listOf } from "../lib/format";
+import { inFlight, scanningLine, scheduleLine } from "../lib/location";
 import { placeOf } from "../lib/locations";
 import { TAB_LABELS, type Tab } from "../lib/tabs";
 import { ErrorNote } from "./ErrorNote";
@@ -58,6 +58,13 @@ export function LocationHeader({
   // Google's surfaces are named once, as Google.
   const scannedOn = listOf([...assistants, ...(surfaces.some(isGoogle) ? ["Google"] : [])]);
   const hasActive = queries.some((query) => query.is_active);
+  const schedule = scheduleLine({
+    scanEveryDays: organization?.scan_every_days,
+    pausedByPlan: location.paused_by_plan,
+    scannedOn,
+    surfaces,
+    queries,
+  });
 
   return (
     <div className="loc-head">
@@ -76,11 +83,7 @@ export function LocationHeader({
               </a>
             )}
             <LastScan scan={scan} />
-            {organization && !location.paused_by_plan && surfaces.length > 0 && (
-              <span>
-                Scanned {cadence(organization.scan_every_days)} on {scannedOn}
-              </span>
-            )}
+            {schedule && <span>{schedule}</span>}
           </p>
         </div>
         {!readOnly && !location.paused_by_plan && (

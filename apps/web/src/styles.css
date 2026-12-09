@@ -3253,8 +3253,12 @@ h3.set-section {
   color: var(--muted);
 }
 
-/* A location its plan no longer covers: what happened, and the way back. */
-.paused-by-plan {
+/*
+ * A location its plan no longer covers, or one with nothing active to scan: what happened, and the
+ * way back.
+ */
+.paused-by-plan,
+.not-scanned {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;

@@ -18,6 +18,7 @@ import { waitingActionsQuery } from "../lib/actions";
 import { api } from "../lib/api";
 import { useFormErrors } from "../lib/form";
 import { formatDate } from "../lib/format";
+import { listStatus } from "../lib/location";
 import { alertsTile, nextScanTile, type Tile, waitingTile } from "../lib/location-tiles";
 import { placeOf, useDetails, useTrends } from "../lib/locations";
 import { CHANGE_OVER_SCANS, scoreChange, signed, sparkline, surfaceRates } from "../lib/summary";
@@ -191,6 +192,7 @@ function Row({ to, location, trend, detail, surfaces }: RowProps) {
   const rival = detail?.action_plan.find((step) => step.id === "competitors")?.items[0];
   const steps = detail?.action_plan ?? [];
   const alerts = detail?.alerts.length ?? 0;
+  const status = listStatus(location);
 
   return (
     <Link to={to} className="gtable-row">
@@ -199,7 +201,7 @@ function Row({ to, location, trend, detail, surfaces }: RowProps) {
         <span className="small muted ellipsis">
           {placeOf(location)} ·{" "}
           {alerts > 0 ? `${alerts} ${alerts === 1 ? "alert" : "alerts"} · ` : ""}
-          {location.paused_by_plan ? "paused by your plan · " : ""}
+          {status ? `${status} · ` : ""}
           {location.last_scanned_at
             ? `scanned ${formatDate(location.last_scanned_at)}`
             : "not scanned yet"}

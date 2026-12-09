@@ -11,7 +11,7 @@ import {
   type TrackedQuery,
 } from "@nearcited/shared";
 import type { Ask } from "./dialog";
-import { listOf } from "./format";
+import { cadence, listOf } from "./format";
 
 /**
  * A location as the edit form starts: every field a user may set, blank where none is on file.
@@ -107,6 +107,45 @@ export function scanningLine({
   if (prompts === 0) return keywords > 0 ? `Searching Google for ${yourKeywords}.` : null;
   const asking = `Asking ${listOf(assistants) || "the assistants"} your ${prompts} ${prompts === 1 ? "prompt" : "prompts"}`;
   return keywords > 0 ? `${asking}, and searching Google for ${yourKeywords}.` : `${asking}.`;
+}
+
+/** What the header says of a location with no prompt or keyword active, which no run scans. */
+export const NOTHING_TO_SCAN = "Not being scanned: no prompt or keyword is active";
+
+/**
+ * How often the location is scanned and on what, for the line under its name, or that it is not
+ * scanned at all while no prompt or keyword is active (issue #456). Null while its plan pauses it,
+ * which says so itself, before the organization has loaded, or where nothing is checked.
+ */
+export function scheduleLine({
+  scanEveryDays,
+  pausedByPlan,
+  scannedOn,
+  surfaces,
+  queries,
+}: {
+  scanEveryDays: number | undefined;
+  pausedByPlan: boolean;
+  /** The surfaces in words, as the header names them. */
+  scannedOn: string;
+  surfaces: readonly Surface[];
+  queries: readonly Pick<TrackedQuery, "is_active">[];
+}): string | null {
+  if (scanEveryDays === undefined || pausedByPlan || surfaces.length === 0) return null;
+  if (!queries.some((query) => query.is_active)) return NOTHING_TO_SCAN;
+  return `Scanned ${cadence(scanEveryDays)} on ${scannedOn}`;
+}
+
+/**
+ * Why a location in the list is not being scanned, beside its last scan's date: its plan pauses
+ * it, or no run would scan it for another reason, which for a location in view is that no prompt
+ * or keyword is active (issue #456). Null for one a run will scan.
+ */
+export function listStatus(
+  location: Pick<Location, "paused_by_plan" | "next_scan_at">,
+): string | null {
+  if (location.paused_by_plan) return "paused by your plan";
+  return location.next_scan_at === null ? "nothing to scan" : null;
 }
 
 /** True while a scan is waiting for the worker or under way. */

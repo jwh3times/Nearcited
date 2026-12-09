@@ -1,6 +1,31 @@
 import type { LocationFetches, Surface } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
-import { waitingCard, websiteFigures, windowChip } from "../src/lib/overview";
+import { notScannedNotice, waitingCard, websiteFigures, windowChip } from "../src/lib/overview";
+
+describe("an Overview with nothing to scan", () => {
+  const day = (iso: string) => iso.slice(0, 10);
+  const retired = { is_active: false, set_aside_by_plan: false };
+  const setAside = { is_active: false, set_aside_by_plan: true };
+
+  it("says the figures have stopped, from when, and how to start them again", () => {
+    expect(notScannedNotice([retired], "2026-11-07T12:00:00Z", day)).toEqual({
+      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, on 2026-11-07, and stay as they are until a prompt is added or restored.",
+      restore: true,
+    });
+  });
+
+  it("offers no restore where the plan set every prompt aside, or none was retired", () => {
+    expect(notScannedNotice([setAside], "2026-11-07T12:00:00Z", day)?.restore).toBe(false);
+    expect(notScannedNotice([], null, day)).toEqual({
+      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, and stay as they are until a prompt is added or restored.",
+      restore: false,
+    });
+  });
+
+  it("says nothing while a prompt or keyword is active", () => {
+    expect(notScannedNotice([retired, { ...retired, is_active: true }], null, day)).toBeNull();
+  });
+});
 
 const visits = {
   days: [
