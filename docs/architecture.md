@@ -146,10 +146,14 @@ same way. Only a scan that finishes moves `last_scanned_at` on, so while a locat
 queued or running it reads the next run as though that scan were not there (from 09:00,
 tomorrow's), and after a run that failed it reads tomorrow's, the run that will take it again.
 `next_scan_at` replaced `next_scan_on()`, a date (issue #382), which was dropped once no
-deployed Worker selected it (issue #403). The web app shows it in one place, the Locations page's
-Next scan tile (`nextScanTile`, `apps/web/src/lib/location-tiles.ts`): the earliest of the
-locations' runs, named by its day in the viewer's own time zone, and how many of the locations,
-paused ones counted, it takes.
+deployed Worker selected it (issue #403). The web app reads it in two places on the Locations
+page. Its Next scan tile (`nextScanTile`, `apps/web/src/lib/location-tiles.ts`) shows the earliest
+of the locations' runs, named by its day in the viewer's own time zone, and how many of the
+locations, paused ones counted, it takes. And a row whose location has none, and is not paused by
+its plan, says "nothing to scan" before its last scan's date (`listStatus`,
+`apps/web/src/lib/location.ts`, issue #456). The location page does not read it: its header and
+Overview say the location is not being scanned when none of its prompts and keywords is active
+(`scheduleLine` in the same file, `notScannedNotice` in `apps/web/src/lib/overview.ts`).
 
 A provider only fetches. Whether the business was named is decided by `analyzeObservation` in
 `packages/shared`, so every surface is judged by the same rules and those rules are tested without
