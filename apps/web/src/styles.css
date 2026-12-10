@@ -408,6 +408,16 @@ textarea[aria-invalid="true"] {
   color: var(--danger);
 }
 
+/*
+ * The empty line under a field is the space before the next one. A hint fills that line, so a
+ * field with a hint keeps the same space under it: the line and the field's own gap, less what
+ * the hint's line already leaves under its letters. It is set by the field having a hint, not by
+ * the line holding text, so a message that comes or goes never moves the form.
+ */
+.field.hinted {
+  padding-bottom: 1.3125rem;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -2697,9 +2707,14 @@ details.web-more > summary {
   color: var(--muted);
 }
 
+/*
+ * One column on a phone, two at most elsewhere. A field with a hint is taller than the one beside
+ * it, and a third column would put a field without one in its row, with that much more space
+ * under it.
+ */
 .set-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(15rem, calc((100% - 1rem) / 2)), 1fr));
   gap: 0.25rem 1rem;
 }
 
