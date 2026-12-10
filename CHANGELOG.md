@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.101] - 2026-12-09
+
+### Fixed
+
+- A form field with a hint under it keeps the same space below it as one without, so the next
+  field's label no longer sits right under the hint and reads as part of it: in a location's
+  Settings, "Time zone" and "What we do" under the country code's and the time zone's hints, and
+  the same in every other form with a hint. The Business details form now has two columns at most,
+  where it had room for three at some widths (#458).
+
 ## [1.7.100] - 2026-12-09
 
 ### Fixed
@@ -1381,7 +1391,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.100...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.101...HEAD
+[1.7.101]: https://github.com/jwh3times/Nearcited/compare/v1.7.100...v1.7.101
 [1.7.100]: https://github.com/jwh3times/Nearcited/compare/v1.7.99...v1.7.100
 [1.7.99]: https://github.com/jwh3times/Nearcited/compare/v1.7.98...v1.7.99
 [1.7.98]: https://github.com/jwh3times/Nearcited/compare/v1.7.97...v1.7.98
