@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   type Account,
   api,
@@ -524,6 +524,80 @@ test("marks the structured details as pasted, keeps that with the location, and 
   await card.getByRole("button", { name: "Undo" }).click();
   await expect(marked).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Mark done" })).toBeVisible();
+});
+
+/**
+ * The space above each label in the Business details form, from the last thing that shows above
+ * it in its column: the field's input, or its hint where it has one. An empty line under a field
+ * is space too, since it shows nothing.
+ */
+async function spaceAboveLabels(page: Page): Promise<{ label: string; space: number }[]> {
+  const fields = page
+    .locator("form", { has: page.getByRole("heading", { name: "Business details" }) })
+    .locator(".set-fields > .field");
+  await expect(fields.getByLabel("What we do")).toBeVisible();
+  const boxes = await fields.evaluateAll((elements) =>
+    elements.map((field) => {
+      const label = field.querySelector("label") as HTMLElement;
+      const note = field.querySelector(".field-note") as HTMLElement;
+      let bottom = (field.querySelector("input, textarea") as HTMLElement).getBoundingClientRect()
+        .bottom;
+      if (note.textContent) {
+        const text = document.createRange();
+        text.selectNodeContents(note);
+        bottom = Math.max(...[...text.getClientRects()].map((line) => line.bottom));
+      }
+      const { left, right } = field.getBoundingClientRect();
+      const top = label.getBoundingClientRect().top;
+      return { label: label.firstChild?.textContent ?? "", top, left, right, bottom };
+    }),
+  );
+  return boxes.flatMap((box) => {
+    const above = boxes.filter(
+      (other) => other.top < box.top - 1 && other.left < box.right && other.right > box.left,
+    );
+    if (above.length === 0) return [];
+    const nearest = Math.max(...above.map((other) => other.top));
+    const lowest = Math.max(
+      ...above.filter((other) => other.top > nearest - 1).map((other) => other.bottom),
+    );
+    return [{ label: box.label, space: box.top - lowest }];
+  });
+}
+
+async function sameSpaceAboveLabels(page: Page): Promise<void> {
+  await signIn(page, account, `${locationPath}?tab=settings`);
+  const spaces = await spaceAboveLabels(page);
+  // Two of the labels sit under a hint (issue #458): "What we do" under the time zone's, at any
+  // width, and the one after the country code under its own.
+  expect(spaces.map(({ label }) => label)).toContain("What we do");
+  const first = spaces[0]?.space ?? 0;
+  for (const { label, space } of spaces) {
+    expect(Math.abs(space - first), `the space above ${label}`).toBeLessThanOrEqual(1);
+  }
+}
+
+test("keeps the same space above every label in the details form, under a hint or not", async ({
+  page,
+}) => {
+  await sameSpaceAboveLabels(page);
+});
+
+test("keeps the same space above every label in the details form at a width with room for three", async ({
+  page,
+}) => {
+  // About 900 to 1020px wide, with the side column wrapped below, the form has room for three
+  // columns. A hint there would make its whole row taller, and push the labels under the fields
+  // beside it down.
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await sameSpaceAboveLabels(page);
+});
+
+test("keeps the same space above every label in the details form on a phone @phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sameSpaceAboveLabels(page);
 });
 
 test("opens the menu on a phone, and stacks the tables @phone", async ({ page }) => {

@@ -36,14 +36,15 @@ type FieldProps = Noted & InputHTMLAttributes<HTMLInputElement>;
  *
  * The line under the field is always there, empty or not. A message that arrived by pushing the
  * form down would move the button the reader is in the middle of clicking, and the click would
- * land on nothing.
+ * land on nothing. The empty line is also the space before the next field, so a field with a
+ * hint is marked `hinted` and keeps that space below its hint (styles.css).
  */
 export function Field({ label, error, hint, ...input }: FieldProps) {
   const note = useNote(error, hint);
   return (
     // The message sits beside the label, not inside it, so the field keeps one name whatever is
     // wrong with it: "Phone", never "Phone Enter a full phone number".
-    <div className="field">
+    <div className={hint ? "field hinted" : "field"}>
       <label>
         {label}
         <input {...input} {...note.control} />
@@ -59,7 +60,7 @@ type LongFieldProps = Noted & TextareaHTMLAttributes<HTMLTextAreaElement>;
 export function LongField({ label, error, hint, ...area }: LongFieldProps) {
   const note = useNote(error, hint);
   return (
-    <div className="field wide">
+    <div className={hint ? "field wide hinted" : "field wide"}>
       <label>
         {label}
         <textarea rows={4} {...area} {...note.control} />

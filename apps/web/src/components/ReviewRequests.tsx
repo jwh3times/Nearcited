@@ -121,7 +121,7 @@ function TurnOn({
       }}
     >
       <div className="set-fields">
-        <div className="field">
+        <div className="field hinted">
           <label>
             {REVIEW_WORDS.site}
             <select value={chosen.site} onChange={(event) => setSite(event.target.value)}>
