@@ -16,20 +16,20 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   `gh pr update-branch <n>`, wait for its checks to pass again (about five minutes), then merge.
   Merge it once the previous merge's stamp commit, `chore(release): v<x.y.z> [skip ci]`, is on
   `main` (`git log -1 origin/main`): an update made before it lands leaves the PR behind again.
-- **A Dependabot PR only Dependabot has pushed to catches up with `@dependabot rebase`**, never
+- **A Dependabot PR with only Dependabot's commits catches up with `@dependabot rebase`**, never
   `gh pr update-branch` or a merge of `main`: a merge commit pushed to its branch stops Dependabot
   from rebasing it later. Comment `gh pr comment <n> --body "@dependabot rebase"`, wait for the head
   sha to change and CI to rerun, then merge. It writes no fragment, and its merge gets a section from
   its PR title. The one exception, when Dependabot answers no command, is the maintainer's to choose
   (below).
-- **A Dependabot PR someone else has pushed to catches up with `gh pr update-branch <n>`**, never
-  `@dependabot rebase`. Tell the cases apart by the PR's commits
+- **A Dependabot PR carrying someone else's commit catches up with `gh pr update-branch <n>`**,
+  never `@dependabot rebase`. Tell the cases apart by the PR's commits
   (`gh pr view <n> --json commits`): one not authored by `dependabot[bot]`, such as a fix pushed to
   the branch (#239, `docs/agents/dependabot.md`) or a merge of `main`, means Dependabot no longer
-  rebases the PR, and a rebase or `@dependabot recreate` rebuilds the branch from Dependabot's own
-  commit and drops that fix. Updating cannot clear a conflict, which GitHub refuses. If such a PR
+  rebases the PR, and `@dependabot recreate` rebuilds the branch from Dependabot's own commit,
+  overwriting those commits. Updating cannot clear a conflict, which GitHub refuses. If such a PR
   conflicts or has gone red, the maintainer posts `@dependabot recreate`, and the fix is pushed
-  again onto the recreated branch (the `dependabot` skill's step 8).
+  again onto the recreated branch (the `dependabot` skill's "Push a known fix").
 - **`@dependabot rebase` can go unanswered.** Dependabot reacts to a command it takes within about a
   minute; with no reaction after a few minutes, post it once more. Whether a command started
   anything shows in `gh run list --event dynamic`, where a Dependabot job is listed as
@@ -127,11 +127,11 @@ environment, so a missing variable is no safeguard.
 
 `gh pr comment <n> --body "@dependabot rebase"` — never `gh pr update-branch`, whose merge commit
 stops Dependabot from rebasing the PR later (see "Merging" above). This holds only while every
-commit on the PR is Dependabot's: a PR someone else has pushed a fix to catches up with
-`gh pr update-branch <n>` instead, since a rebase would drop the fix, and if it conflicts or has gone
-red the maintainer posts `@dependabot recreate` and the fix is pushed again. When Dependabot answers
-no command, `gh pr update-branch <n>` is the maintainer's fallback for that PR: ask first, and merge
-as soon as the required checks pass on the new head.
+commit on the PR is Dependabot's: one carrying someone else's commit catches up with
+`gh pr update-branch <n>` instead, and goes to `@dependabot recreate` from the maintainer once it
+conflicts or has gone red. When Dependabot answers no command, `gh pr update-branch <n>` is the
+maintainer's fallback for that PR: ask first, and merge as soon as the required checks pass on the
+new head.
 
 ## Deploys
 
