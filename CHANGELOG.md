@@ -14,6 +14,18 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.102] - 2026-12-10
+
+### Changed
+
+- `docs/agents/merging.md` no longer tells every Dependabot pull request to catch up with
+  `@dependabot rebase`. That still holds for one carrying only Dependabot's commits. One carrying
+  someone else's commit, a fix pushed to its branch or a merge of `main`, catches up with
+  `gh pr update-branch <n>`: Dependabot no longer rebases it, and `@dependabot recreate` would
+  overwrite the fix. If such a pull request conflicts or goes red, the maintainer posts
+  `@dependabot recreate` and the fix is pushed again, as the `land` and `dependabot` skills already
+  say (#348).
+
 ## [1.7.101] - 2026-12-09
 
 ### Fixed
@@ -1391,7 +1403,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.101...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.102...HEAD
+[1.7.102]: https://github.com/jwh3times/Nearcited/compare/v1.7.101...v1.7.102
 [1.7.101]: https://github.com/jwh3times/Nearcited/compare/v1.7.100...v1.7.101
 [1.7.100]: https://github.com/jwh3times/Nearcited/compare/v1.7.99...v1.7.100
 [1.7.99]: https://github.com/jwh3times/Nearcited/compare/v1.7.98...v1.7.99
