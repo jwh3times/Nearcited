@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.109] - 2026-12-13
+
+### Security
+
+- The release GitHub App's private key, `RELEASE_APP_PRIVATE_KEY`, moves from a repository secret,
+  which a workflow on any branch could read, to an environment secret of `release`, whose
+  deployment-branch policy admits only `main`. The Version workflow's job declares
+  `environment: release` to read it; the workflow's header and README "Repository automation" say
+  where the key lives and why.
+
 ## [1.7.108] - 2026-12-13
 
 ### Changed
@@ -1439,7 +1449,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.108...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.109...HEAD
+[1.7.109]: https://github.com/jwh3times/Nearcited/compare/v1.7.108...v1.7.109
 [1.7.108]: https://github.com/jwh3times/Nearcited/compare/v1.7.107...v1.7.108
 [1.7.107]: https://github.com/jwh3times/Nearcited/compare/v1.7.106...v1.7.107
 [1.7.106]: https://github.com/jwh3times/Nearcited/compare/v1.7.105...v1.7.106
