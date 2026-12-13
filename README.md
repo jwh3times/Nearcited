@@ -1058,8 +1058,11 @@ answers 503 `drafts_unavailable`, except for a test organization, whose drafts a
   ([ADR 0034](docs/adr/0034-a-merges-changelog-section-is-written-when-it-is-tagged.md)). The
   release line is the root `package.json`'s `version`; each merge on the line counts the build up by
   one. The App's client ID is the repository variable `RELEASE_APP_CLIENT_ID` and its private key
-  the secret `RELEASE_APP_PRIVATE_KEY`. When `main` moves during a run, the run still succeeds and
-  tags nothing, its merge deploys, and the next run tags it.
+  the secret `RELEASE_APP_PRIVATE_KEY`, an environment secret of the `release` environment, which
+  the job declares. The environment's deployment-branch policy admits only `main`, so a workflow on
+  another branch cannot read the key, as it could a repository secret; the environment, its policy
+  and the secret are set in repository settings, not in code. When `main` moves during a run, the
+  run still succeeds and tags nothing, its merge deploys, and the next run tags it.
 - **Deploy** (`.github/workflows/deploy.yml`) runs when Version succeeds, and by hand. After a
   merge it deploys the merge the Version run was for, not the stamp commit, though GitHub lists the
   run under the stamp commit's SHA; run by hand, it deploys the tip of the branch it runs on, on
