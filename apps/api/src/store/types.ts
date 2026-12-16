@@ -299,8 +299,7 @@ export interface ZoneMatch {
  * connection, or made up for sample data.
  */
 export type CountsRead =
-  | { from: string; to: string; connection_id: string }
-  | { from: string; to: string; sample: true };
+  { from: string; to: string; connection_id: string } | { from: string; to: string; sample: true };
 
 /** A location's fetches as the database adds them up, before the page is told where from. */
 export type AddedFetches = Pick<LocationFetches, "days" | "pages" | "other_pages" | "read_through">;
@@ -436,8 +435,7 @@ export type ClosingProgress = Partial<
  * organization's.
  */
 export type ClosingAsked =
-  | { closing_id: string }
-  | { refused: "owners_only" | "not_closable" | "name_mismatch" };
+  { closing_id: string } | { refused: "owners_only" | "not_closable" | "name_mismatch" };
 
 /** A page served on an answer subdomain, as the worker reads it. */
 export interface HostedPage {
