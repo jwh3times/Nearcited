@@ -2708,16 +2708,17 @@ organization's rows by writing to them: the routes answer 404 for an update or d
 
 The operator's view is `/operator` in the web app, served by `GET /api/operator/overview` and
 `GET /api/operator/organizations/:organizationId`, plus `GET /api/operator/accounts` and
-`GET /api/operator/audits`, all 404 to anyone who is not the operator. It
+`GET /api/operator/audits`, all 401 without a sign-in and 404 to other signed-in users. It
 reads through the request's store, never the secret key. A list it reads across every
 organization (the week's scans, say, or every location) is read a page at a time, because the
 database's API answers with at most 1,000 rows and says nothing about the rest (see "Limits to
 design around"). `buildOperatorOverview` in
-`packages/shared/src/operator.ts` decides what needs attention over the last seven days, and never
-counts a test organization. The Organizations table reads `latest_organization_scans()` as the operator.
+`packages/shared/src/operator.ts` decides what needs attention and never counts a test organization.
+The Organizations table reads `latest_organization_scans()` as the operator.
 It shows each organization's newest scan across its locations, even a failure older than a week.
-"Never" means there is no scan. The attention list and failure counts still cover only the week.
-One of its items, `action_untold`, is a line for each organization held
+"Never" means there is no scan. Only failures from the last seven days count toward the weekly
+total or appear as failed scans in Needs attention. Other items can stay on that list for longer.
+One of them, `action_untold`, is a line for each organization held
 (see "Actions"). Reading through a customer's account (`/operator/o/:organizationId/...`)
 reuses the Locations and location pages with every control that changes something hidden.
 
