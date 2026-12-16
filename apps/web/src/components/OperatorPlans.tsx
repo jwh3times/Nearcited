@@ -42,10 +42,7 @@ const NUMBERS: { name: NumberField; label: string; hint: string }[] = [
   },
 ];
 type NumberField =
-  | "max_queries_per_location"
-  | "assistants"
-  | "scan_every_days"
-  | "max_manual_scans_per_month";
+  "max_queries_per_location" | "assistants" | "scan_every_days" | "max_manual_scans_per_month";
 
 /**
  * Fewer prompts, fewer assistants, slower scans, fewer scans by hand, no report, or an allowance
