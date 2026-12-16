@@ -48,8 +48,8 @@ Read the install output for unmet peers against the same install on `main`.
 
 ## Grounding facts
 
-- `version.yml` and `deploy.yml` run only on `main`, after a merge (`push` to `main`, and
-  `workflow_run` of Version). A pull request's CI never runs them, so a green PR says nothing
+- `version.yml` runs on a push to `main`. Deploy follows Version (`workflow_run`) and can also
+  run by hand (`workflow_dispatch`) on the tip of the chosen branch. A pull request's CI never runs them, so a green PR says nothing
   about the steps only they hold: `actions/create-github-app-token@v3` (`version.yml`),
   `1password/load-secrets-action@v5` and the checkout of the private companion with `ssh-key`
   (`deploy.yml`), and the Supabase CLI's `db push --remote ... --dry-run` and `--yes`

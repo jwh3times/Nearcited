@@ -55,6 +55,21 @@ leaves the `wrangler` processes running, and a new runtime is soon listening on 
   Workers runtime crashed unexpectedly and is being restarted"), and the restarted runtime stopped
   answering. Stop it, build, then start it again.
 
+## Running tests on Windows
+
+In Git Bash the `npx vitest` and `npx tsc` shims can pass Node a path under
+`/proc/cygdrive/` that it cannot open. From a package folder use
+`node node_modules/vitest/vitest.mjs run <file>` and `node ../../node_modules/typescript/bin/tsc`.
+
+The Windows clipboard can return CRLF for a request copied with LF. In `asking.spec.ts` the
+two tests that compare the whole request to send can fail on that difference alone.
+
+## Checking phone layouts
+
+In every `@phone` test measure sideways overflow with
+`document.documentElement.scrollWidth - document.documentElement.clientWidth`.
+On an emulated phone `window.innerWidth` can grow with overflowing content and hide the spill.
+
 ## Looking at a page without a browser session
 
 Two ways to screenshot a page of the web app headlessly on Windows. To see a signed-in page or a
@@ -150,7 +165,7 @@ the deployment with the local key and fails with 401 "Invalid API key".
 already there alone (`scripts/local-env.mjs`). An `apps/api/.dev.vars` written before the example
 had the line has no key, and every browser test that connects something fails in its setup with
 503 `connections_unavailable` ("Nothing can be connected here: this deployment has no key to keep
-a sign-in with."): the four in `actions.spec.ts` and "connects a sample account…" in
+a sign-in with."): the tests in `actions.spec.ts` and "connects a sample account…" in
 `connections.spec.ts`.
 
 - Never `--force` it: that rewrites every env file with a new key (`docs/agents/workspace.md`).

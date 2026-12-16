@@ -1,33 +1,30 @@
 # Test proof
 
 How `test-prover` runs one test on its own here, and how it tells a run that tested nothing from a
-pass. `pnpm` is not always on `PATH` (`docs/agents/workspace.md`), so the commands run each
-package's own Vitest through `npx`.
+pass. See [local runs](local-runs.md#running-tests-on-windows) for the Git Bash shim trap.
 
 ## Test commands
 
-- `apps/api/`: `test/**/*.test.ts`. One file: `npx vitest run <file>`; one test:
-  `npx vitest run <file> -t "<name>"`. Worktree: link `node_modules` and `apps/api/node_modules`.
-  `test/supabase-store.integration.test.ts` is not run here: it needs Postgres and PostgREST with
-  `POSTGREST_URL` set (CI's **Store against Postgres and PostgREST** job), and without them skips
-  every test.
-- `apps/web/`: `test/**/*.test.ts`. One file: `npx vitest run <file>`; one test:
-  `npx vitest run <file> -t "<name>"`. Worktree: link `node_modules` and `apps/web/node_modules`.
-- `apps/pages/`: `test/**/*.test.ts`. One file: `npx vitest run <file>`; one test:
-  `npx vitest run <file> -t "<name>"`. Worktree: link `node_modules` and `apps/pages/node_modules`.
-- `packages/shared/`: `test/**/*.test.ts`. One file: `npx vitest run <file>`; one test:
-  `npx vitest run <file> -t "<name>"`. Worktree: link `node_modules` and
-  `packages/shared/node_modules`.
-- `packages/db/`: `test/**/*.test.ts`, the row-level security tests, each loading the migrations
-  into an in-process Postgres. One file: `npx vitest run <file>`; one test:
-  `npx vitest run <file> -t "<name>"`. Worktree: link `node_modules` and
-  `packages/db/node_modules`; `test/private-tuning.test.ts` also needs `private` linked, and skips
-  without it, which reads as `zero-match`, not proven.
-- repo root: `scripts/*.test.mjs`. One file: `node --test <file>`; one test:
-  `node --test --test-name-pattern="<name>" <file>`. Worktree: link `node_modules`.
-- `apps/e2e/`: the Playwright browser tests and the smoke test are not run here: they need the
-  local Supabase stack, the env files from `pnpm local:env` and an installed browser, or a deployed
-  stack and its `E2E_*` and `TEST_ACCOUNT_*` values.
+- From `apps/api/`, `apps/web/`, `apps/pages/`, `packages/shared/` or `packages/db/`, run
+  `node node_modules/vitest/vitest.mjs run <file>` for a file under `test/`. For one test use
+  `node node_modules/vitest/vitest.mjs run <file> -t "<name>"`.
+- The API's `test/supabase-store.integration.test.ts` skips without Postgres, PostgREST and
+  `POSTGREST_URL`. Follow [the integration setup](local-runs.md#the-store-integration-test).
+  Database tests use in-process Postgres. The database's `test/private-tuning.test.ts` needs
+  the companion linked at `private`. A skip proves nothing.
+- From the root use `node --test <file>` for `scripts/*.test.mjs` or
+  `node --test --test-name-pattern="<name>" <file>` for one test.
+- In a scratch worktree with **no linked dependency folders**, run
+  `pnpm install --frozen-lockfile` at its root. This gives the API, web, Pages and database
+  their own links to the worktree's `packages/shared`. Linking the checkout's package
+  `node_modules` instead would hide mutations to shared code. Never install through those links.
+- Browser tests need a local Supabase stack and Chromium. In the worktree run `pnpm local:env`
+  for the local env files. Unset `CI` and all `E2E_*` variables and start with the project's
+  [ports](local-runs.md#ports) free so Playwright cannot reuse another checkout's servers.
+  From `apps/e2e/` run `pnpm exec playwright test <file> --project=desktop -g "<name>"`
+  (use `--project=phone` for `@phone`). Playwright builds the web app and starts the worktree's
+  Worker on 8787 and Vite on 5573. The smoke test needs a deployment and its `E2E_*` and
+  `TEST_ACCOUNT_*` values and runs separately.
 
 In every Vitest command, `<name>` is the test's own name, the string its `test` or `it` call is
 given, without the `describe` names around it: under Vitest 5.1.2,

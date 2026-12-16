@@ -128,7 +128,7 @@ POST /api/locations/:id/scans          cron
 **The schedule takes a location once it is due.** `location_due_at()` says when: at once for a
 location never scanned, otherwise once its last scan is the organization's `scan_every_days` less 4
 hours old. It is null when no scheduled run would scan it: the location is paused by its plan, has
-no active prompt, or its organization is closing. The daily run starts at 09:00 UTC, which
+no active prompt or keyword, or its organization is closing. The daily run starts at 09:00 UTC, which
 `daily_scan_time()` says too; a test in `packages/db` fails when it and the cron in
 `apps/api/wrangler.jsonc` differ. That run takes, through `locations_due_for_scan`, each location
 whose due time has passed and that has no scan queued or running from the last six hours, those
@@ -333,11 +333,11 @@ sample. The product reports and scores over a window instead (`SCAN_WINDOW`, sev
 - **The score averages each cell over its own shown checks, then averages the cells.** A cell with no
   shown check is left out, and when nothing is left the score is null. A prompt added
   yesterday counts as much as one tracked all week.
-- **The newest scan decides which cells exist.** A retired prompt, or a surface no longer
-  checked, drops out of the rate at once. A scan that asked only retired prompts adds nothing,
+- **The newest scan decides which cells exist.** An inactive prompt (retired by its owner or set aside by the plan), or a surface no longer
+  checked, drops out of the rate at once. A scan that asked only inactive prompts adds nothing,
   and the number of scans the page reports (`scansCounted`) leaves it out.
 - **Prompts are retired, never deleted.** Deleting one would delete every result recorded for
-  it. A retired prompt is not scanned; restoring it brings its earlier results back into the
+  it. Scans skip inactive prompts. Restoring one brings its earlier results back into the
   window where they still fall inside it. Members have no delete permission on the table.
 - **The window counts scans, not days.** It works unchanged whatever the organization's cadence.
 - **Sample scans and real scans never share a window.** Each scan records `sample_data` when the
@@ -916,7 +916,7 @@ and never what to do, and no model writes one.
   the window and the location's alerts that are not cleared (`listAlerts`). A drop is cleared as
   `named_again` when a check from a scan after the one that raised it names the business (any
   scan in the window, once the one that raised it has left), and as `not_tracked` when the newest
-  scan has no cell for it: its prompt is retired or its surface is no longer checked. A drop is
+  scan has no cell for it: its prompt is retired or set aside, or its surface is no longer checked. A drop is
   never cleared by age. A phone number is cleared as `no_longer_given` when no answer in the
   window gives it (one answer is enough to keep it, though two scans were needed to raise it), as
   `now_on_file` when it has become the number on file, and as `not_tracked` when the location has
@@ -952,8 +952,8 @@ and never what to do, and no model writes one.
   `cleared_told_at` are the worker's bookkeeping, and no route sends them. An alert is deleted
   with its location.
 - **What the page shows.** `GET /api/locations/:id` returns `alerts`: those not cleared, not
-  dismissed and, for a drop, not about a prompt retired since the last scan, newest first. The next
-  scan clears a drop on a retired prompt; one on a surface that is no longer checked shows until
+  dismissed and, for a drop, not about a prompt retired or set aside since the last scan, newest first. The next
+  scan clears a drop on an inactive prompt. One on a surface that is no longer checked shows until
   it does. The Overview tab lists them under "Alerts", above "What to do next". The drops one scan
   raised on one surface are one card (`groupAlerts`), because a surface that stops naming the
   business does so for every prompt at once; a first sighting and a phone number each stand alone.
@@ -990,7 +990,7 @@ and never what to do, and no model writes one.
   still open. An organization whose plan sends no report, or a deployment with no Resend key, tells
   no one of an alert, and the alerts still open go in its first report once it can send one.
 - **What is not told.** An alert a member dismissed before it was sent. That a dismissed alert
-  ended, even one the owners had been told of. That a drop ended because its prompt was retired
+  ended, even one the owners had been told of. That a drop ended because its prompt was retired or set aside
   or its surface is no longer checked (`not_tracked`), that a first sighting is old news
   (`old_news`), or that a phone number is no longer given or is now the one on file
   (`no_longer_given`, `now_on_file`, `not_tracked`). A drop that began and ended between two
@@ -1003,7 +1003,7 @@ and never what to do, and no model writes one.
 ## Shareable audits
 
 An audit is a one-off report for a business with no account (`packages/shared/src/audit.ts`). It
-exists so a prospect can be shown a measurement without waiting for a window of daily scans to
+exists so a prospect can be shown a measurement without waiting for a window of scheduled scans to
 fill.
 
 ```
@@ -1507,7 +1507,9 @@ five can break or pause in practice.
   review sites where the location's listing gives a review form, which today is Google's review
   link, a BBB profile and a Trustpilot page, each with the link a customer would be sent and how
   many answers in the scan window cited it, the one cited most first, which the card chooses to
-  start with; generated and real results never share the window. Turning them on approves the
+  start with. Generated and real results never share the window. With `no_site`, a member can
+  add a listing here without a task. The card uses the same listing route and checks that the
+  address gives a direct review link before saving it. Turning them on approves the
   wording, which is composed by rule (`reviewRequestEmail`): the request to send (see "Tasks"), then
   a line saying Nearcited sends it for the business and a reply goes to the business, then a line to
   opt out with. It is not kept, and nobody edits it. Who turned them on, and when, is the
@@ -2712,10 +2714,10 @@ organization (the week's scans, say, or every location) is read a page at a time
 database's API answers with at most 1,000 rows and says nothing about the rest (see "Limits to
 design around"). `buildOperatorOverview` in
 `packages/shared/src/operator.ts` decides what needs attention over the last seven days, and never
-counts a test organization. Its list of organizations gives each one's last scan: the newest of the
-week's scans, or, with none that recent, the last that succeeded, read from its locations'
-`last_scanned_at` (which only `complete_scan()` sets), so "Never" means no scan of it ever went
-through. One of its items, `action_untold`, is a line for each organization held
+counts a test organization. The Organizations table reads `latest_organization_scans()` as the operator.
+It shows each organization's newest scan across its locations, even a failure older than a week.
+"Never" means there is no scan. The attention list and failure counts still cover only the week.
+One of its items, `action_untold`, is a line for each organization held
 (see "Actions"). Reading through a customer's account (`/operator/o/:organizationId/...`)
 reuses the Locations and location pages with every control that changes something hidden.
 

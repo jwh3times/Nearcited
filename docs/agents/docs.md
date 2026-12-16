@@ -35,9 +35,23 @@
     (`apps/web/src/components/*Tab.tsx` and the components they use, such as `Quote.tsx`;
     `apps/web/src/lib/`, such as `answers.ts`): "How it works", where it describes that tab, and
     the `apps/web` and `apps/e2e` lists under Tests, which say what each part is tested for.
+  - what a page or component shows or says changes (`apps/web/src/pages/*.tsx`, including
+    `Locations.tsx`, or `apps/web/src/components/*.tsx`, including `LocationHeader.tsx`).
+    Check "How it works" and the matching sections of `docs/architecture.md`.
+  - a browser or smoke test changes in `apps/e2e/tests/` or `apps/e2e/smoke/`. Check Tests
+    under `apps/e2e`.
+  - a page task, its draft or its publishing changes (`packages/shared/src/pages.ts`,
+    `apps/api/src/actions/`, `apps/api/src/drafts/`, `apps/api/src/tasks.ts`). Check "How it works"
+    and the API rows for `POST /api/locations/:locationId/tasks/:taskId/draft` and
+    `GET /api/locations/:id` (`page_tasks`).
 - `docs/architecture.md` — developers: how a scan flows, failure handling, tenancy, Worker limits,
   known gaps, open product questions, and how each provider bills a check (a vendor's published
   rate may be quoted; never what a check was measured to use or cost). **When:**
+  - a page task, its draft or its publishing changes (files above). Check "Tasks", "Actions"
+    and "Drafts".
+  - what reads `next_scan_at` or how the app explains scan timing changes
+    (`apps/web/src/lib/location-tiles.ts`, `location.ts`, `overview.ts`). Check "How a scan runs"
+    where it names those readers.
   - who can read or write a row, or a usage cap, changes (`supabase/migrations/`): Tenancy;
   - scan behaviour changes (`apps/api/src/scans/`, `apps/api/src/index.ts`, the queue or cron
     settings in `apps/api/wrangler.jsonc`): "How a scan runs", its failure handling, "Limits to
@@ -94,7 +108,10 @@
   **When:** one of those changes; the PR template's first line follows the shared flow's linking
   rule.
 - `docs/agents/merging.md`, `docs/agents/local-runs.md` — from open PR to finished merge and
-  deploy, including Dependabot and production steps; the development machine's traps. **When:** a
+  deploy and the development machine's traps. `land` reads `merging.md` for Dependabot catch-up
+  and Deploys and uses the defaults for Merge command, Catch-up and Release workflow.
+  **When:** the trigger, checkout ref or deployment of `deploy.yml` or `version.yml` changes,
+  the Dependabot catch-up command changes, a
   merge, deploy or local-run lesson is learned that no check enforces, or a command they quote
   changes; a host port is set or reserved anywhere (`supabase/config.toml`, a `package.json` `dev`
   script, `vite.config.ts`, `.github/workflows/ci.yml`): `local-runs.md` "Ports".
@@ -154,6 +171,14 @@ or how models compared on cost (a provider's published rate is public; a recorde
 test carries made-up usage numbers); any real customer's or prospect's name, audit output or
 outreach; security review findings and exploit-level detail; deployment runbooks and resource
 names; the companion's name or locator, and any reference to a private issue; key values.
+
+## Docs validation
+
+`node scripts/check-docs.mjs`
+
+## Generated-config check
+
+`node scripts/sync-agents.mjs --check && node scripts/check-skills.mjs`
 
 ## Drift probes
 
