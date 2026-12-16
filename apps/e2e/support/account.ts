@@ -166,12 +166,9 @@ export async function withDrafts(organizationId: string, each: number): Promise<
 }
 
 /**
- * Turns a location's review requests on, asking for reviews on its BBB listing. No plan includes
- * them yet, so the organization is given them as a plan would, and the location the time zone a
- * request is sent by. Local stack only.
+ * Makes review requests available without adding a listing or turning them on. Local only.
  */
-export async function withReviewRequests(
-  account: Account,
+export async function allowReviewRequests(
   organizationId: string,
   locationId: string,
 ): Promise<void> {
@@ -184,6 +181,14 @@ export async function withReviewRequests(
     "PATCH",
   );
   await asWorker(`locations?id=eq.${locationId}`, { time_zone: "America/New_York" }, "PATCH");
+}
+
+export async function withReviewRequests(
+  account: Account,
+  organizationId: string,
+  locationId: string,
+): Promise<void> {
+  await allowReviewRequests(organizationId, locationId);
   await api(account, "PUT", `/locations/${locationId}/listings/bbb.org`, {
     url: "https://www.bbb.org/us/nc/raleigh/profile/pizza/joes-pizza-0593-1234",
   });

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
   type Account,
+  allowReviewRequests,
   api,
   createAccount,
   onPlan,
@@ -291,6 +292,53 @@ test("deletes the location only once its dialog says everything that goes and is
   await expect(page.getByRole("region", { name: "Across every location" })).toHaveCount(0);
   const left = await api<unknown[]>(account, "GET", `/organizations/${organizationId}/locations`);
   expect(left).toHaveLength(0);
+});
+
+test("adds a Google listing in Settings without a review task and turns requests on", async ({
+  page,
+}) => {
+  await allowReviewRequests(organizationId, locationId);
+  const detail = await api<{ tasks: { listing: { site: string } | null }[] }>(
+    account,
+    "GET",
+    `/locations/${locationId}`,
+  );
+  expect(detail.tasks.some((task) => task.listing?.site === "google.com")).toBe(false);
+  await signIn(page, account, `${locationPath}?tab=settings`);
+  const card = page.getByRole("region", { name: "Review requests", exact: true });
+  const site = card.getByLabel("Review site");
+  await expect(site.locator("option")).toHaveText(["BBB", "Google", "Trustpilot"]);
+  await site.selectOption("bbb.org");
+  await card.getByLabel("Your listing on bbb.org").fill("https://www.bbb.org/us/nc/raleigh");
+  await card.getByRole("button", { name: "Save the listing" }).click();
+  await expect(card.getByText(/Use the full address of your business profile/)).toBeVisible();
+  await site.selectOption("google.com");
+  await expect(card.getByLabel("Your review link from Google")).toHaveValue("");
+  await card
+    .getByLabel("Your review link from Google")
+    .fill("https://g.page/r/CZx1AbCdEfGhEAE/review");
+  await card.getByRole("button", { name: "Save the link" }).click();
+  await expect(card.getByLabel("Site to ask for")).toHaveValue("google.com");
+  await card.getByRole("checkbox").check();
+  await card.getByRole("button", { name: "Approve the wording and turn on" }).click();
+  await expect(card.getByText("On", { exact: true })).toBeVisible();
+});
+
+test("aligns the sample banner with the logo", async ({ page }) => {
+  await signIn(page, account, locationPath);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 880 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const logo = await page.getByRole("link", { name: "Nearcited, all locations" }).boundingBox();
+      const start = await page.locator(".sample-banner").evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelector("span") ?? element);
+        return range.getBoundingClientRect().left;
+      });
+      expect(start).toBeCloseTo(logo?.x ?? -1, 0);
+    }
+  }
 });
 
 test("turns review requests off only once their dialog is answered", async ({ page }) => {
@@ -619,7 +667,7 @@ test("opens the menu on a phone, and stacks the tables @phone", async ({ page })
   );
   await expect(page.getByRole("link", { name: "Account settings" })).toBeHidden();
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });

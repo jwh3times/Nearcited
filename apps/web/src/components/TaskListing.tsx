@@ -1,4 +1,10 @@
-import { type TaskListing as Held, readListing, type Task } from "@nearcited/shared";
+import {
+  asksForReviewLink,
+  type TaskListing as Held,
+  readListing,
+  reviewForm,
+  type Task,
+} from "@nearcited/shared";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
@@ -37,9 +43,10 @@ export function TaskListing({ task, locationId, readOnly, onChanged }: TaskListi
 
 interface ListingProps extends Omit<TaskListingProps, "task"> {
   listing: Held;
+  requireForm?: boolean;
 }
 
-function Listing({ listing, locationId, readOnly, onChanged }: ListingProps) {
+export function Listing({ listing, locationId, readOnly, onChanged, requireForm }: ListingProps) {
   const { site, url } = listing;
   const sent = sentLink(listing);
   const words = askWords(site);
@@ -66,6 +73,10 @@ function Listing({ listing, locationId, readOnly, onChanged }: ListingProps) {
     event.preventDefault();
     // The same rule the API holds to, so what is wrong is said before anything is sent.
     const read = readListing(site, pasted);
+    if (requireForm && "url" in read && !asksForReviewLink(site) && !reviewForm(site, read.url)) {
+      setProblem("Use the full address of your business profile so we can find its review form.");
+      return;
+    }
     setProblem("problem" in read ? read.problem : undefined);
     if ("url" in read) save.mutate(read.url);
   }

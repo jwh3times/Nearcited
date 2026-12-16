@@ -144,7 +144,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
       </header>
       {sampleData && (
         <p className="sample-banner">
-          Scans are returning generated sample data, not real measurements.
+          <span>Scans are returning generated sample data, not real measurements.</span>
         </p>
       )}
 

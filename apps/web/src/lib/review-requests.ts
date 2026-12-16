@@ -116,7 +116,7 @@ export function barNote(bar: ReviewRequestsBar): string {
     case "confidential":
       return "Review requests are not offered to a business whose list of customers is confidential, such as a clinic, a law firm or a financial adviser.";
     case "no_site":
-      return "Add this location's listing on Google, BBB or Trustpilot first, from a review task, so there is a review form to send customers to.";
+      return "Add a listing for this location so customers can go straight to its review form.";
   }
 }
 

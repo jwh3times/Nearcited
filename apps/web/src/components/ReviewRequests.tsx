@@ -7,12 +7,15 @@ import {
   type ReviewRequestSettings,
   type ReviewSite,
   siteName,
+  sitesOfKind,
+  supportsReviewRequests,
 } from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { formatDay } from "../lib/billing";
 import { useCopy } from "../lib/copy";
+import { locationKey } from "../lib/locations";
 import {
   barNote,
   droppedNote,
@@ -27,6 +30,7 @@ import {
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
+import { Listing } from "./TaskListing";
 
 interface ReviewRequestsProps {
   location: Location;
@@ -75,7 +79,12 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
           <Receipts location={location} readOnly={readOnly} />
         </>
       ) : barred ? (
-        <p>{barNote(barred)}</p>
+        <>
+          <p>{barNote(barred)}</p>
+          {barred === "no_site" && !readOnly && (
+            <AddListing key={location.id} locationId={location.id} />
+          )}
+        </>
       ) : readOnly ? null : !canManage ? (
         <p>{REVIEW_WORDS.onlyManagers}</p>
       ) : (
@@ -83,6 +92,40 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
       )}
       <ErrorNote error={found.error} />
     </section>
+  );
+}
+
+const reviewSites = sitesOfKind("reviews").filter(supportsReviewRequests);
+
+function AddListing({ locationId }: { locationId: string }) {
+  const queryClient = useQueryClient();
+  const [site, setSite] = useState("google.com");
+  return (
+    <div className="set-inner">
+      <label className="field">
+        Review site
+        <select value={site} onChange={(event) => setSite(event.target.value)}>
+          {reviewSites.map((host) => (
+            <option key={host} value={host}>
+              {siteName(host)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Listing
+        key={site}
+        listing={{ site, url: null, review_url: null }}
+        locationId={locationId}
+        readOnly={false}
+        requireForm
+        onChanged={() =>
+          Promise.all([
+            queryClient.invalidateQueries({ queryKey: locationKey(locationId) }),
+            queryClient.invalidateQueries({ queryKey: reviewRequestsKey(locationId) }),
+          ])
+        }
+      />
+    </div>
   );
 }
 
