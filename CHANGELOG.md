@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.115] - 2026-12-15
+
+### Fixed
+
+- When review requests need a listing, a member can add a Google review link, BBB profile or
+  Trustpilot page in Settings even if the location has no review task for that site.
+- The operator's Organizations table shows the latest scan even when it failed more than a week
+  ago. An older success no longer hides the failure.
+- On wide screens the sample data notice lines up with the logo in the app bar.
+
 ## [1.7.114] - 2026-12-15
 
 ### Changed
@@ -1479,7 +1489,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.114...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.115...HEAD
+[1.7.115]: https://github.com/jwh3times/Nearcited/compare/v1.7.114...v1.7.115
 [1.7.114]: https://github.com/jwh3times/Nearcited/compare/v1.7.113...v1.7.114
 [1.7.113]: https://github.com/jwh3times/Nearcited/compare/v1.7.112...v1.7.113
 [1.7.112]: https://github.com/jwh3times/Nearcited/compare/v1.7.111...v1.7.112
