@@ -2472,6 +2472,19 @@ export function createSupabaseStore(
       return counts;
     },
 
+    async listLatestOrganizationScans() {
+      const data = await every("List latest organization scans", (from, to, first) =>
+        db
+          .rpc("latest_organization_scans", {}, counted(first))
+          .order("organization_id")
+          .range(from, to),
+      );
+      return ScanSchema.pick({ status: true, created_at: true })
+        .extend({ organization_id: z.string() })
+        .array()
+        .parse(data);
+    },
+
     async listScansSince(since) {
       // Read oldest first, so a scan made meanwhile lands past the end, and handed back newest
       // first as it is used.

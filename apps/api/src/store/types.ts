@@ -958,6 +958,8 @@ export interface Store {
   countActiveQueries(): Promise<Record<string, number>>;
   /** Scans created since `since`, an ISO timestamp, each with the on-page check it made. */
   listScansSince(since: string): Promise<OperatorScan[]>;
+  /** Only the operator reads the latest scan per organization, whatever its age. */
+  listLatestOrganizationScans(): Promise<OperatorFacts["latestScans"]>;
   /** Every audit, newest first, with the token that makes its link. */
   /**
    * What was used at the providers since `since` (an ISO timestamp), added up by calendar month

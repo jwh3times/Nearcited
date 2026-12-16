@@ -35,6 +35,8 @@ export interface OperatorFacts {
   locations: readonly Location[];
   /** How many active prompts and keywords each location has, by location ID. */
   activePrompts: Readonly<Record<string, number>>;
+  /** The newest scan per organization, even outside the attention window. */
+  latestScans: readonly (Pick<Scan, "status" | "created_at"> & { organization_id: string })[];
   /** Recent scans of any location, in any order, each with the on-page check it made. */
   scans: readonly (Pick<
     Scan,
@@ -203,17 +205,13 @@ export function buildOperatorOverview(facts: OperatorFacts): Omit<OperatorOvervi
     }
   }
 
+  const latestByOrganization = new Map(
+    facts.latestScans.map((scan) => [scan.organization_id, scan]),
+  );
   const rows: OperatorOrganization[] = facts.organizations.map((organization) => {
     const scans = scansOf(organization.id);
     const mine = facts.locations.filter((location) => location.organization_id === organization.id);
-    const latest = scans[0];
-    // The scans read are only the last week's. Before that, a location's `last_scanned_at`, which
-    // only a scan that succeeded sets, says when it last went through.
-    const lastSucceeded = mine
-      .map((location) => location.last_scanned_at)
-      .filter((at): at is string => at !== null)
-      .sort()
-      .at(-1);
+    const latest = latestByOrganization.get(organization.id);
     return {
       id: organization.id,
       name: organization.name,
@@ -222,11 +220,7 @@ export function buildOperatorOverview(facts: OperatorFacts): Omit<OperatorOvervi
       created_at: organization.created_at,
       locations: mine.length,
       max_locations: organization.max_locations,
-      last_scan: latest
-        ? { status: latest.status, at: latest.created_at }
-        : lastSucceeded
-          ? { status: "succeeded", at: lastSucceeded }
-          : null,
+      last_scan: latest ? { status: latest.status, at: latest.created_at } : null,
       failed_7d: scans.filter(
         (scan) => scan.status === "failed" && within(scan.created_at, ATTENTION_WINDOW_MS),
       ).length,

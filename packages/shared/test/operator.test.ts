@@ -81,6 +81,7 @@ const healthy = (): Facts => ({
   organizations: [org("a")],
   locations: [location("l1", "a")],
   activePrompts: { l1: 3 },
+  latestScans: [{ organization_id: "a", status: "succeeded", created_at: ago(2) }],
   scans: [scan("l1", 2)],
   audits: [],
   untoldActions: [],
@@ -357,6 +358,7 @@ describe("the organizations list", () => {
     facts.activePrompts.l2 = 2;
     facts.scans = [scan("l1", 2), scan("l2", 3, { status: "failed", error: "x" })];
 
+    facts.latestScans.push({ organization_id: "b", status: "failed", created_at: ago(3) });
     const [first, second] = buildOperatorOverview(facts).organizations;
     expect(first).toMatchObject({
       id: "b",
@@ -376,49 +378,30 @@ describe("the organizations list", () => {
     });
   });
 
-  it("gives an organization not scanned in the last week the success its locations last had", () => {
-    const facts = healthy();
-    // A fortnightly plan between scans: nothing in the week's scans, two locations done before.
-    facts.organizations = [org("a", { scan_every_days: 14 })];
-    facts.locations = [
-      location("l1", "a", { last_scanned_at: ago(24 * 10) }),
-      location("l2", "a", { last_scanned_at: ago(24 * 12) }),
-    ];
-    facts.scans = [];
-
-    const [row] = buildOperatorOverview(facts).organizations;
-    expect(row?.last_scan).toEqual({ status: "succeeded", at: ago(24 * 10) });
-    expect(row?.failed_7d).toBe(0);
-  });
-
-  it("says never only for an organization none of whose locations has been scanned", () => {
-    const facts = healthy();
-    facts.locations = [location("l1", "a", { last_scanned_at: null })];
-    facts.scans = [];
-    expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toBeNull();
-  });
-
-  it("gives the success of a scanned location even beside one never scanned", () => {
-    const facts = healthy();
-    facts.locations = [
-      location("l1", "a", { last_scanned_at: ago(24 * 10) }),
-      location("l2", "a", { last_scanned_at: null }),
-    ];
-    facts.scans = [];
-    expect(buildOperatorOverview(facts).organizations[0]?.last_scan).toEqual({
-      status: "succeeded",
-      at: ago(24 * 10),
+  for (const prior of [null, ago(24 * 12)]) {
+    it(`shows an old failed scan ${prior ? "after a success" : "without a success"} outside the attention window`, () => {
+      const facts = healthy();
+      facts.locations = [location("l1", "a", { last_scanned_at: prior })];
+      facts.scans = [];
+      facts.latestScans = [{ organization_id: "a", status: "failed", created_at: ago(24 * 10) }];
+      const overview = buildOperatorOverview(facts);
+      expect(overview.organizations[0]).toMatchObject({
+        last_scan: { status: "failed", at: ago(24 * 10) },
+        failed_7d: 0,
+      });
+      expect(overview.attention.some((item) => item.kind === "scan_failed")).toBe(false);
     });
-  });
+  }
 
-  it("reads an organization's last success from its own locations only", () => {
+  it("keeps a fortnightly success separate from an organization never scanned", () => {
     const facts = healthy();
-    facts.organizations = [org("a"), org("b")];
+    facts.organizations = [org("a"), org("b", { scan_every_days: 14 })];
     facts.locations = [
       location("l1", "a", { last_scanned_at: null }),
       location("l2", "b", { last_scanned_at: ago(24 * 10) }),
     ];
     facts.scans = [];
+    facts.latestScans = [{ organization_id: "b", status: "succeeded", created_at: ago(24 * 10) }];
     const rows = buildOperatorOverview(facts).organizations;
     expect(rows.find((row) => row.id === "a")?.last_scan).toBeNull();
     expect(rows.find((row) => row.id === "b")?.last_scan).toEqual({

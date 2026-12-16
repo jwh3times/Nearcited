@@ -57,12 +57,13 @@ operatorRoutes.use("/operator/*", async (c, next) => {
 const sinceWindow = (now: Date) => new Date(now.getTime() - ATTENTION_WINDOW_MS).toISOString();
 
 async function overview(store: Store, now: Date, strongerAssistants: readonly PlanAssistant[]) {
-  const [organizations, locations, activePrompts, scans, audits, mine, untoldActions] =
+  const [organizations, locations, activePrompts, scans, latestScans, audits, mine, untoldActions] =
     await Promise.all([
       store.listEveryOrganization(),
       store.listEveryLocation(),
       store.countActiveQueries(),
       store.listScansSince(sinceWindow(now)),
+      store.listLatestOrganizationScans(),
       store.listEveryAudit(),
       store.listOrganizations(),
       store.listUntoldActions(),
@@ -74,6 +75,7 @@ async function overview(store: Store, now: Date, strongerAssistants: readonly Pl
     locations,
     activePrompts,
     scans,
+    latestScans,
     audits,
     untoldActions,
     strongerAssistants,

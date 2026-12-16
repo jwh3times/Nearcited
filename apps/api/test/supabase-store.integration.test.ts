@@ -786,6 +786,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await aliceStore.listScansSince(new Date(Date.now() - 3_600_000).toISOString())).toEqual(
       [expect.objectContaining({ id: scan.id, status: "queued", site_check: null })],
     );
+    expect(await aliceStore.listLatestOrganizationScans()).toEqual([]);
     expect(await bobStore.listScansSince("2000-01-01T00:00:00Z")).toEqual([]);
 
     // What a scan used is the worker's to record. A member cannot, even for their own scan.
@@ -2402,6 +2403,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       ["organizations", "operator", (store) => store.listEveryOrganization()],
       ["locations", "operator", (store) => store.listEveryLocation()],
       ["active prompts", "operator", (store) => store.countActiveQueries()],
+      ["latest scans", "operator", (store) => store.listLatestOrganizationScans()],
       ["scans", "operator", (store) => store.listScansSince(since)],
       ["usage by month", "operator", (store) => store.listUsageByMonth(since)],
       ["audits", "operator", (store) => store.listEveryAudit()],
@@ -2433,6 +2435,10 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     // Four prompts, a row each, counted two to a location whichever way they were read.
     expect(Object.values(await paged.operator.countActiveQueries())).toEqual([2, 2]);
     // Newest first, as before, whichever way the pages were read.
+    const latest = await paged.operator.listLatestOrganizationScans();
+    expect(latest.filter((row) => row.organization_id === organization.id)).toEqual([
+      expect.objectContaining({ status: "queued" }),
+    ]);
     const scans = await paged.operator.listScansSince(since);
     expect(scans.map((scan) => scan.created_at)).toEqual(
       scans.map((scan) => scan.created_at).sort((a, b) => b.localeCompare(a)),
