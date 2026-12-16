@@ -87,16 +87,19 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   (`net.ipv4.ip_local_reserved_ports`) before the stack starts, and when `supabase start` fails it
   lists every socket on the block, in any state. If it comes back, read that listing in
   `gh run view <id> --log-failed`, then re-run the failed jobs once.
-- **A slow apt mirror can time out the smoke test, and slow CI's browser job.** On 2026-12-03, and
-  again for v1.7.91 on 2026-12-08, Deploy's "Smoke test the deployment" was cancelled at its
-  10-minute limit inside "Install the browser" (`playwright install --with-deps chromium`), with apt
-  fetching from `azure.archive.ubuntu.com` minutes apart; the step usually takes under 30 s. The
-  deploy job had already succeeded each time. The maintainer's `gh run rerun <id> --failed` re-ran
-  only the smoke job, which passed (in about a minute on 2026-12-08). An agent hands the maintainer
-  that command and does not run it. CI's "End-to-end in a browser" installs the browser the same
-  way: the same day it took 16 minutes on #463, most of them in that step, and passed inside its
-  20-minute limit, so read that step's time before suspecting the tests of a slow run. #464 tracks
-  making both browser installs stop waiting on the mirror (a cache, or Playwright's own image).
+- **A slow apt mirror can still delay a browser job if Chromium fails to launch.** CI's
+  "End-to-end in a browser" and Deploy's "Smoke test the deployment" share "Set up Chromium".
+  Each job caches Playwright's browser directory separately by Ubuntu release, architecture and
+  installed Playwright version. A miss downloads the headless shell and its tools. Even on a hit,
+  Playwright checks the installed revision and takes a screenshot of a blank page on the runner.
+  Only a failed probe calls `playwright install-deps chromium` and retries the probe once.
+  A cache miss alone needs no apt downloads.
+  Check the whole setup step, including restore, against the one-minute warm-run target (#464).
+  If the log shows the fallback warning, check package fetch times before blaming the tests.
+  Before the launch check, a slow `azure.archive.ubuntu.com` took most of CI's 20-minute limit
+  on #463 and exhausted the smoke job's 10 minutes on v1.7.91. When deployment succeeded and only
+  smoke timed out installing packages, give the maintainer `gh run rerun <id> --failed` for that
+  Deploy run. An agent never runs it.
 - **No pull request check runs the smoke test.** `apps/e2e/smoke/deployment.spec.ts` runs only in
   Deploy, after the release, so a class, label or phrase a change removes from the web app can
   break it unseen: #419 removed the Overview's `.score-card` class, and the smoke test after the

@@ -1,0 +1,31 @@
+name: Set up Chromium
+description: Launch the locked Playwright headless shell using the runner's libraries when possible.
+runs:
+  using: composite
+  steps:
+    - name: Identify the runner and Playwright version
+      id: browser
+      shell: bash
+      working-directory: apps/e2e
+      run: |
+        source /etc/os-release
+        version=$(pnpm exec playwright --version)
+        echo "key=$ID-$VERSION_ID-${version#Version }" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: chromium-${{ github.job }}-${{ runner.arch }}-${{ steps.browser.outputs.key }}-shell
+
+    - name: Install and launch headless Chromium
+      shell: bash
+      working-directory: apps/e2e
+      run: |
+        # Playwright skips installed revisions. Check the host even on a cache hit:
+        # the browser cache does not include the runner's shared libraries.
+        pnpm exec playwright install --only-shell chromium
+        if ! pnpm exec playwright screenshot about:blank "$RUNNER_TEMP/chromium.png"; then
+          echo "::warning::Chromium launch failed. Installing system dependencies and trying once more."
+          pnpm exec playwright install-deps chromium
+          pnpm exec playwright screenshot about:blank "$RUNNER_TEMP/chromium.png"
+        fi

@@ -166,21 +166,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Load the test account from 1Password
-        id: op
-        uses: 1password/load-secrets-action@v5
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          TEST_ACCOUNT_EMAIL: op://Nearcited/Smoke test/username
-          TEST_ACCOUNT_PASSWORD: op://Nearcited/Smoke test/password
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Install the browser
-        run: pnpm --filter @nearcited/e2e exec playwright install --with-deps chromium
+      # Use CI's launch check and apt fallback with a separate smoke browser cache.
+      - name: Set up Chromium
+        uses: ./.github/actions/setup-chromium
       # The address is read from the Worker's own config, so this tests what was deployed.
       - name: Find the deployment
         run: >-
@@ -188,6 +182,13 @@ jobs:
           "import { readDeployment } from './scripts/create-audit.mjs';
           console.log('E2E_APP_URL=' + readDeployment(process.cwd()).appUrl)"
           >> "$GITHUB_ENV"
+      - name: Load the test account from 1Password
+        id: op
+        uses: 1password/load-secrets-action@v5
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          TEST_ACCOUNT_EMAIL: op://Nearcited/Smoke test/username
+          TEST_ACCOUNT_PASSWORD: op://Nearcited/Smoke test/password
       - run: pnpm smoke
         env:
           E2E_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}

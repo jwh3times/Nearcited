@@ -171,8 +171,9 @@ jobs:
             }
       - name: Write the env files from the stack's keys
         run: pnpm local:env
-      - name: Install the browser
-        run: pnpm --filter @nearcited/e2e exec playwright install --with-deps chromium
+      # Keep Chromium on the host with Supabase. Only a failed launch needs apt.
+      - name: Set up Chromium
+        uses: ./.github/actions/setup-chromium
       # Starts the Worker and the web app itself, in mock mode, and drives them in Chromium.
       - run: pnpm e2e
       - name: Keep the report when a test fails

@@ -44,7 +44,7 @@ Read the install output for unmet peers against the same install on `main`.
   `packages/db/vitest.config.ts`, `apps/e2e/playwright.config.ts` and
   `apps/e2e/playwright.smoke.config.ts`, `biome.json`, each `tsconfig.json`, `pnpm-workspace.yaml`.
 - The `with:` inputs and the `run:` commands in `ci.yml`, `changelog.yml`, `version.yml` and
-  `deploy.yml` under `.github/workflows/`.
+  `deploy.yml` under `.github/workflows/` and the shared `.github/actions/setup-chromium/action.yml`.
 
 ## Grounding facts
 
@@ -107,12 +107,12 @@ Read the install output for unmet peers against the same install on `main`.
   `supabase db push --remote=<url> --dry-run`, then `--yes`. Confirm each command and flag still
   exists in the new major; the e2e job is the gate for `start`, and nothing before the merge runs
   `db push`.
-- GitHub Actions major (`actions/checkout`, `actions/setup-node`, `pnpm/action-setup`,
+- GitHub Actions major (`actions/checkout`, `actions/setup-node`, `actions/cache`, `pnpm/action-setup`,
   `actions/upload-artifact`, `actions/create-github-app-token`, `1password/load-secrets-action`):
   NEEDS EFFORT only if a removed or renamed input or a changed default reaches a `with:` use here
   (`setup-node`'s `node-version-file: .nvmrc`, `cache: pnpm`, `package-manager-cache: false`;
   `checkout`'s `fetch-depth: 0`, `ref`, `token`, `repository`, `ssh-key`, `path`,
-  `persist-credentials`; `create-github-app-token`'s `client-id`, `private-key`,
+  `persist-credentials`; `cache`'s `key` and `path`; `create-github-app-token`'s `client-id`, `private-key`,
   `permission-contents`; `upload-artifact`'s `name`, `path`, `retention-days`). Name the step.
 - A security alert with no PR, on a transitive package: its parent pins it exactly, so the security
   update cannot move it. The failed job is in `gh run list --event dynamic` as
