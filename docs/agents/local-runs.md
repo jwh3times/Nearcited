@@ -119,11 +119,12 @@ on the host network, as CI does. The Windows machine has neither, so run both in
 - Load what `scripts/integration-db.sh` loads, in its order, by piping each file to `psql` inside
   the container (`docker exec -i <pg> psql -U postgres -v ON_ERROR_STOP=1 < <file>`):
   `packages/db/test/supabase-shim.sql`, every file in `supabase/migrations/` in name order, then the
-  script's closing insert of the three test users.
+  script's closing insert of the three test users. The SQL shim creates the roles PostgREST needs
+  before the migrations run.
 - Then start `postgrest/postgrest:v13.0.4` on the same network, with its port mapped to 41402
   (`-p 41402:3000`), `PGRST_DB_URI=postgres://authenticator:postgres@<pg>:5432/postgres`
   (`<pg>` is the Postgres container's name), `PGRST_DB_SCHEMAS=public`, `PGRST_DB_ANON_ROLE=anon` and a
-  `PGRST_JWT_SECRET`. It needs the roles the migrations make, so it starts after them.
+  `PGRST_JWT_SECRET`.
 - Run the test with a longer timeout:
 
   ```sh
