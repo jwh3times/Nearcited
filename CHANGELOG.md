@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.119] - 2026-12-16
+
+### Changed
+
+- CI browser tests and deployment smoke tests now cache headless Chromium and install system
+  packages only if Chromium fails to render a blank page. This avoids waiting on the Ubuntu
+  package mirror when the runner already has the libraries Chromium needs.
+
 ## [1.7.118] - 2026-12-16
 
 ### Fixed
@@ -1510,7 +1518,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.118...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.119...HEAD
+[1.7.119]: https://github.com/jwh3times/Nearcited/compare/v1.7.118...v1.7.119
 [1.7.118]: https://github.com/jwh3times/Nearcited/compare/v1.7.117...v1.7.118
 [1.7.117]: https://github.com/jwh3times/Nearcited/compare/v1.7.116...v1.7.117
 [1.7.116]: https://github.com/jwh3times/Nearcited/compare/v1.7.115...v1.7.116
