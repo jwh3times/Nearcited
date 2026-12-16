@@ -4,6 +4,7 @@ import {
   allowReviewRequests,
   api,
   createAccount,
+  grantRole,
   onPlan,
   signIn,
   withCounted,
@@ -322,6 +323,27 @@ test("adds a Google listing in Settings without a review task and turns requests
   await card.getByRole("checkbox").check();
   await card.getByRole("button", { name: "Approve the wording and turn on" }).click();
   await expect(card.getByText("On", { exact: true })).toBeVisible();
+});
+
+test("keeps the listing editor out of the operator's read-only Settings", async ({ page }) => {
+  await allowReviewRequests(organizationId, locationId);
+  const operator = await createAccount();
+  await api(operator, "POST", "/organizations", { name: "The operator's own" });
+  await grantRole(operator, "operator");
+  await signIn(page, operator, `/operator/o/${organizationId}${locationPath}?tab=settings`);
+
+  const card = page.getByRole("region", { name: "Review requests", exact: true });
+  await expect(card.getByText(/Add a listing for this location/)).toBeVisible();
+  await expect(card.getByLabel("Review site")).toHaveCount(0);
+});
+
+test("asks for the time zone before offering the listing editor", async ({ page }) => {
+  await allowReviewRequests(organizationId, locationId, null);
+  await signIn(page, account, `${locationPath}?tab=settings`);
+
+  const card = page.getByRole("region", { name: "Review requests", exact: true });
+  await expect(card.getByText(/Set this location's time zone above first/)).toBeVisible();
+  await expect(card.getByLabel("Review site")).toHaveCount(0);
 });
 
 test("aligns the sample banner with the logo", async ({ page }) => {

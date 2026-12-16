@@ -171,6 +171,7 @@ export async function withDrafts(organizationId: string, each: number): Promise<
 export async function allowReviewRequests(
   organizationId: string,
   locationId: string,
+  timeZone: string | null = "America/New_York",
 ): Promise<void> {
   const [organization] = await readAsWorker<{ allowances: Record<string, unknown> }>(
     `organizations?id=eq.${organizationId}&select=allowances`,
@@ -180,7 +181,7 @@ export async function allowReviewRequests(
     { allowances: { ...organization?.allowances, review_requests: 100 } },
     "PATCH",
   );
-  await asWorker(`locations?id=eq.${locationId}`, { time_zone: "America/New_York" }, "PATCH");
+  await asWorker(`locations?id=eq.${locationId}`, { time_zone: timeZone }, "PATCH");
 }
 
 export async function withReviewRequests(
