@@ -185,9 +185,9 @@ describe("downloading everything", () => {
     ]);
     expect(exported.tasks).toHaveLength(1);
     expect(exported.actions).toHaveLength(1);
-    expect(exported.connections.map((row) => row.label)).toEqual([
-      "joespizza.example",
+    expect(exported.connections.map((row) => row.label).sort()).toEqual([
       "Joe's Pizza",
+      "joespizza.example",
     ]);
     // The receipt address written out whole, as the app shows it.
     const [asking] = exported.review_requests;
