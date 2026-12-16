@@ -4040,6 +4040,22 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return counts;
     },
 
+    async listLatestOrganizationScans() {
+      if (!isOperator) return [];
+      const owners = new Map(
+        db.locations.map((location) => [location.id, location.organization_id]),
+      );
+      const seen = new Set<string>();
+      return [...db.scans]
+        .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
+        .flatMap((scan) => {
+          const organization_id = owners.get(scan.location_id);
+          if (!organization_id || seen.has(organization_id)) return [];
+          seen.add(organization_id);
+          return [{ organization_id, status: scan.status, created_at: scan.created_at }];
+        });
+    },
+
     async listScansSince(since) {
       return db.scans
         .filter((scan) => scan.created_at >= since && readsLocation(scan.location_id))

@@ -269,7 +269,7 @@ export function Shell({ me, organization, children }: ShellProps) {
         )}
         {(me.sample_data || organization.is_test) && (
           <p className="sample-banner">
-            Scans are returning generated sample data, not real measurements.
+            <span>Scans are returning generated sample data, not real measurements.</span>
           </p>
         )}
         {children}

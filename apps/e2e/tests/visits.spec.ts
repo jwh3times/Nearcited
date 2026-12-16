@@ -470,7 +470,7 @@ test("fits the visits and the line on a phone @phone", async ({ page }) => {
 
   // The line is long and scrolls inside its own box. The page itself does not scroll sideways.
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });

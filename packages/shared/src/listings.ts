@@ -1,6 +1,13 @@
 import type { Listing, TaskListing } from "./schemas";
 import { listedSite, sourceKind } from "./source-kinds";
 
+/** A review request needs a direct link, either supplied by Google or built from a listing. */
+export function supportsReviewRequests(site: string): boolean {
+  return (
+    listingSite(site) === site && (asksForReviewLink(site) || Object.hasOwn(REVIEW_FORMS, site))
+  );
+}
+
 /**
  * Listings: where a business is on a site, as its owner gave it (issue #127).
  *

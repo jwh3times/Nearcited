@@ -525,9 +525,18 @@ dialog.dialog h2 {
 }
 
 /* As wide as the page under it, so the bar's ends line up with the page's. */
-.appbar-inner {
+.appbar-inner,
+.sample-banner > span {
   max-width: max(80rem, 66vw);
   margin: 0 auto;
+}
+
+.sample-banner > span {
+  display: block;
+  padding: 0.5rem var(--gutter);
+}
+
+.appbar-inner {
   padding: 0.625rem var(--gutter);
   display: flex;
   align-items: center;
@@ -870,7 +879,7 @@ button.nav-row {
 }
 
 .sample-banner {
-  padding: 0.5rem var(--gutter);
+  padding: 0;
   background: var(--ink);
   color: var(--bg);
   font-size: 0.8125rem;
