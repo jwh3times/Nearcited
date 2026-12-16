@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.117] - 2026-12-16
+
+### Fixed
+
+- The README now explains how to run `scripts/integration-db.sh` before starting PostgREST so
+  the database roles it needs exist on the first run.
+
 ## [1.7.116] - 2026-12-16
 
 ### Fixed
@@ -1496,7 +1503,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.116...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.117...HEAD
+[1.7.117]: https://github.com/jwh3times/Nearcited/compare/v1.7.116...v1.7.117
 [1.7.116]: https://github.com/jwh3times/Nearcited/compare/v1.7.115...v1.7.116
 [1.7.115]: https://github.com/jwh3times/Nearcited/compare/v1.7.114...v1.7.115
 [1.7.114]: https://github.com/jwh3times/Nearcited/compare/v1.7.113...v1.7.114
