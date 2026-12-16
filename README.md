@@ -900,16 +900,28 @@ reader gets one audit only by its token, through the `get_audit()` function.
 `apps/api/test/supabase-store.integration.test.ts` runs the real Supabase store against Postgres
 and PostgREST, which is what a Supabase project is underneath. It also reads each list that
 reaches across organizations one row to a page and checks that it is the list the whole read gives.
-It is skipped unless `POSTGREST_URL` is set. CI runs it; to run it yourself, start Postgres and PostgREST, then:
+The test skips unless `POSTGREST_URL` is set. The `integration` job in
+`.github/workflows/ci.yml` shows a working example.
 
-```sh
-DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5833/postgres scripts/integration-db.sh
-POSTGREST_URL=http://127.0.0.1:41402 POSTGREST_JWT_SECRET=<the secret PostgREST was started with> \
-  pnpm --filter @nearcited/api exec vitest run test/supabase-store.integration.test.ts
-```
+1. Start Postgres on port 5833 with an empty, disposable database.
+2. Run the setup script. It creates the roles PostgREST needs, applies the migrations and loads
+   the test users.
 
-PostgREST must connect as `authenticator` (password `postgres`) with `anon` as its anonymous role.
-The `integration` job in `.github/workflows/ci.yml` is a working example.
+   ```sh
+   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5833/postgres scripts/integration-db.sh
+   ```
+
+3. Once the script finishes, start PostgREST on port 41402. Connect to the same database as
+   `authenticator` (password `postgres`) with `anon` as the anonymous role. Set `PGRST_JWT_SECRET`
+   to a local test secret.
+4. Once PostgREST is ready, run the test from a shell where `PGRST_JWT_SECRET` has the same value.
+
+   ```sh
+   POSTGREST_URL=http://127.0.0.1:41402 POSTGREST_JWT_SECRET="$PGRST_JWT_SECRET" \
+     pnpm --filter @nearcited/api exec vitest run test/supabase-store.integration.test.ts
+   ```
+
+For the Windows Docker setup, see [the store integration test](docs/agents/local-runs.md#the-store-integration-test).
 
 ## Deploy
 
