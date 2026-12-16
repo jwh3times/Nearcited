@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Turns an empty Postgres database into a stand-in for a Supabase project, for the store
-# integration tests: API roles and auth shim, then the real migrations, then two test users.
+# integration tests: API roles and auth shim, then the real migrations, then three test users.
 #
 #   DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5833/nearcited_test scripts/integration-db.sh
 #
