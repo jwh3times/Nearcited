@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.116] - 2026-12-16
+
+### Fixed
+
+- The integration database setup instructions in `scripts/integration-db.sh` now correctly
+  describe the three test users the script creates.
+
 ## [1.7.115] - 2026-12-15
 
 ### Fixed
@@ -1489,7 +1496,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.115...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.116...HEAD
+[1.7.116]: https://github.com/jwh3times/Nearcited/compare/v1.7.115...v1.7.116
 [1.7.115]: https://github.com/jwh3times/Nearcited/compare/v1.7.114...v1.7.115
 [1.7.114]: https://github.com/jwh3times/Nearcited/compare/v1.7.113...v1.7.114
 [1.7.113]: https://github.com/jwh3times/Nearcited/compare/v1.7.112...v1.7.113
