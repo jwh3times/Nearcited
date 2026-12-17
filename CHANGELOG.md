@@ -14,6 +14,29 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [2.0.0] - 2026-12-17
+
+### Added
+
+- Owners can review monthly charges, tax treatment, renewal, proration, refunds and the
+  estimated first cancellation date before checkout. The confirmation email links to the
+  accepted terms.
+- Account settings shows when a cancelled plan ends, any renewal before that date and what
+  happens to locations, prompts, connections, hosted pages and review contacts.
+
+### Changed
+
+- Checkout API clients must now send `confirmation.terms_version` and
+  `confirmation.monthly_cents` with the order. Missing confirmation, an outdated price or
+  a missing current owner acceptance returns `409 checkout_changed`. Review the order again
+  before retrying.
+
+### Fixed
+
+- A scheduled cancellation prevents plan changes from replacing it. Price corrections keep
+  the cancellation date, and subscribers no longer receive price notices for renewals that
+  will never occur.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added
@@ -1562,7 +1585,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...v2.0.0
 [1.8.0]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...v1.8.0
 [1.7.123]: https://github.com/jwh3times/Nearcited/compare/v1.7.122...v1.7.123
 [1.7.122]: https://github.com/jwh3times/Nearcited/compare/v1.7.121...v1.7.122
