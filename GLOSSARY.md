@@ -162,9 +162,51 @@ system works; this file only settles vocabulary.
   within 48 hours of it.
 - **Hold**: the stop on carrying anything more out for an organization while its owners have not
   been told of an action in time. It lifts when they are told.
+- **Verified business identity**: the business that Nearcited has verified independently of
+  its current account. It lets Nearcited recognize the same business when it returns and
+  honor existing **review request opt-outs** and suspensions.
+- **Merchant agreement**: the terms an authorized owner accepts for the business to use
+  automated **review requests**. Acceptance is separate from **customer consent** and
+  **approval** of the work.
+- **Review request activation**: permission for a verified business to start offering
+  automated **review requests** after setup and a controlled test. Each request still
+  needs **customer consent** and the business's approval.
+- **Review request suspension**: a restriction on a business's ability to issue new
+  **review invitations** and send automated **review requests**. Customers can still
+  cancel, opt out and exercise their privacy choices.
 - **Review request**: one message from the product to one of a business's customers, asking for a
-  review on a site that lets a business ask. Sent to every customer alike, once, offering
-  nothing.
+  review on a site that lets a business ask. The same eligibility rules apply to everyone,
+  regardless of the rating expected, and nothing is offered in return.
+- **Customer consent**: a customer's explicit agreement to receive one **review request** by
+  email from a particular business for one purchase or completed job. A later purchase or job
+  needs its own consent.
+  _Avoid_: approval, standing permission (both are given by the business).
+- **Review invitation**: a business's invitation to open the **consent page** for one
+  purchase or completed job, shared as a link or a QR code. The customer can accept the
+  invitation without asking for an email.
+- **Email verification code**: a code the customer asks to receive to show they can read
+  mail at the address they entered. It carries no **review request**.
+- **Consent page**: a page Nearcited hosts for a business where a customer can go straight
+  to the review form or enter their own email address and give **customer consent** for a
+  **review request** the following morning. Both choices have equal prominence.
+- **Group approval**: a member's yes to all eligible **review requests** waiting at one
+  location. Each request is a separate **action**.
+- **Provider acceptance**: the email service has accepted a **review request** for sending.
+  This starts the twelve-month repeat restriction and the 24-hour address deletion clock.
+- **Confirmed delivery**: the email service reports that the recipient's mail server accepted
+  the **review request**. It says nothing about whether the customer read it or left a review.
+- **Review request reservation**: one place in the business's monthly **allowance** held
+  for a verified customer's pending **review request**. It belongs to the month of
+  scheduled delivery and becomes usage only on **confirmed delivery** within the
+  reconciliation period.
+- **Review request cancellation**: a customer's choice to stop one pending **review request**.
+  It leaves their choice about future requests unchanged.
+- **Review request opt-out**: a customer's instruction to stop **review requests** from a
+  business across all its locations. Only a separate, deliberate choice to resubscribe lifts it.
+- **Resubscription**: a customer's verified choice to lift a **review request opt-out** for
+  one business. A new **review request** still needs fresh **customer consent**.
+- **Consent record**: the evidence of the choice a customer made for one **review invitation**,
+  the wording they saw, whether they verified their address and what happened afterwards.
 - **Found answer**: what a customer taps for "How did you find us?" on the way from a review
   request to the review form: an assistant, and which if they say, a search, someone they know,
   having been before, or something else. Optional, put to everyone, and it never decides where
@@ -173,12 +215,12 @@ system works; this file only settles vocabulary.
   holding the link can answer anything, so nothing is worked out from it. See
   `docs/adr/0033-a-found-answer-is-counted-on-the-way-to-the-review-form.md`.
   _Avoid_: source answer (a source is a cited site).
-- **Customer contact**: a customer's email address and the day their job was finished, held only
-  to send one review request and deleted 30 days after it was sent. Nobody sees it in full; the
-  record that remains says only whether the address was asked and whether it opted out.
+- **Customer contact**: a customer's email address and the day of the purchase or completed
+  job, held briefly to deliver one **review request**. Business members see only a masked
+  address while the contact is active.
 - **Receipt address**: an address of a location's own that its owner adds once as a copy on the
   receipts or invoices their own tool already sends, so the product learns who was served and on
-  what day. The first kind of customer source.
+  what day. A copied receipt alone does not establish **customer consent**.
 - **Confirmed sender**: an address that sends receipts to a receipt address and that an owner or
   admin confirmed is their own tool. A receipt from a sender not yet confirmed is held, for at most
   seven days, until an owner or admin confirms or declines it; one from a declined sender is
