@@ -1,4 +1,5 @@
 import {
+  AcceptTermsSchema,
   AssistantChoiceSchema,
   CloseAccountInputSchema,
   type ClosingMessage,
@@ -36,6 +37,27 @@ organizationRoutes.get("/me", async (c) => {
 organizationRoutes.post("/organizations", async (c) => {
   const { name } = await parseJson(c, OrganizationInputSchema);
   return c.json(await c.get("store").createOrganization(name), 201);
+});
+
+organizationRoutes.get("/organizations/:organizationId/terms", async (c) => {
+  const id = uuidParam(c, "organizationId", "Organization");
+  const terms = await c.get("store").ownerTerms(id);
+  if (!terms) throw notFound("Organization");
+  return c.json(terms);
+});
+
+organizationRoutes.post("/organizations/:organizationId/terms", async (c) => {
+  const id = uuidParam(c, "organizationId", "Organization");
+  const { version } = await parseJson(c, AcceptTermsSchema);
+  const terms = await c.get("store").ownerTerms(id, version);
+  if (!terms) throw notFound("Organization");
+  if (terms.current_version !== version)
+    throw new ApiError(
+      409,
+      "terms_changed",
+      "The terms changed. Reload and review the current version.",
+    );
+  return c.json(terms);
 });
 
 organizationRoutes.patch("/organizations/:organizationId", async (c) => {

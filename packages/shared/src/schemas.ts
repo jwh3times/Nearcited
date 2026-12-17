@@ -576,6 +576,15 @@ export const OrganizationInputSchema = z.object({
 });
 export type OrganizationInput = z.output<typeof OrganizationInputSchema>;
 
+/** The dated wording bundled with this client. Never accept a version we cannot show. */
+export const TERMS_VERSION = "2026-12-17";
+export const AcceptTermsSchema = z.strictObject({ version: z.iso.date() });
+export const OwnerTermsSchema = z.object({
+  current_version: z.iso.date(),
+  history: z.array(z.object({ actor_id: Id, version: z.iso.date(), accepted_at: z.string() })),
+});
+export type OwnerTerms = z.infer<typeof OwnerTermsSchema>;
+
 /** An owner's ask to close the account: the organization's name, typed out to say they mean it. */
 export const CloseAccountInputSchema = z.object({
   name: z.string().max(200),

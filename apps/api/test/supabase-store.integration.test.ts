@@ -67,6 +67,15 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     const fresh = await aliceStore.createOrganization(`Integration ${crypto.randomUUID()}`);
     // An ordinary account's organization is a real one. Only a test account makes test ones.
     expect(fresh.is_test).toBe(false);
+    expect(await aliceStore.ownerTerms(fresh.id)).toEqual({
+      current_version: "2026-12-17",
+      history: [],
+    });
+    expect(await bobStore.ownerTerms(fresh.id, "2026-12-17")).toBeNull();
+    expect(await aliceStore.ownerTerms(fresh.id, "2026-12-17")).toMatchObject({
+      history: [{ actor_id: alice, version: "2026-12-17" }],
+    });
+    expect(await bobStore.ownerTerms(fresh.id)).toBeNull();
     // One for each account: a second would be a second free plan.
     await expect(aliceStore.createOrganization("Another")).rejects.toMatchObject({
       kind: "limit",

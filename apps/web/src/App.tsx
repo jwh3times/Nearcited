@@ -1,8 +1,9 @@
-import type { Me } from "@nearcited/shared";
+import { type Me, TERMS_VERSION } from "@nearcited/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate } from "react-router";
 import { InvitationNotices, InvitedPage } from "./components/Members";
+import { OwnerAgreement } from "./components/OwnerAgreement";
 import { Shell } from "./components/Shell";
 import { CouldNotLoad } from "./components/StatusPage";
 import { api } from "./lib/api";
@@ -21,6 +22,7 @@ import { Bot } from "./pages/legal/Bot";
 import { Privacy } from "./pages/legal/Privacy";
 import { PrivacyOctober2026 } from "./pages/legal/PrivacyOctober2026";
 import { Terms } from "./pages/legal/Terms";
+import { TermsOctober2026 } from "./pages/legal/TermsOctober2026";
 import { Onboarding } from "./pages/Onboarding";
 import { Operator } from "./pages/Operator";
 import { OperatorPlan } from "./pages/OperatorPlan";
@@ -43,7 +45,8 @@ export function App() {
   // So do the policies, which have to be readable before signing in.
   if (pathname === "/privacy") return <Privacy />;
   if (pathname === "/privacy/2026-10-31") return <PrivacyOctober2026 />;
-  if (pathname === "/terms") return <Terms />;
+  if (pathname === "/terms" || pathname === `/terms/${TERMS_VERSION}`) return <Terms />;
+  if (pathname === "/terms/2026-10-31") return <TermsOctober2026 />;
   if (pathname === "/bot") return <Bot />;
   // Where an owner who closed their account lands, signed out.
   if (pathname === "/closed") return <Closed />;
@@ -70,6 +73,7 @@ export function App() {
 function SignedIn() {
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const reading = useMatch("/operator/o/:organizationId/*");
+  const settings = useMatch("/settings");
 
   if (me.isPending) return <p className="page-narrow status">Loading</p>;
   if (me.isError) return <CouldNotLoad error={me.error} logo />;
@@ -92,8 +96,8 @@ function SignedIn() {
     return <ReadThrough me={me.data} organizationId={reading.params.organizationId} />;
   }
 
-  return (
-    <Shell me={me.data} organization={organization}>
+  const pages = (
+    <>
       <ReturnToPlan />
       <Routes>
         <Route
@@ -133,6 +137,17 @@ function SignedIn() {
         {me.data.platform_role === "operator" && <Route path="operator" element={<Operator />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+    </>
+  );
+  return (
+    <Shell me={me.data} organization={organization}>
+      {role === "owner" && !organization.is_test && !settings ? (
+        <OwnerAgreement organization={organization} userId={me.data.user_id}>
+          {pages}
+        </OwnerAgreement>
+      ) : (
+        pages
+      )}
     </Shell>
   );
 }

@@ -171,6 +171,59 @@ describe("downloading everything", () => {
     await db.close();
   });
 
+  it("keeps each owner's terms history immutable and rejects stale acceptance", async () => {
+    const version = "2026-12-17";
+    const terms = (user: string, accept: string | null) =>
+      as(
+        "authenticated",
+        user,
+        async () =>
+          (
+            await one<{ result: unknown }>("select public.owner_terms($1, $2) as result", [
+              org,
+              accept,
+            ])
+          ).result,
+      );
+    await db.query(
+      "insert into public.terms_acceptances (organization_id, actor_id, version) values ($1, $2, '2026-10-31')",
+      [org, owner],
+    );
+    const earlier = await terms(owner, null);
+    expect(earlier).toMatchObject({
+      current_version: version,
+      history: [{ version: "2026-10-31" }],
+    });
+    expect(await terms(owner, "2026-10-31")).toEqual(earlier);
+    for (const user of [stranger, member, admin, operator]) {
+      expect(await terms(user, null)).toBeNull();
+      expect(await terms(user, version)).toBeNull();
+    }
+    await as("authenticated", stranger, async () => {
+      expect(await rows("select * from public.terms_acceptances")).toEqual([]);
+      await expect(db.query("delete from public.terms_acceptances")).rejects.toThrow(
+        /permission denied/,
+      );
+    });
+    await as("authenticated", owner, async () => {
+      await expect(
+        db.query("update public.terms_acceptances set version='2026-12-17'"),
+      ).rejects.toThrow(/permission denied/);
+      await expect(db.query("insert into public.terms_acceptances default values")).rejects.toThrow(
+        /permission denied/,
+      );
+    });
+    const accepted = await terms(owner, version);
+    expect(accepted).toMatchObject({
+      history: [
+        { actor_id: owner, version, accepted_at: expect.any(String) },
+        { version: "2026-10-31" },
+      ],
+    });
+    expect(await terms(owner, version)).toEqual(accepted);
+    expect(await terms(owner, null)).toEqual(accepted);
+  });
+
   it("answers an owner with everything the organization holds, in the export's shape", async () => {
     const exported = AccountExportSchema.parse(await exportOf(owner, org));
     // Whether Google showed anything for each search goes with it.

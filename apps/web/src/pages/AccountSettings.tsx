@@ -22,6 +22,7 @@ import { Dialog } from "../components/Dialog";
 import { ErrorNote } from "../components/ErrorNote";
 import { Field } from "../components/Field";
 import { Members } from "../components/Members";
+import { OwnerAgreement } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
   billingWarning,
@@ -105,6 +106,9 @@ export function AccountSettings({
 
       <div className="set">
         <div className="set-main">
+          {role === "owner" && !organization.is_test && (
+            <OwnerAgreement organization={organization} userId={userId} />
+          )}
           <RenameOrganization key={organization.id} organization={organization} />
           <Members organization={organization} role={role} userId={userId} />
         </div>

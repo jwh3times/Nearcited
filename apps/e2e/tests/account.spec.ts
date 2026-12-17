@@ -1,6 +1,55 @@
 import { expect, test } from "@playwright/test";
 import { api, createAccount, onPlan, signIn } from "../support/account";
 
+test("an owner reviews dated terms before accepting and can retrieve the receipt", async ({
+  page,
+}) => {
+  const account = await createAccount();
+  const { id } = await api<{ id: string }>(account, "POST", "/organizations", {
+    name: "Terms Pizza",
+  });
+  await signIn(page, account, "/", { acceptTerms: false });
+  await expect(page.getByRole("heading", { name: "Review the terms of service" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Locations" })).toHaveCount(0);
+  const link = page.getByRole("link", { name: "Terms of service · December 17, 2026" });
+  await expect(link).toHaveAttribute("href", "/terms/2026-12-17");
+  const [terms] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(terms.getByRole("main")).toContainText("standing permission");
+  await terms.getByRole("link", { name: "October 31, 2026" }).click();
+  await expect(terms.getByRole("banner")).toContainText("October 31, 2026");
+  await terms.close();
+  const path = `/organizations/${id}/terms`;
+  expect(await api(account, "GET", path)).toMatchObject({ history: [] });
+  await page.getByRole("link", { name: "Account settings", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Close this account" })).toBeVisible();
+  await page.getByRole("button", { name: "Accept terms for Terms Pizza" }).click();
+  await expect(page.getByText(/You accepted/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/You accepted/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept terms for Terms Pizza" })).toHaveCount(0);
+  expect(await api(account, "GET", path)).toMatchObject({
+    history: [
+      {
+        version: "2026-12-17",
+        actor_id: (account.session.user as { id: string }).id,
+        accepted_at: expect.any(String),
+      },
+    ],
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Locations" })).toBeVisible();
+  // Simulate a material change while this browser still has the preceding bundle.
+  const receipt = await api<{ history: unknown[] }>(account, "GET", path);
+  await page.route(`**/api${path}`, (route) =>
+    route.fulfill({ json: { ...receipt, current_version: "2027-01-01" } }),
+  );
+  await page.reload();
+  await expect(page.getByText(/Reload to review the latest terms/)).toBeVisible();
+  await expect(page.getByText(/You accepted/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept terms for Terms Pizza" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Locations" })).toHaveCount(0);
+});
+
 test("renames the organization from Account settings, everywhere at once", async ({ page }) => {
   const account = await createAccount();
   await api(account, "POST", "/organizations", { name: "Raleigh Pizza Group" });

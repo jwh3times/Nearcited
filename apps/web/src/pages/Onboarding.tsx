@@ -11,6 +11,7 @@ import { ErrorNote } from "../components/ErrorNote";
 import { Field } from "../components/Field";
 import { LegalLinks } from "../components/LegalLinks";
 import { Logo } from "../components/Logo";
+import { TermsLink } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import { useFormErrors } from "../lib/form";
 import { PRESELECTED, suggestPrompts } from "../lib/onboarding";
@@ -36,6 +37,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [organization, setOrganization] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [location, setLocation] = useState(EMPTY);
   const [picked, setPicked] = useState<string[] | null>(null);
   // What the last step has already created, so trying again after a failure does not repeat it.
@@ -79,6 +81,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
     mutationFn: async () => {
       const done = made.current;
       done.organizationId ??= (await api.createOrganization(organization)).id;
+      await api.acceptTerms(done.organizationId);
       done.locationId ??= (
         await api.createLocation(done.organizationId, {
           name: location.name,
@@ -112,7 +115,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
     if (step === 0 && !organization$.check()) return;
     if (step === 1 && !location$.check()) return;
     if (step < STEPS.length - 1) setStep(step + 1);
-    else start.mutate();
+    else if (agreed) start.mutate();
   }
   const field = (name: keyof typeof EMPTY) => ({
     value: location[name],
@@ -304,6 +307,22 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
           </dl>
         )}
 
+        {step === 3 && (
+          <div className="choices">
+            <p>
+              Review the <TermsLink /> before continuing.
+            </p>
+            <label>
+              <input
+                type="checkbox"
+                checked={agreed}
+                disabled={start.isPending}
+                onChange={(event) => setAgreed(event.target.checked)}
+              />{" "}
+              I accept the terms of service for {organization} and have authority to do so.
+            </label>
+          </div>
+        )}
         <ErrorNote error={start.error} />
 
         <div className="onb-foot">
@@ -312,12 +331,15 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
               type="button"
               className="link"
               disabled={start.isPending}
-              onClick={() => setStep(step - 1)}
+              onClick={() => {
+                setAgreed(false);
+                setStep(step - 1);
+              }}
             >
               <span aria-hidden="true">← </span>Back
             </button>
           )}
-          <button type="submit" disabled={start.isPending}>
+          <button type="submit" disabled={start.isPending || (step === 3 && !agreed)}>
             {step < STEPS.length - 1
               ? "Continue"
               : start.isPending

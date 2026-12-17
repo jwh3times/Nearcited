@@ -156,6 +156,32 @@ beforeEach(() => {
   db = createMemoryDb();
 });
 
+it("records only the current terms for the authenticated owner and requires fresh acceptance", async () => {
+  const { organization } = await seed();
+  const path = `/organizations/${organization.id}/terms`;
+  expect((await call(alice, "GET", path)).status).toBe(200);
+  const version = "2026-12-17";
+  const earlier = { actor_id: alice, version: "2026-10-31", accepted_at: "2026-11-01T00:00:00Z" };
+  db.terms.set(organization.id, [earlier]);
+  for (const user of [bob, carol, dave]) {
+    expect((await call(user, "GET", path)).status).toBe(404);
+    expect((await call(user, "POST", path, { version })).status).toBe(404);
+  }
+  expect((await call(alice, "POST", path, { version, actor_id: bob })).status).toBe(422);
+  expect((await call(alice, "POST", path, { version: earlier.version })).status).toBe(409);
+  expect(await (await call(alice, "GET", path)).json()).toEqual({
+    current_version: version,
+    history: [earlier],
+  });
+  db.now = "2026-12-17T18:00:00Z";
+  const accepted = {
+    current_version: version,
+    history: [{ actor_id: alice, version, accepted_at: db.now }, earlier],
+  };
+  expect(await (await call(alice, "POST", path, { version })).json()).toEqual(accepted);
+  expect(await (await call(alice, "GET", path)).json()).toEqual(accepted);
+});
+
 describe("downloading everything", () => {
   it("gives an owner a ZIP of a spreadsheet for each list and the whole of it as JSON", async () => {
     const { organization, location, prompt, scan, connection } = await seed();
