@@ -72,8 +72,10 @@ export async function signIn(
       "/me",
     );
     for (const { id } of me.organizations) {
-      if (me.roles[id] === "owner")
-        await api(account, "POST", `/organizations/${id}/terms`, { version: "2026-12-17" });
+      if (me.roles[id] !== "owner") continue;
+      const path = `/organizations/${id}/terms`;
+      const terms = await api<{ current_version: string }>(account, "GET", path);
+      await api(account, "POST", path, { version: terms.current_version });
     }
   }
   await page.addInitScript(

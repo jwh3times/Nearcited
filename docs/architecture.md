@@ -2776,8 +2776,9 @@ See `docs/adr/0003-platform-roles-and-test-accounts.md`.
 
 Signing in records no acceptance. New owners explicitly agree during onboarding.
 For an existing organization, the web app asks each owner to accept the current
-version before continuing. Account settings stays available for reading receipts,
-exporting data, cancelling or closing. Test organizations skip the prompt. This
+version before continuing. Owners can still read prices, view receipts, manage
+billing, export data and close the account. Choosing a plan, changing assistants
+and managing the team in the app require acceptance. Test organizations skip the prompt. This
 check controls the owner interface. It does not suspend jobs or change permissions
 on other API routes.
 
@@ -2794,7 +2795,9 @@ with the owner. Freeze the previous text at its dated URL, add the new dated
 route and update `/terms`, `TERMS_VERSION` and `TERMS_DATE`. Add a migration
 updating the required version in `owner_terms`. An older client that sees an
 unfamiliar version asks for a reload. Check both dated pages, stale submissions
-and renewed acceptance with a synthetic owner. Never backfill acceptance.
+and renewed acceptance with a synthetic owner. The browser test seeds the earlier
+receipt directly in the local Supabase Docker container because the API rejects
+stale versions. Never backfill acceptance for real owners.
 
 ## Checking the privacy policy against the service
 

@@ -14,6 +14,19 @@ export function TermsLink() {
   );
 }
 
+export function useOwnerTerms(organizationId: string | undefined, userId: string | undefined) {
+  const queryKey = ["owner-terms", organizationId, userId];
+  const terms = useQuery({
+    queryKey,
+    queryFn: () => api.ownerTerms(organizationId ?? ""),
+    enabled: Boolean(organizationId && userId),
+    refetchOnWindowFocus: true,
+  });
+  const current = terms.data?.current_version;
+  const accepted = terms.isSuccess && terms.data.history.some((row) => row.version === current);
+  return { terms, queryKey, current, accepted };
+}
+
 /** Settings stays reachable for cancellation and export even if the terms cannot load. */
 export function OwnerAgreement({
   organization,
@@ -25,21 +38,14 @@ export function OwnerAgreement({
   children?: ReactNode;
 }) {
   const client = useQueryClient();
-  const queryKey = ["owner-terms", organization.id, userId];
-  const terms = useQuery({
-    queryKey,
-    queryFn: () => api.ownerTerms(organization.id),
-    refetchOnWindowFocus: true,
-  });
+  const { terms, queryKey, current, accepted } = useOwnerTerms(organization.id, userId);
   const accept = useMutation({
     mutationFn: () => api.acceptTerms(organization.id),
     onSuccess: (receipt) => {
       client.setQueryData(queryKey, receipt);
     },
   });
-  const current = terms.data?.current_version;
-  const accepted = terms.data?.history.some((row) => row.version === current);
-  if (children && accepted && !terms.isError) return children;
+  if (children && accepted) return children;
   const card = (
     <section className="card set-card" aria-label="Terms of service">
       {children ? (

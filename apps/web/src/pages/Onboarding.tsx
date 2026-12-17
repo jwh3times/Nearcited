@@ -37,6 +37,7 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
   const [organization, setOrganization] = useState("");
+  const [created, setCreated] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [location, setLocation] = useState(EMPTY);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -80,7 +81,10 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
   const start = useMutation({
     mutationFn: async () => {
       const done = made.current;
-      done.organizationId ??= (await api.createOrganization(organization)).id;
+      if (!done.organizationId) {
+        done.organizationId = (await api.createOrganization(organization)).id;
+        setCreated(true);
+      }
       await api.acceptTerms(done.organizationId);
       done.locationId ??= (
         await api.createLocation(done.organizationId, {
@@ -202,6 +206,10 @@ export function Onboarding({ sampleData }: { sampleData: boolean }) {
             required
             maxLength={120}
             value={organization}
+            readOnly={created}
+            hint={
+              created ? "Already created. You can rename it later in Account settings." : undefined
+            }
             error={organization$.error("name")}
             onBlur={() => organization$.touch("name")}
             onChange={(event) => setOrganization(event.target.value)}
