@@ -42,10 +42,10 @@ export function Privacy() {
         and domain can still identify someone.
       </p>
       <p>
-        Opt-out links stop requests from that business. We process hard bounces and complaints from
-        Resend to stop mail across businesses. We use email fingerprints to recognize repeat
-        requests and honor stops. A fingerprint can match the same address after we erase the
-        readable copy.
+        Opt-out links stop review requests from that business. When Resend reports a hard bounce or
+        complaint about a review request, we stop further review requests to that address across
+        businesses. We use email fingerprints to recognize repeat requests and honor stops. A
+        fingerprint can match the same address after we erase the readable copy.
       </p>
       <p>
         A review link can ask how you found the business. You can skip the question. We count
@@ -111,6 +111,12 @@ export function Privacy() {
           personal details out of prompts and descriptions. Sites see visits from
           <a href="/bot"> our crawler</a>.
         </li>
+        <li>
+          <strong>Mapbox</strong> receives your business address or city and country to find map
+          coordinates. When we publish or take down a hosted page, we send its hostname and URL to{" "}
+          <strong>IndexNow</strong> so search engines can update their listings. Cached pages may
+          remain visible after removal.
+        </li>
       </ul>
       <h3>Connections you choose</h3>
       <p>
@@ -157,11 +163,11 @@ export function Privacy() {
       </p>
       <p>
         An owner can download organization records in Account settings before requesting closure.
-        The export excludes customer contacts, sign-in credentials, internal operator records and
-        provider costs. Confirming the organization name cuts off access. Background work cancels
-        the subscription, removes connections, deletes the organization and then deletes the
-        requesting owner’s sign-in. Other members keep their sign-ins. Failed steps can delay
-        completion. We send a closing notice and clear notification addresses from the closing
+        The export excludes customer contacts, receipt senders, dropped receipts, credentials,
+        internal operator records and provider costs. Confirming closure cuts off access. Background
+        work cancels the subscription, removes connections, deletes the organization and then
+        deletes the requesting owner’s sign-in. Other members keep their sign-ins. Failed steps can
+        delay completion. We send a closing notice and clear notification addresses from the closing
         record.
       </p>
       <p>

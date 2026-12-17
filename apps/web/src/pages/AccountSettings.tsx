@@ -346,7 +346,7 @@ function CloseAccount({ organization }: { organization: Organization }) {
             <li>A paid plan is cancelled at once. The rest of this month is not refunded.</li>
             <li>
               We remove connections and stop serving your answer subdomain. Check access at Google
-              and WordPress and delete your Cloudflare token there.
+              and WordPress. Delete your zone token at Cloudflare.
             </li>
             <li>What Nearcited added to your WordPress site stays there until you remove it.</li>
             <li>
