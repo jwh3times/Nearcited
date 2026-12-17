@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, GOVERNING_LAW, OPERATOR } from "../../lib/legal";
+import { CONTACT_EMAIL, GOVERNING_LAW, OPERATOR, TERMS_DATE } from "../../lib/legal";
 import { LegalPage } from "./LegalPage";
 
 const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
@@ -7,21 +7,25 @@ export function Terms() {
   return (
     <LegalPage
       title="Terms of service"
-      summary="The agreement between you and Nearcited when you use the service. The short version: use it for your own business, don't abuse it, and treat what it shows as a measurement, not a promise."
+      updated={TERMS_DATE}
+      summary="These terms explain who can authorize work for your business, what we do with that permission and how to end it."
     >
       <h2>The agreement</h2>
       <p>
-        Nearcited is operated by {OPERATOR} ("we", "us"). By creating an account or using the
-        service you agree to these terms. If you use it for a company or other organization, you are
-        agreeing for that organization and confirm you are allowed to. If you do not agree, do not
-        use the service.
+        Nearcited is operated by {OPERATOR} ("we", "us"). These terms take effect on {TERMS_DATE}.
+        Each owner who accepts for an organization confirms they have authority to do so. Account
+        settings shows the version you accepted and when. Signing in alone does not record
+        acceptance. If you disagree, stop using the service and use Account settings to cancel,
+        download records or close the account.
       </p>
 
       <h2>What the service does</h2>
       <p>
         Nearcited asks AI assistants the questions you choose, records whether their answers name
         your business, who else they name and which websites they cite, reads your website's home
-        page, and suggests what to do next.
+        page, and suggests what to do next. Depending on your plan and connections, we also check
+        local search results, count visits, generate drafts and publish approved changes on your
+        site or on pages we host for you.
       </p>
       <ul>
         <li>
@@ -42,6 +46,28 @@ export function Terms() {
       </ul>
 
       <h2>Your account</h2>
+      <h3>Who can approve changes</h3>
+      <p>
+        Choose teammates carefully. Members can approve individual proposals, including publishing
+        pages. Owners and admins can connect services and give or end standing permission for a kind
+        of work across the organization. It covers eligible new proposals without asking each time.
+        We check it again before starting. Ending it returns covered work to waiting unless already
+        under way. Losing the plan benefit ends it. A failure alone does not.
+      </p>
+      <p>
+        Check generated drafts for accuracy, rights and suitability before approval. We compare what
+        we find with what you approved. If it changed, we can mark the proposal out of date without
+        writing. A connection failure or plan restriction can prevent publication. Check the action
+        history and the live site before retrying. Publication does not guarantee indexing. The
+        Actions tab shows failures. Our daily notice tells owners about completed work, pending
+        proposals and changes in standing permission. Owners should hear about completed work within
+        48 hours. After 36 hours without notice we pause further actions.
+      </p>
+      <p>
+        Where available, taking a change back is another action that can fail. We remove only what
+        we added and cannot recall copies held elsewhere. Asking to take back work approved under
+        standing permission ends that permission. Some actions cannot be reversed.
+      </p>
       <p>
         You sign in with a link sent to your email address, so keep that mailbox secure: anyone who
         can read it can sign in as you. You are responsible for what is done under your account. You
@@ -68,6 +94,13 @@ export function Terms() {
       </p>
 
       <h2>What you put in, and what comes out</h2>
+      <p>
+        Share only information you may lawfully provide. Do not forward receipts. Nearcited rejects
+        them and does not send review requests. If you use a link or wording yourself, invite honest
+        reviews regardless of sentiment. Do not screen out unhappy customers or reward favorable
+        reviews. Honor withdrawals promptly and relay them to anyone contacting customers for you,
+        including us where relevant.
+      </p>
       <p>
         What you enter stays yours. You give us permission to store it and send it to the companies
         that help run the service, as the <a href="/privacy">privacy policy</a> describes, for the
@@ -115,9 +148,10 @@ export function Terms() {
           to the free plan.
         </li>
         <li>
-          <strong>When a plan covers less than you have.</strong> Nothing is deleted. Locations and
-          prompts the plan does not cover are paused, stay readable, and come back on a plan that
-          covers them.
+          <strong>When a plan covers less than you have.</strong> Locations and prompts the plan
+          does not cover are paused, stay readable and come back on a plan that covers them. Most
+          paused connections are removed after 30 days. Answer subdomains follow the longer
+          timetable below.
         </li>
         <li>
           <strong>If we change a price or a plan.</strong> We will email the owner at least 30 days
@@ -137,11 +171,24 @@ export function Terms() {
 
       <h2>Ending it</h2>
       <p>
-        You may stop using the service at any time. The owner of an account can download everything
-        it holds and close it from Account settings, or ask us to by writing to {mail}. We may
-        suspend or close an account that breaks these terms or puts the service or other people at
-        risk, and may stop offering the service; where we reasonably can, we will give notice first
-        and a chance to take your information with you.
+        An owner can export organization records and close the account in Account settings. Download
+        first. The export excludes customer contacts, credentials, internal operator records and
+        provider costs. Closure cuts off access while we cancel billing, disconnect services and
+        delete active organization records and the requesting owner’s sign-in. Other members keep
+        their sign-ins. Backups and some records can remain as described in the{" "}
+        <a href="/privacy">privacy policy</a>. For help, write to {mail}.
+      </p>
+      <p>
+        Disconnecting leaves published WordPress content in place. We try to revoke WordPress and
+        Google access. Check both accounts and revoke any remaining application password or grant.
+        Delete your zone token at Cloudflare. Remove counting scripts and DNS records for retired
+        answer subdomains yourself. A plan pause can leave hosted pages visible for 30 days and
+        redirects in place for another 90 days before removal.
+      </p>
+      <p>
+        We may suspend or close an account that breaks these terms or puts the service or other
+        people at risk, and may stop offering the service. Where we reasonably can, we will give
+        notice first and a chance to take your information with you.
       </p>
 
       <h2>No warranty</h2>
@@ -170,8 +217,9 @@ export function Terms() {
       <h2>Changes to these terms</h2>
       <p>
         We may change these terms. If a change matters, we will say so here and by email before it
-        takes effect. Using the service after that means you accept the change. If part of these
-        terms cannot be enforced, the rest still applies.
+        takes effect. Each owner must accept a material revision again. Read the earlier version
+        from <a href="/terms/2026-10-31">October 31, 2026</a>. If part of these terms cannot be
+        enforced, the rest still applies.
       </p>
 
       <h2>Contact</h2>

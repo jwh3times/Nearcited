@@ -5,7 +5,8 @@ export const CONTACT_EMAIL = "support@nearcited.com";
 /** Requests about personal information: a copy, a correction, a deletion. */
 export const PRIVACY_EMAIL = "privacy@nearcited.com";
 export const GOVERNING_LAW = "North Carolina";
-/** When the policies below last changed. Update it with any change to their wording. */
+export const TERMS_DATE = "December 17, 2026";
+/** Default date for pages without their own revision. */
 export const POLICIES_UPDATED = "October 31, 2026";
 
 /** The public pages that need no sign-in, by path. */

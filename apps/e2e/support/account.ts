@@ -58,7 +58,26 @@ export async function signInWithPassword(email: string, password: string): Promi
 }
 
 /** Opens the app already signed in as the account. */
-export async function signIn(page: Page, account: Account, path = "/"): Promise<void> {
+export async function signIn(
+  page: Page,
+  account: Account,
+  path = "/",
+  { acceptTerms = true } = {},
+): Promise<void> {
+  // Existing local fixtures represent returning owners. Never accept for deployment accounts.
+  if (acceptTerms && !process.env.E2E_APP_URL && account.email.endsWith("@example.com")) {
+    const me = await api<{ organizations: { id: string }[]; roles: Record<string, string> }>(
+      account,
+      "GET",
+      "/me",
+    );
+    for (const { id } of me.organizations) {
+      if (me.roles[id] !== "owner") continue;
+      const path = `/organizations/${id}/terms`;
+      const terms = await api<{ current_version: string }>(account, "GET", path);
+      await api(account, "POST", path, { version: terms.current_version });
+    }
+  }
   await page.addInitScript(
     ([key, session]) => window.localStorage.setItem(key as string, session as string),
     [SESSION_KEY, JSON.stringify(account.session)],

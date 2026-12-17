@@ -60,7 +60,22 @@ test("takes a new account from nothing to its first scan's results", async ({ pa
 
   // Step 4 sums it up, and running the scan lands on the location while it is under way.
   await expect(page.getByText("Joe's Pizza, Raleigh, NC")).toBeVisible();
-  await page.getByRole("button", { name: "Run first scan" }).click();
+  const run = page.getByRole("button", { name: "Run first scan" });
+  await expect(run).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I accept the terms of service/ }).check();
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(run).toBeDisabled();
+  await page.getByRole("checkbox", { name: /I accept the terms of service/ }).check();
+  // Once creation succeeds, a failed acceptance must not let us agree for a different name.
+  await page.route("**/api/organizations/*/terms", (route) => route.abort(), { times: 1 });
+  await run.click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  for (let step = 3; step > 0; step--) await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("Organization name")).not.toBeEditable();
+  for (let step = 0; step < 3; step++) await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /I accept the terms of service/ }).check();
+  await run.click();
   await expect(page).toHaveURL(/\/locations\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Joe's Pizza", level: 1 })).toBeVisible();
 

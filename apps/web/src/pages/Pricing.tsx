@@ -10,6 +10,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { ErrorNote } from "../components/ErrorNote";
 import { LegalLinks } from "../components/LegalLinks";
 import { Logo } from "../components/Logo";
+import { useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
   formatDay,
@@ -58,7 +59,10 @@ export function Pricing() {
 
   // Until it is known who is looking, no plan offers anything: a button that changed under the
   // pointer would be worse than one that arrived a moment later.
-  const known = session === null || me.isSuccess;
+  const needsTerms =
+    session && organization && !organization.is_test && me.data?.roles[organization.id] === "owner";
+  const { accepted } = useOwnerTerms(needsTerms ? organization.id : undefined, me.data?.user_id);
+  const known = session === null || (me.isSuccess && (!needsTerms || accepted));
   const viewer: PricingViewer = session ? { organization, account: account.data ?? null } : null;
   const billing = account.data?.billing ?? null;
   const pending = billing?.pending ?? null;
@@ -83,6 +87,12 @@ export function Pricing() {
           locations and more prompts, more often. Prices are a month, before tax. Change or cancel
           at any time.
         </p>
+        {needsTerms && !accepted && (
+          <p role="status">
+            Review and accept the terms in <Link to="/settings">Account settings</Link> before
+            choosing a plan.
+          </p>
+        )}
         {pending && (
           <p className="card notice" role="status">
             Your plan changes to {pendingPlan?.name ?? pending.plan_key} with{" "}

@@ -45,6 +45,7 @@ import {
   OrganizationConnectionsSchema,
   type OrganizationLimits,
   OrganizationSchema,
+  OwnerTermsSchema,
   type PlanChangeInput,
   PlanImpactSchema,
   type PlanPricesInput,
@@ -61,6 +62,7 @@ import {
   ScanSchema,
   StandingPermissionSchema,
   SubscriptionChangeSchema,
+  TERMS_VERSION,
   type TrackedQueryInput,
   TrackedQuerySchema,
   WaitingActionsSchema,
@@ -305,6 +307,9 @@ export const api = {
     }),
   unmatchConnectionLocation: (connectionId: string, locationId: string) =>
     send("DELETE", `/connections/${connectionId}/locations/${locationId}`).then(() => undefined),
+  ownerTerms: (id: string) => json(OwnerTermsSchema, "GET", `/organizations/${id}/terms`),
+  acceptTerms: (id: string) =>
+    json(OwnerTermsSchema, "POST", `/organizations/${id}/terms`, { version: TERMS_VERSION }),
   renameOrganization: (id: string, name: string) =>
     json(OrganizationSchema, "PATCH", `/organizations/${id}`, { name }),
   listLocations: (organizationId: string) =>

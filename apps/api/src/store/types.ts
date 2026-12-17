@@ -45,6 +45,7 @@ import type {
   OperatorFacts,
   Organization,
   OrganizationLimits,
+  OwnerTerms,
   Plan,
   PlanAssistant,
   PlanSettings,
@@ -547,6 +548,8 @@ export interface Store {
    */
   listPlans(): Promise<Plan[]>;
   renameOrganization(id: string, name: string): Promise<Organization | null>;
+  /** Read the caller's history, optionally accepting exactly the version shown. Owner only. */
+  ownerTerms(id: string, acceptVersion?: string): Promise<OwnerTerms | null>;
   /**
    * How many scans by hand count against the organization's plan this calendar month (UTC).
    * Null for an organization the caller cannot read.

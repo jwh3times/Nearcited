@@ -1048,7 +1048,7 @@ never the admin client, and sets `Cache-Control: private, no-store` and
 `X-Robots-Tag: noindex, nofollow`, because the link is the secret. `record_audit_part()` is
 callable by `service_role` only.
 
-The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/privacy/2026-10-31`, `/terms` and `/bot` are rendered before the sign-in gate; the audit page polls while the
+The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/privacy/2026-10-31`, `/terms`, `/terms/2026-10-31`, `/terms/2026-12-17` and `/bot` are rendered before the sign-in gate. The audit page polls while the
 audit is queued.
 
 ## Visits from assistants
@@ -2772,6 +2772,33 @@ sample data even on a live deployment: the runner uses the mock providers, recor
 report email. `GET /api/locations/:id` then reads the generated window and lists every surface.
 See `docs/adr/0003-platform-roles-and-test-accounts.md`.
 
+## Versioned terms
+
+Signing in records no acceptance. New owners explicitly agree during onboarding.
+For an existing organization, the web app asks each owner to accept the current
+version before continuing. Owners can still read prices, view receipts, manage
+billing, export data and close the account. Choosing a plan, changing assistants
+and managing the team in the app require acceptance. Test organizations skip the prompt. This
+check controls the owner interface. It does not suspend jobs or change permissions
+on other API routes.
+
+GET and POST on `/api/organizations/:organizationId/terms` call `owner_terms`
+as the signed-in user. The function checks ownership and returns only that
+owner's history. It records the authenticated actor and database time only for
+the required version. A retry preserves the original time. A stale submission
+returns 409. Owners can read their own rows through policies and the operator
+has read access. Clients cannot edit the table directly. Organization deletion
+removes the receipts.
+
+Before publishing a material revision, confirm the effective date and notice
+with the owner. Freeze the previous text at its dated URL, add the new dated
+route and update `/terms`, `TERMS_VERSION` and `TERMS_DATE`. Add a migration
+updating the required version in `owner_terms`. An older client that sees an
+unfamiliar version asks for a reload. Check both dated pages, stale submissions
+and renewed acceptance with a synthetic owner. The browser test seeds the earlier
+receipt directly in the local Supabase Docker container because the API rejects
+stale versions. Never backfill acceptance for real owners.
+
 ## Checking the privacy policy against the service
 
 The signed-out journey in `apps/e2e/tests/public.spec.ts` checks the privacy address, the
@@ -2791,6 +2818,7 @@ separately before publication.
 | --- | --- | --- | --- |
 | Request routing, diagnostics and abuse prevention | Cloudflare and authorized operators can see request metadata, including URLs, IP and time | Log and failed queue expiry require review | Compare both Workers’ observability settings and redacted request traces with retention settings |
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
+| Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |

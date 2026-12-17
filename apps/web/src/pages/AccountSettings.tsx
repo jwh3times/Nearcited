@@ -22,6 +22,7 @@ import { Dialog } from "../components/Dialog";
 import { ErrorNote } from "../components/ErrorNote";
 import { Field } from "../components/Field";
 import { Members } from "../components/Members";
+import { OwnerAgreement, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
   billingWarning,
@@ -57,6 +58,9 @@ export function AccountSettings({
   role,
   userId,
 }: AccountSettingsProps) {
+  const needsTerms = role === "owner" && !organization.is_test;
+  const { accepted } = useOwnerTerms(needsTerms ? organization.id : undefined, userId);
+  const canChange = !needsTerms || accepted;
   const locations = useQuery({
     queryKey: ["locations", organization.id],
     queryFn: () => api.listLocations(organization.id),
@@ -105,8 +109,13 @@ export function AccountSettings({
 
       <div className="set">
         <div className="set-main">
-          <RenameOrganization key={organization.id} organization={organization} />
-          <Members organization={organization} role={role} userId={userId} />
+          {needsTerms && <OwnerAgreement organization={organization} userId={userId} />}
+          {canChange && (
+            <>
+              <RenameOrganization key={organization.id} organization={organization} />
+              <Members organization={organization} role={role} userId={userId} />
+            </>
+          )}
         </div>
 
         <div className="set-side">
@@ -162,23 +171,25 @@ export function AccountSettings({
                   : "Everything that is set up"}
               </dd>
             </dl>
-            {plan && plan.assistants < PLAN_ASSISTANTS.length && (
+            {canChange && plan && plan.assistants < PLAN_ASSISTANTS.length && (
               <AssistantChooser
                 key={organization.id}
                 organization={organization}
                 strongerOffered={billing?.stronger_offered ?? []}
               />
             )}
-            {billing?.paying?.stronger_price_cents && billing.stronger_offered.length > 0 && (
-              <StrongerChooser
-                organization={organization}
-                priceCents={billing.paying.stronger_price_cents}
-                offered={billing.stronger_offered}
-                locations={billing.locations}
-                renewsAt={billing.renews_at}
-                waiting={billing.pending !== null}
-              />
-            )}
+            {canChange &&
+              billing?.paying?.stronger_price_cents &&
+              billing.stronger_offered.length > 0 && (
+                <StrongerChooser
+                  organization={organization}
+                  priceCents={billing.paying.stronger_price_cents}
+                  offered={billing.stronger_offered}
+                  locations={billing.locations}
+                  renewsAt={billing.renews_at}
+                  waiting={billing.pending !== null}
+                />
+              )}
             {account.data?.limit_change && (
               <div role="status">
                 <p>What this plan includes changes on {formatDay(account.data.limit_change.at)}:</p>
@@ -191,6 +202,7 @@ export function AccountSettings({
               </div>
             )}
             <Billing
+              canChange={canChange}
               organization={organization}
               billing={billing}
               loaded={account.isSuccess}
@@ -375,6 +387,7 @@ function CloseAccount({ organization }: { organization: Organization }) {
 type OwnersBilling = NonNullable<Awaited<ReturnType<typeof api.organizationAccount>>["billing"]>;
 
 interface BillingProps {
+  canChange: boolean;
   organization: Organization;
   /** Null for anyone but the owner. */
   billing: OwnersBilling | null;
@@ -386,7 +399,7 @@ interface BillingProps {
  * The way to the plans and to the payment provider's account pages. Only the owner is offered
  * either: a member reads what the plan allows and is told who decides.
  */
-function Billing({ organization, billing, loaded, planName }: BillingProps) {
+function Billing({ organization, billing, loaded, planName, canChange }: BillingProps) {
   const queryClient = useQueryClient();
   const portal = useMutation({
     mutationFn: () => api.billingPortal(organization.id),
@@ -417,7 +430,7 @@ function Billing({ organization, billing, loaded, planName }: BillingProps) {
           <button
             type="button"
             className="secondary"
-            disabled={keep.isPending}
+            disabled={!canChange || keep.isPending}
             onClick={() => keep.mutate()}
           >
             {keep.isPending ? "Keeping" : "Keep my current plan"}

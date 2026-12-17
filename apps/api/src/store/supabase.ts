@@ -31,6 +31,7 @@ import {
   MyInvitationSchema,
   OperatorAuditSchema,
   OrganizationSchema,
+  OwnerTermsSchema,
   PageFetchesSchema,
   PlanSchema,
   type PlatformRole,
@@ -1476,6 +1477,15 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("billing_state", { org: organizationId }).maybeSingle();
       if (error) fail("Get billing state", error);
       return data ? BillingStateSchema.parse(data) : null;
+    },
+
+    async ownerTerms(org, acceptVersion) {
+      const { data, error } = await db.rpc("owner_terms", {
+        org,
+        accept_version: acceptVersion ?? null,
+      });
+      if (error) fail("Read or accept terms", error);
+      return data ? OwnerTermsSchema.parse(data) : null;
     },
 
     async exportOrganization(organizationId) {

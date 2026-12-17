@@ -115,7 +115,7 @@ export function SignIn() {
                 </button>
                 <ErrorNote error={error} />
                 <p className="small muted">
-                  By signing in you agree to the <a href="/terms">terms of service</a> and the{" "}
+                  Read the <a href="/terms">terms of service</a> and the{" "}
                   <a href="/privacy">privacy policy</a>.
                 </p>
               </form>

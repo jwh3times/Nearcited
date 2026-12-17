@@ -60,6 +60,7 @@ import {
   MOST_VISITS_A_DAY,
   maskAddress,
   NOTICE_HOLD_HOURS,
+  type OwnerTerms,
   PAGE_FETCHER_KEYS,
   PAGES_SHOWN,
   PLAN_ASSISTANTS,
@@ -71,6 +72,7 @@ import {
   STANDING_PERMISSION_AFTER,
   STANDING_PERMISSION_ALLOWANCE,
   STRONGER_MODELS_ALLOWANCE,
+  TERMS_VERSION,
   VISIT_ASSISTANTS,
   VISITS_ALLOWANCE,
   websiteDomain,
@@ -107,6 +109,7 @@ export type StoredLocation = Omit<Location, "next_scan_at">;
 export interface MemoryDb {
   organizations: Organization[];
   memberships: { organization_id: string; user_id: string; role: "owner" | "admin" | "member" }[];
+  terms: Map<string, OwnerTerms["history"]>;
   locations: StoredLocation[];
   queries: TrackedQuery[];
   scans: Scan[];
@@ -369,6 +372,7 @@ export function createMemoryDb(): MemoryDb {
     usage: [],
     organizations: [],
     memberships: [],
+    terms: new Map(),
     locations: [],
     queries: [],
     scans: [],
@@ -1037,6 +1041,18 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       };
     },
 
+    async ownerTerms(org, version) {
+      if (!userId || !ownsOrg(org)) return null;
+      const records = db.terms.get(org) ?? [];
+      const mine = records.filter((row) => row.actor_id === userId);
+      if (version === TERMS_VERSION && !mine.some((row) => row.version === version)) {
+        const entry = { actor_id: userId, version, accepted_at: nowIso() };
+        db.terms.set(org, [entry, ...records]);
+        mine.unshift(entry);
+      }
+      return { current_version: TERMS_VERSION, history: mine };
+    },
+
     async exportOrganization(organizationId) {
       const owns = db.memberships.some(
         (m) => m.organization_id === organizationId && m.user_id === userId && m.role === "owner",
@@ -1195,6 +1211,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!closing(organizationId)) return false;
       const before = db.organizations.length;
       db.organizations = db.organizations.filter((o) => o.id !== organizationId);
+      db.terms.delete(organizationId);
       // What the foreign keys cascade to.
       const at = new Set(
         db.locations.filter((l) => l.organization_id === organizationId).map((l) => l.id),
