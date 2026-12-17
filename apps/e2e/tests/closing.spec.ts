@@ -3,9 +3,7 @@ import { expect, test } from "@playwright/test";
 import { api, createAccount, signIn, signInWithPassword } from "../support/account";
 import { SESSION_KEY } from "../support/stack";
 
-test("an owner downloads everything, closes the account, and the account is gone", async ({
-  page,
-}) => {
+test("an owner exports records, closes the account, and the account is gone", async ({ page }) => {
   const account = await createAccount();
   const organization = await api<{ id: string }>(account, "POST", "/organizations", {
     name: "Closing Pizza Group",
@@ -18,7 +16,8 @@ test("an owner downloads everything, closes the account, and the account is gone
 
   // Everything, first: a ZIP named for the organization, with a spreadsheet for each list.
   const downloading = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download everything" }).click();
+  await expect(page.getByText(/excludes customer contacts and sign-ins/)).toBeVisible();
+  await page.getByRole("button", { name: "Download organization data" }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(
     /^nearcited-closing-pizza-group-\d{4}-\d{2}-\d{2}\.zip$/,
@@ -36,6 +35,7 @@ test("an owner downloads everything, closes the account, and the account is gone
   await closeAccount.click();
   const dialog = page.getByRole("dialog", { name: "Close this account" });
   await expect(dialog).toContainText("It cannot be undone.");
+  await expect(dialog).toContainText("Backups can outlast deletion");
   await expect(dialog).toContainText("The rest of this month is not refunded.");
   await expect(dialog).toContainText("stays there until you remove it");
   await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();

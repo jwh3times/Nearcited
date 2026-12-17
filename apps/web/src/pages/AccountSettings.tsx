@@ -270,8 +270,8 @@ function YourData({ organization }: { organization: Organization }) {
         Your data
       </h2>
       <p className="set-sub">
-        Download everything this organization holds: a spreadsheet for each list, and all of it in
-        one file another tool can read.
+        Download organization records as spreadsheets and JSON. The export excludes customer
+        contacts and sign-ins.
       </p>
       <button
         type="button"
@@ -279,7 +279,7 @@ function YourData({ organization }: { organization: Organization }) {
         disabled={download.isPending}
         onClick={() => download.mutate()}
       >
-        {download.isPending ? "Preparing the download" : "Download everything"}
+        {download.isPending ? "Preparing the download" : "Download organization data"}
       </button>
       <ErrorNote error={download.error} />
       <CloseAccount organization={organization} />
@@ -339,24 +339,23 @@ function CloseAccount({ organization }: { organization: Organization }) {
           }}
         >
           <p>
-            Closing deletes {organization.name} and everything in it, then your sign-in. It cannot
-            be undone. Download everything first if you want to keep any of it.
+            Closing cuts off access to {organization.name} while we delete its active records, then
+            your sign-in. It cannot be undone. Download your records first.
           </p>
           <ul>
             <li>A paid plan is cancelled at once. The rest of this month is not refunded.</li>
             <li>
-              Every connection is removed: Nearcited takes back its access to your WordPress site,
-              and stops serving your answer subdomain.
+              We remove connections and stop serving your answer subdomain. Check access at Google
+              and WordPress and delete your Cloudflare token there.
             </li>
             <li>What Nearcited added to your WordPress site stays there until you remove it.</li>
             <li>
               Everyone else in the organization keeps their own sign-in and is sent a short note.
             </li>
             <li>
-              Kept afterwards: what Nearcited paid its providers for your checks, with nothing to
-              say whose they were; Nearcited's record of changes it made to your plan; Stripe's
-              record of your payments; and for 30 days a one-way fingerprint of your email, so a new
-              account made with it does not get another free first scan.
+              Backups can outlast deletion. Provider usage, plan changes, Stripe payments and
+              fingerprints for bounced mail and complaints remain. We keep your email fingerprint
+              for 30 days after closure to prevent a second free first scan.
             </li>
           </ul>
           <Field

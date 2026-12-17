@@ -69,6 +69,27 @@ test("links the policies from the sign-in page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Privacy policy", level: 1 })).toBeVisible();
 });
 
+test("a visitor can check privacy choices and the previous policy", async ({ page }) => {
+  await page.goto("/terms");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page.getByRole("banner")).toContainText("December 17, 2026");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("link", { name: "privacy@nearcited.com" })).toHaveAttribute(
+    "href",
+    "mailto:privacy@nearcited.com",
+  );
+  await expect(main).toContainText("rejects forwarded receipts");
+  await expect(main).toContainText("does not send review requests");
+  await expect(main).toContainText("export excludes customer contacts");
+  await expect(main).toContainText("can match the same address");
+  await expect(main).toContainText("Backups can outlast deletion");
+  await main.getByRole("link", { name: "October 31, 2026" }).click();
+  await expect(page.getByRole("banner")).toContainText("October 31, 2026");
+  await expect(main).toContainText("everything under it is deleted within minutes");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+});
+
 test("says a report is gone when its link names none", async ({ page }) => {
   await page.goto(`/audit/${"ab".repeat(32)}`);
   await expect(
