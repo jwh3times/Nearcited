@@ -13,6 +13,7 @@ import { carryOutAction } from "../src/actions";
 import { sendActionNotices } from "../src/actions/notice";
 import { type Asking, askingKeys, proposeReviewRequests } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
+import { syncConnection } from "../src/connections";
 import { reviewRequestPayload, reviewRequestsOf } from "../src/email/review-request";
 import type { Env } from "../src/env";
 import { receiveEmail } from "./legacy-receipts";
@@ -297,6 +298,43 @@ describe("a review request", () => {
     db.now = before;
     return outcomes;
   }
+
+  it("proposes and completes a generated request without a delivery outbox", async () => {
+    const { organization, location, settings } = await joes();
+    const business = db.organizations.find((org) => org.id === organization.id);
+    if (!business) throw new Error("Missing business");
+    business.is_test = true;
+    env.PROVIDER_MODE = "live";
+    env.CONNECTIONS_KEY = SECRET;
+    const deployment = await reviewRequestsOf(env);
+    if (!deployment) throw new Error("Expected signing keys");
+    expect(deployment.outbox).toBeUndefined();
+    const provider = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected delivery"));
+    const store = worker();
+    db.now = "2026-11-04T14:00:00.000Z";
+    expect(
+      await syncConnection(settings.connection_id, { store, key: null, now: new Date(db.now) }),
+    ).toBe("synced");
+    const receipts = LocationReceiptsSchema.parse(
+      await (await call(alice, "GET", `/locations/${location.id}/receipts`)).json(),
+    );
+    expect(receipts.contacts[0]).toMatchObject({ sample_data: true });
+    const sender = receipts.senders[0];
+    if (!sender) throw new Error("Expected a generated sender");
+    expect((await call(alice, "POST", `/receipt-senders/${sender.id}/confirm`)).status).toBe(200);
+    const deps = { store, asking: deployment };
+    expect(await proposeReviewRequests(deps)).toBe(receipts.contacts.length);
+    const [proposal] = (await actionsOf(location.id)).waiting;
+    if (!proposal) throw new Error("Expected a review request");
+    expect((await call(bob, "POST", `/actions/${proposal.id}/approve`, {})).status).toBe(200);
+    db.now = "2026-11-04T15:00:00.000Z";
+    expect(await carryOutAction(proposal.id, { ...deps, key: null, now: new Date(db.now) })).toBe(
+      "done",
+    );
+    expect(provider).not.toHaveBeenCalled();
+  });
 
   it("sends nothing for a test organization, and is still done", async () => {
     const { organization, location, settings } = await joes();
