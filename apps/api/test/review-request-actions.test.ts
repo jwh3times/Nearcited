@@ -13,9 +13,9 @@ import { carryOutAction } from "../src/actions";
 import { sendActionNotices } from "../src/actions/notice";
 import { type Asking, askingKeys, proposeReviewRequests } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
-import { reviewRequestPayload } from "../src/email/review-request";
+import { reviewRequestPayload, reviewRequestsOf } from "../src/email/review-request";
 import type { Env } from "../src/env";
-import { receiveEmail } from "../src/receipts";
+import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 /**
@@ -82,9 +82,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData: false,
-    send: async (message) => {
-      sent.push(message);
-    },
+    outbox: sent,
   };
 }
 
@@ -327,6 +325,55 @@ describe("a review request", () => {
     expect(sent).toEqual([]);
   });
 
+  it("keeps legacy contacts out of live proposals while allowing expiry", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    const deployment = await reviewRequestsOf({
+      ...env,
+      PROVIDER_MODE: "live",
+      CONNECTIONS_KEY: SECRET,
+    });
+    if (!deployment) throw new Error("Expected signing keys");
+    const deps = { store: worker(), asking: deployment };
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    expect((await actionsOf(location.id)).waiting).toEqual([]);
+    expect(await worker().listContactsToAsk()).toHaveLength(1);
+    db.now = "2026-11-12T03:31:00.000Z";
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    expect(await worker().listContactsToAsk()).toEqual([]);
+  });
+
+  it("rejects legacy approvals and queue replays even with sender credentials", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    await proposeReviewRequests({ store: worker(), asking: await asking() });
+    const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
+    expect((await call(bob, "POST", `/actions/${id}/approve`, {})).status).toBe(200);
+    const deployment = await reviewRequestsOf({
+      ...env,
+      PROVIDER_MODE: "live",
+      CONNECTIONS_KEY: SECRET,
+      RESEND_API_KEY: "synthetic",
+      REVIEW_REQUESTS_FROM: "requests@example.org",
+    });
+    if (!deployment) throw new Error("Expected signing keys");
+    db.now = "2026-11-04T15:00:00.000Z";
+    const deps = {
+      store: worker(),
+      key: null,
+      asking: { ...deployment, send: async (message: Sent) => sent.push(message) },
+      now: new Date(db.now),
+    };
+    expect(await carryOutAction(id, deps)).toBe("failed");
+    expect(sent).toEqual([]);
+    expect(await carryOutAction(id, deps)).toBe("not_approved");
+    expect((await actionsOf(location.id)).record).toMatchObject([
+      { status: "failed", failure: "Automated review requests are disabled." },
+    ]);
+  });
+
   it("fails at once where outgoing email for review requests is not set up", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");
@@ -334,7 +381,7 @@ describe("a review request", () => {
     await proposeReviewRequests({ store: worker(), asking: await asking() });
     const [proposal] = (await actionsOf(location.id)).waiting;
     await call(bob, "POST", `/actions/${proposal?.id}/approve`, {});
-    const { send: _send, ...unsent } = await asking();
+    const { outbox: _outbox, ...unsent } = await asking();
     db.now = "2026-11-04T15:00:00.000Z";
     expect(
       await carryOutAction(proposal?.id ?? "", {
@@ -345,7 +392,7 @@ describe("a review request", () => {
       }),
     ).toBe("failed");
     expect((await actionsOf(location.id)).record).toMatchObject([
-      { status: "failed", failure: "Outgoing email for review requests is not set up." },
+      { status: "failed", failure: "Automated review requests are disabled." },
     ]);
   });
 

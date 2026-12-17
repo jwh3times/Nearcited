@@ -66,7 +66,7 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
           </h2>
           {chip && <span className="tag ok">{chip}</span>}
         </div>
-        <p className="set-sub">{REVIEW_WORDS.about}</p>
+        {barred !== "disabled" && <p className="set-sub">{REVIEW_WORDS.about}</p>}
       </div>
       {settings ? (
         <>

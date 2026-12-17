@@ -68,16 +68,9 @@ Everything below is the main one.
   at most a second for others to join it (`max_batch_timeout` in `wrangler.jsonc`), because
   somebody is usually watching the page for it; a message that lands in a batch behind scans
   still waits for those to finish.
-- **`email`**: Cloudflare Email Routing hands it every message to `receipts@nearcited.com` and
-  its subaddresses, which is a receipt copied to a location's receipt address,
-  `receipts+<name>@nearcited.com` (`receiptAddress` and `receiptName`,
-  `packages/shared/src/review-requests.ts`;
-  `docs/adr/0032-receipts-arrive-as-subaddresses-of-one-mailbox.md`). It arrives with no
-  signed-in user and is received as the worker, with the secret key as the cron and the queue
-  are, by `receiveEmail` (`apps/api/src/receipts.ts`; see "Connections"). A
-  message to an address that is nobody's is refused (`setReject`). Nothing of a message is logged
-  but what became of it. The handler needs no binding: the Email Routing rule on the zone is what
-  sends the mail to it (see the README's "Deploy").
+- **`email`** rejects every forwarded message with `setReject` before reading headers or
+  accessing the store. A receipt provides no evidence of customer consent. Only generated
+  receipts enter the sample workflow.
 
 ## How a scan runs
 
@@ -1480,7 +1473,10 @@ five can break or pause in practice.
   `connection_kind_allowances` and its turning on for Pro and Enterprise (see "Tenancy"). The
   members of the organization and the operator read an answer subdomain, but not `cloudflare_id` or
   `live_told_at`; no API role writes the table.
-- **Review requests are turned on from their location, and have no sign-in.** Issue #290, part of
+- **Review request setup is limited to sample data.** Real organizations on a live deployment
+  see `barred: "disabled"`, direct sites and no receipt settings. Setup and address replacement
+  return 422 for managers even with an allowance. The following setup applies to simulations.
+  Issue #290, part of
   #146 (`docs/adr/0011-the-product-does-the-work-and-the-owner-approves.md`,
   `docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`).
   `POST /api/locations/:locationId/review-requests` (`apps/api/src/routes/review-requests.ts`) is
@@ -1526,33 +1522,10 @@ five can break or pause in practice.
   "Review requests" card is on the location's Settings tab, shown only where the organization's
   allowances include the kind. A ready contact becomes a review request, an action of its own kind
   that takes from the allowance, which is counted and on no plan (see "Actions" and "Tenancy").
-- **A receipt is read by rule, and kept only as a customer contact.** Issue #291, part of #146
-  (`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`; the terms are in
-  `GLOSSARY.md`). The business's own tool copies each receipt it sends a customer to the location's
-  receipt address, and the Worker's `email` handler (see "One Worker, four entry points") hands it
-  to `receiveEmail`. That finds the review requests the address belongs to (`findReceiptAddress`);
-  an address that is nobody's is refused, and one of a test organization's, or any on a deployment
-  on sample data, receives nothing. `readReceipt` (`packages/shared/src/receipts.ts`) then decides
-  what the receipt says, by rule and never by a guess, from its headers alone:
-  - It counts only when the first `Authentication-Results` header, the one Cloudflare
-    (`mx.cloudflare.net`) prepends on arrival, says DMARC passed, or DKIM (`header.d`, else
-    `header.i`) or SPF (`smtp.mailfrom`) passed for the sender's own domain, a domain above it or
-    one below it. A pass for another domain says nothing about who sent it, and a header after the
-    first came with the message. The sender is the one address `From:` names, or else the
-    envelope's.
-  - The customer is the single address in `To:` that is neither the business's own (the sender,
-    the reply address, an address at the website's domain) nor the product's (`nearcited.com` and
-    the names under it). A `To:` with any part that cannot be read with certainty names no
-    customer, and one that names several picks none of them.
-  - The day of the job is the receipt's `Date` in the location's time zone, or the day it arrived
-    where `Date` is missing, unreadable or more than a day ahead.
-
-  A receipt that fails the check, for review requests that are off, paused or being turned off,
-  from a declined sender, or with no customer or several, is dropped: `record_receipt_drop()` adds
-  one to `receipt_drops` for the location, the day (UTC) and the reason (`unauthenticated`,
-  `not_on`, `declined_sender`, `no_customer` or `several_customers`), and nothing else of it is
-  kept. `propose_review_request()` counts the same way, as `allowance_used`, a contact it does not
-  ask because the month's allowance is spoken for (see "Actions"). Otherwise `receive_receipt()` keeps the sender in `receipt_senders`, the first time as
+- **Receipt processing is simulated.** The Worker refuses inbound mail. Tests use
+  `apps/api/test/legacy-receipts.ts` to exercise historical records and signed links.
+  The legacy parser and database procedures remain available for those scenarios.
+  `receive_receipt()` keeps the sender in `receipt_senders`, the first time as
   `waiting`, and the customer's address and the day of the job in `customer_contacts`, once for a
   location, an address and a day. A contact from a confirmed sender is `ready`; one from a waiting
   sender is `held`. `confirm_receipt_sender()` makes what that sender sent `ready`, and
@@ -1960,7 +1933,8 @@ A decision about what the product may change on a business's site is in
   and the summary is "Publish the page “<title>” at <hostname>". `connectionToPublishWith` also
   returns a location's `hosted_pages` connection, so a written page draft queues a check that
   proposes at once.
-- **A review request is proposed for each ready customer contact.** Every run of the schedule calls
+- **Only simulations can propose new review requests.** Live contacts still go through
+  the expiry check with no wording, so they cannot create proposals. Every schedule calls
   `proposeReviewRequests` (`apps/api/src/actions/review-requests.ts`; issue #292, part of #146),
   which reads `contacts_to_ask()` a page at a time (`listContactsToAsk`): the ready contacts with no
   action yet, where the plan includes the allowance, the location's review requests are on and
@@ -1988,25 +1962,16 @@ A decision about what the product may change on a business's site is in
   or, approved after it, the next time the location's clock shows 10:00 (`next_same_time()`).
   `claim_action()` refuses it before then. `retry_action()` keeps its `not_before` and its week and
   refuses one whose week is over, and `return_to_waiting()` keeps its week too.
-- **A review request is sent once.** Its handler (`reviewRequest`, `apps/api/src/actions/index.ts`)
+- **Real delivery is disabled.** The handler (`reviewRequest`, `apps/api/src/actions/index.ts`)
   needs no sign-in. It reads the contact in full (`getContactToSend`, worker only) and fingerprints
   the address. What is there is whether this request already asked it (`asking_record()`, worker
   only): if so it is done, and nothing more is sent. It is out of date where the contact is gone,
   the organization asked the address meanwhile, it opted out or it was stopped (`asking_record()`
-  reports a stopped address as opted out), or the wording is no longer what the owner approved. Otherwise it is sent through Resend (`apps/api/src/email/review-request.ts`) from
-  `REVIEW_REQUESTS_FROM` under the business's name (quoted, so it cannot add an address or a
-  header), with `Reply-To` the location's reply address, the approved wording, the customer's own
-  link to the review form by way of the question below (`<APP_URL>/r/<token>`, `withLinks`), their
-  own link to opt out (`<APP_URL>/opt-out/<organization>.<fingerprint>.<signature>`), the one-click
-  unsubscribe headers (RFC 8058: `List-Unsubscribe` naming `<APP_URL>/api/opt-out/<same token>`,
-  and `List-Unsubscribe-Post`), the Resend tag `kind=review_request` and the idempotency key
-  `review-request/<action id>`, and `mark_asked()` records the fingerprint. The fingerprint and the links' signatures are HMACs whose keys are derived from
-  `CONNECTIONS_KEY` by HKDF, one for each use (`askingKeys`), so none can be read back and
-  none is one more secret to keep. A test organization, a made-up contact and a deployment on
-  sample data send nothing, and the request is still marked asked and done, with a made-up found
-  answer (`sampleFoundAnswer`) counted as `sample_data`. Without
-  `REVIEW_REQUESTS_FROM` or `RESEND_API_KEY`, or without `CONNECTIONS_KEY`, it fails at once, since
-  trying again cannot help.
+  reports a stopped address as opted out), or the wording is no longer what the owner approved.
+  No deployment supplies an outbound adapter. A real contact reaching execution fails permanently
+  without recording a send, including after a mode change or queue replay. Generated contacts
+  can complete with a sample found answer. An in-memory test outbox exercises historical link
+  formats. The existing fingerprint and link keys still derive from `CONNECTIONS_KEY`.
 - **A customer opts out, and a bounce or a complaint stops an address, through the worker.**
   Both arrive with no signed-in user (issue #293, part of #146), and neither route reads the
   database, so neither answers differently for an address on file. The link to opt out opens the

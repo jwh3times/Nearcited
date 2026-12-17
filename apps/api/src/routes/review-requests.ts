@@ -60,6 +60,7 @@ function barred(
 }
 
 const BARRED: Record<ReviewRequestsBar, ApiError> = {
+  disabled: new ApiError(422, "connection_unavailable", "Automated review requests are disabled."),
   not_included: new ApiError(
     422,
     "connection_unavailable",
@@ -126,10 +127,11 @@ reviewRequestRoutes.get("/locations/:locationId/review-requests", async (c) => {
     store.managesConnections(organization.id),
     store.getLocationReviewRequests(location.id),
   ]);
+  const sample = usesSampleData(c.env) || organization.is_test;
   return c.json({
-    barred: barred(organization, location, sites),
+    barred: sample ? barred(organization, location, sites) : "disabled",
     can_manage: canManage,
-    settings: kept ? sentReviewRequests(location, kept) : null,
+    settings: sample && kept ? sentReviewRequests(location, kept) : null,
     sites,
     reply_to: c.get("user").email ?? null,
   } satisfies LocationReviewRequests);
@@ -147,6 +149,7 @@ reviewRequestRoutes.post("/locations/:locationId/review-requests", async (c) => 
   const organization = await store.getOrganization(location.organization_id);
   if (!organization) throw notFound("Location");
   await requireManager(store, organization.id);
+  if (!usesSampleData(c.env) && !organization.is_test) throw BARRED.disabled;
   const input = await parseJson(c, ReviewRequestsInputSchema);
   if (await store.getLocationReviewRequests(location.id)) {
     throw new ApiError(
@@ -187,6 +190,8 @@ reviewRequestRoutes.post("/locations/:locationId/review-requests/address", async
   const store = c.get("store");
   const location = await requireLocation(store, uuidParam(c, "locationId", "Location"));
   await requireManager(store, location.organization_id);
+  const organization = await store.getOrganization(location.organization_id);
+  if (!usesSampleData(c.env) && !organization?.is_test) throw BARRED.disabled;
   const kept = await store.replaceReceiptAddress(location.id);
   if (!kept) throw notFound("Review requests");
   return c.json(sentReviewRequests(location, kept));

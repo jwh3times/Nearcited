@@ -173,6 +173,38 @@ describe("review requests as actions", () => {
     await db.close();
   });
 
+  it("reports review exposure as counts in a read-only transaction", async () => {
+    const inventory = readFileSync(
+      join(import.meta.dirname, "../../../scripts/review-request-inventory.sql"),
+      "utf8",
+    );
+    await db.exec("begin read only");
+    try {
+      expect(await rows(inventory)).toMatchObject([{ real_contacts: 0, proposed: 0 }]);
+    } finally {
+      await db.exec("rollback");
+    }
+    await db.exec("begin");
+    try {
+      const contact = await contactOf(joes.connection, "legacy@example.org", await localDay(0));
+      expect(await propose(contact, "inventory")).toBe("proposed");
+      expect(await rows(inventory)).toEqual([
+        {
+          plans: 0,
+          overrides: 1,
+          enabled_locations: 1,
+          receipt_routes: 1,
+          real_contacts: 1,
+          proposed: 1,
+          approved: 0,
+          in_flight: 0,
+        },
+      ]);
+    } finally {
+      await db.exec("rollback");
+    }
+  });
+
   it("makes a contact one proposal, sent at 10:00 the morning after the job and lapsing a week after it", async () => {
     const yesterday = await localDay(-1);
     const contact = await contactOf(joes.connection, "jane@example.org", yesterday);

@@ -1434,6 +1434,7 @@ export type ReviewRequestSettings = z.infer<typeof ReviewRequestSettingsSchema>;
  * has no listing on a site that may be asked for.
  */
 export const REVIEW_REQUESTS_BARS = [
+  "disabled",
   "not_included",
   "no_time_zone",
   "confidential",

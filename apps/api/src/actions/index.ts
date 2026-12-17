@@ -317,11 +317,12 @@ const reviewRequest: ActionHandler = {
     ]);
     if (!customer || text === null) throw new Error(CONTACT_GONE);
     if (!wording) throw new Error(NO_WORDING);
+    // A change of deployment mode or organization must never mark a real request as sent.
+    if (!customer.sample_data && !asking.outbox) {
+      throw new CannotBeDone("Automated review requests are disabled.");
+    }
     const nothingLeaves = asking.sampleData || customer.sample_data || organization?.is_test;
-    if (!nothingLeaves) {
-      if (!asking.send) {
-        throw new CannotBeDone("Outgoing email for review requests is not set up.");
-      }
+    if (!nothingLeaves && asking.outbox) {
       const token = await asking.keys.optOutToken(customer.organization_id, customer.fingerprint);
       const found = await asking.keys.foundToken({
         action_id: target.action.id,
@@ -329,7 +330,7 @@ const reviewRequest: ActionHandler = {
         business: wording.email.sender,
       });
       const app = asking.appUrl.replace(/\/$/, "");
-      await asking.send({
+      asking.outbox.push({
         from_name: wording.email.sender,
         to: customer.address,
         reply_to: wording.settings.reply_to,

@@ -4,17 +4,10 @@ The project rules for receipts and customer contacts, review requests and opt-ou
 found answers counted on the way to the review form. `AGENTS.md` "Rules" points here, and
 these bind as its own do: read this file before changing anything in this area.
 
-- **Only the worker reads a customer contact in full, and a receipt is never guessed at.** A receipt
-  copied to a location's receipt address reaches the Worker's `email` handler, which acts as the
-  worker (`receiveEmail`, `apps/api/src/receipts.ts`). What a receipt says is decided by rule in
-  `readReceipt` (`packages/shared/src/receipts.ts`): it counts only when Cloudflare's own
-  `Authentication-Results`, the first one, says DKIM or SPF passed for the sender's own domain (or
-  DMARC passed): a pass for another domain says nothing about who sent it. The customer is the single
-  address in `To:` that is neither the business's own nor the product's. One that fails, names no
-  customer or several, is from a declined sender or is for review requests that are not on is
-  dropped and counted for its location (`receipt_drops`), and nothing else of it is kept. Only
-  the customer's address and the job day, the `Date` in the location's time zone, are kept, by
-  `receive_receipt()`, which only the worker calls. A receipt from a sender no owner or admin
+- **Reject forwarded receipts before reading headers.** The Worker's `email` handler refuses
+  every inbound message. Keep live receipt setup and delivery disabled even with sender credentials
+  and a plan allowance. The historical parser runs in synthetic tests only. Generated contacts
+  use `receive_receipt()`, which only the worker calls. A receipt from a sender no owner or admin
   confirmed is held, and deleted after seven days; `confirm_receipt_sender()` and
   `decline_receipt_sender()` answer an owner or admin and no one else, the operator included.
   Nothing readable about a customer outlives its use: `drop_spent_contacts()`, which only the
@@ -29,8 +22,8 @@ these bind as its own do: read this file before changing anything in this area.
   column ungranted, select contacts by named columns, and log nothing of a message but what became
   of it. A test organization and a deployment on sample data receive nothing: their receipts are
   made up when the review requests sync (`sampleReceipts`), kept as `sample_data`. Only the worker
-  proposes a review request from a contact (`propose_review_request()`) and sends it, and it sends
-  nothing for a test organization, a made-up contact or a deployment on sample data. Whom an
+  proposes a review request from a contact (`propose_review_request()`) in simulations.
+  No deployment sends a review request. Whom an
   organization asked, who opted out of it, and which addresses bounced hard or complained, which no
   organization asks again, are kept only as a keyed fingerprint of the address (`asked_addresses`,
   `opted_out_addresses`, `stopped_addresses`, which no API role reads), never the address. An

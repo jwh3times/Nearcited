@@ -10,13 +10,14 @@ import {
   type Asking,
   askingKeys,
   proposeReviewRequests,
+  type ReviewRequestMessage,
   readDoNotAskMessage,
   recordDoNotAsk,
 } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { reviewRequestPayload } from "../src/email/review-request";
 import type { Env } from "../src/env";
-import { receiveEmail } from "../src/receipts";
+import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 /**
@@ -35,7 +36,7 @@ const WEBHOOK_SECRET = `whsec_${btoa("a webhook secret, 32 bytes long!")}`;
 let db: MemoryDb;
 let env: Env;
 let queued: unknown[];
-let sent: { to: string; text: string; unsubscribe: string }[];
+let sent: ReviewRequestMessage[];
 
 const app = createApp({
   authenticate: async (request) => {
@@ -75,9 +76,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData: false,
-    send: async (message) => {
-      sent.push(message);
-    },
+    outbox: sent,
   };
 }
 
