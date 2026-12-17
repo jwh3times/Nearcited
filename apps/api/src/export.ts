@@ -30,7 +30,8 @@ function csv(columns: string[], rows: Row[]): string {
 
 function readme(exported: AccountExport, appUrl: string): string {
   return [
-    `Everything Nearcited held for ${exported.organization.name} on ${exported.exported_at}.`,
+    `Organization records for ${exported.organization.name} on ${exported.exported_at}.`,
+    "The export excludes customer contacts, credentials, operator records and provider costs.",
     "",
     "Each .csv file is one list, and opens in any spreadsheet. everything.json holds all of it in",
     "one file, for another tool to read.",

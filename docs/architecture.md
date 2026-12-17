@@ -1048,7 +1048,7 @@ never the admin client, and sets `Cache-Control: private, no-store` and
 `X-Robots-Tag: noindex, nofollow`, because the link is the secret. `record_audit_part()` is
 callable by `service_role` only.
 
-The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/terms` and `/bot` are rendered before the sign-in gate; the audit page polls while the
+The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/privacy/2026-10-31`, `/terms` and `/bot` are rendered before the sign-in gate; the audit page polls while the
 audit is queued.
 
 ## Visits from assistants
@@ -2772,9 +2772,41 @@ sample data even on a live deployment: the runner uses the mock providers, recor
 report email. `GET /api/locations/:id` then reads the generated window and lists every surface.
 See `docs/adr/0003-platform-roles-and-test-accounts.md`.
 
+## Checking the privacy policy against the service
+
+The signed-out journey in `apps/e2e/tests/public.spec.ts` checks the privacy address, the
+dated archive and the return to the current policy. Keep earlier wording and dates fixed.
+The closing journey in `closing.spec.ts` uses a generated account to check the export,
+confirmation, session removal and eventual refusal of sign-in.
+
+Cloudflare runs the app and queues. Supabase holds the active database. Unless narrowed below,
+organization records are shared with members and readable by the operator. The operator works
+in the US. Providers can process data elsewhere. For **every row**, backup expiry, processing
+regions and provider-side log and copy lifetimes require owner review against current settings
+and agreements. No local test verifies those periods. Check expiry with a synthetic deletion
+and an isolated restore before promising a deadline. Verify inbox receipt and any change notice
+separately before publication.
+
+| Information and purpose | Readers and transfers | Active removal or limit | How to verify with synthetic data |
+| --- | --- | --- | --- |
+| Request routing, diagnostics and abuse prevention | Cloudflare and authorized operators can see request metadata, including URLs, IP and time | Log and failed queue expiry require review | Compare both Workers’ observability settings and redacted request traces with retention settings |
+| Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
+| Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
+| Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
+| Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
+| Location, listings, prompts, results, alerts and drafts | Mapbox gets address or city and country for geocoding. OpenAI and Anthropic get query and locality. Anthropic gets business and target details for drafts. DataForSEO gets keyword and point. Sites see crawler traffic | Delete location or organization. Provider copies separate | Inspect provider request fixtures and location deletion |
+| One-off business reports | Operator, scan providers and holders of the report link | Revocation or 30 days ends link access. Underlying retention needs review | Check expired and revoked links in audit tests and inspect stored row |
+| Connection credentials, property and zone choices | Worker decrypts secrets for Google Analytics, Cloudflare or WordPress. Redirect passes through browser. Members can see connection labels | Removal clears secrets, attempts Google and WordPress revocation. Zone token remains at Cloudflare | Check scope, failed revocation and removal in connection tests |
+| Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
+| Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
+| Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days, sent 30 days, ended unsent after job week. Disable clears contacts. Delete location for sender records. Review any ready contacts without actions | Check receipts, customer contact grants, contact deletion and account export tests |
+| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend review delivery events feed worker-only fingerprints | Organization deletion clears repeat and opt-out keys. Global stops have no scheduled deletion | Exercise opt-outs and replay delivery events, then delete organization |
+| Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
+| Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
+
 ## Downloading everything
 
-An owner can download all the organization holds, at any time (`GET /api/organizations/:organizationId/export`).
+An owner can download organization records before closure (`GET /api/organizations/:organizationId/export`).
 The route asks the store for `exportOrganization`, which calls the database function
 `export_organization()`. It answers only an owner of the organization and returns null for anyone
 else, an admin, a member and the operator included, so the route answers 403 `owners_only`. It is

@@ -7,212 +7,189 @@ export function Privacy() {
   return (
     <LegalPage
       title="Privacy policy"
-      summary="What Nearcited collects, why, who else handles it, and how to have it corrected or deleted. Nearcited is about businesses, not people, and collects little about either."
+      updated="December 17, 2026"
+      summary="How Nearcited handles information about businesses, their customers and people visiting their websites."
     >
       <h2>Who this is from</h2>
       <p>
         Nearcited is operated by {OPERATOR}, an individual, in the United States. "We" and "us" in
-        this policy mean the operator. For anything in this policy, write to {mail}.
+        this policy mean the operator. For anything in this policy, write to {mail}. You can ask for
+        a copy, correction or deletion without an account. Name the business involved and leave out
+        receipts, passwords and payment details. We may need to verify your identity. We will answer
+        within 30 days.
       </p>
 
       <h2>What we collect</h2>
-      <h3>When you have an account</h3>
-      <ul>
-        <li>
-          <strong>Your email address.</strong> It is how you sign in: we email you a link, and there
-          is no password. We also use it to send the scan reports you have scheduled.
-        </li>
-        <li>
-          <strong>Whether you subscribe.</strong> If you take a paid plan we keep which plan, how
-          many locations it pays for, whether the subscription is paid up, and the reference numbers
-          Stripe gives us for you and your subscription. Payment itself happens on Stripe's pages.
-        </li>
-        <li>
-          <strong>What you enter about your business.</strong> The organization's name, and for each
-          location its name, address, phone number, website, category, Google place ID and what you
-          say the business does, and the prompts and keywords you choose to track.
-        </li>
-        <li>
-          <strong>What the scans find.</strong> The answers AI assistants gave to your prompts,
-          whether they named your business, which other businesses they named, the websites they
-          cited, and the result of reading your website's home page.
-        </li>
-        <li>
-          <strong>If you connect Cloudflare, how often your site was fetched.</strong> With a token
-          you make that can only read, we read from Cloudflare how many requests the fetchers of AI
-          assistants and search engines, such as GPTBot or Googlebot, made for each page of your
-          website on each day. We keep only those counts, by fetcher, page and day. We do not keep
-          anything about a single request: not its time, the address it came from, what it asked for
-          after a question mark, or anything about whoever made it. The token is kept sealed, and
-          nobody can read it back.
-        </li>
-        <li>
-          <strong>If you connect Google Analytics, how many sessions assistants sent.</strong> You
-          sign in with Google and give us read-only access to your Analytics. We read which
-          properties and websites you can see, and how many sessions arrived from AI assistants on
-          each day, by assistant and by the page landed on. We keep only those counts, and nothing
-          about any visitor or session, and we read nothing about sessions from anywhere else. The
-          sign-in is kept sealed, and nobody can read it back. You can take the access away by
-          removing the connection here, or in your Google account.
-        </li>
-      </ul>
-
-      <h3>When a report is made about a business</h3>
+      <h3>Accounts and business records</h3>
       <p>
-        We can prepare a one-off report on a business that has not signed up, to show its owner. It
-        holds the business's name, city and website, the questions asked, and what the assistants
-        answered. It is reachable only by a private link, is kept for 30 days and can be withdrawn
-        sooner. If a report is about your business and you want it removed, write to {mail}.
+        We use email addresses for sign-in links, invitations, reports and notices. We keep roles,
+        plan and payment status, location and contact details, map coordinates, websites, listings,
+        descriptions, prompts and keywords. Scans record answers, businesses mentioned, citations,
+        rankings and website checks. We keep tasks, drafts, permissions and a history of changes,
+        including approvals and earlier content.
       </p>
-
-      <h3>When you visit a business's website that counts visits from assistants</h3>
+      <h3>Receipts and review requests</h3>
       <p>
-        A business that uses Nearcited can add a line of ours to its own website, to count how many
-        of its visitors arrived from an AI assistant such as ChatGPT. If you visit such a site:
+        Please do not forward receipts. Cloudflare can receive the entire message in transit,
+        including headers, contents and attachments. Nearcited rejects forwarded receipts before
+        reading headers or contents and does not send review requests. Sample accounts use generated
+        data.
       </p>
-      <ul>
-        <li>
-          <strong>Nothing is sent to us unless you arrived from an assistant.</strong> The line
-          works that out in your browser. For any other visit it sends us nothing.
-        </li>
-        <li>
-          <strong>For a visit that did, we are sent three things.</strong> Which business's site it
-          was, the name of the assistant's site you came from (or the tag the assistant put on the
-          link), and the path of the page you landed on. We are not sent the address you came from,
-          which can hold what you asked, or anything after a question mark in the page's address.
-        </li>
-        <li>
-          <strong>We keep a count, not a record of you.</strong> What we store is how many such
-          visits a page had on a day from an assistant. We do not put your IP address, the time or
-          anything about you or your device with it, so the count cannot be traced to a visitor.
-        </li>
-        <li>
-          <strong>Nothing is kept in your browser.</strong> The line sets no cookie and stores
-          nothing on your device.
-        </li>
-      </ul>
       <p>
-        Your browser fetches the line, and reports such a visit, by making requests to our site.
-        Those reach our hosting provider like any other request and appear in its logs, as described
-        under "Server logs" below.
+        Existing records can include a sender address and approval status, customer email, job date,
+        location and request status. Only the background service can read the full customer address
+        through the app. Members and the operator see a day and a masked address. Its first letter
+        and domain can still identify someone.
       </p>
-
-      <h3>When you use the site</h3>
-      <ul>
-        <li>
-          <strong>Server logs.</strong> Our hosting provider records requests to the site, including
-          IP address, browser type and the time, to keep the service running and secure.
-        </li>
-        <li>
-          <strong>Storage in your browser.</strong> We keep your sign-in session, your choice of
-          light or dark theme, and which steps of an action plan you have ticked off. This stays in
-          your browser. We set no advertising or tracking cookies and use no analytics service.
-        </li>
-      </ul>
+      <p>
+        Opt-out links stop review requests from that business. When Resend reports a hard bounce or
+        complaint about a review request, we stop further review requests to that address across
+        businesses. We use email fingerprints to recognize repeat requests and honor stops. A
+        fingerprint can match the same address after we erase the readable copy.
+      </p>
+      <p>
+        A review link can ask how you found the business. You can skip the question. We count
+        answers by location and month, mark the request to prevent duplicate counts and count opens
+        and onward clicks. The review site sees your visit when you continue.
+      </p>
+      <h3>Visits, hosted pages and logs</h3>
+      <p>
+        A business can load our counting script on its site. For visits from a recognized assistant,
+        it sends a site key, referring host or campaign tag and landing path without the query
+        string. An installation check sends the key and a check flag. The script sets no cookie. We
+        count visits by location, day, assistant and path. Paths can include personal information.
+      </p>
+      <p>
+        Pages we host on a business’s answer subdomain are public. We use the host and path to serve
+        them and the user agent to count recognized crawlers by page and day. Counts omit IP
+        addresses. Cloudflare handles requests even when no visit is counted, including script
+        loads. Separate service logs can include IP addresses, times, browser details, referring
+        sites and requested URLs, including link tokens.
+      </p>
+      <p>
+        Our app uses browser storage for your session, theme, completed steps, plan choice and
+        connection setup. Clearing site data can sign you out.
+      </p>
 
       <h2>What we use it for</h2>
-      <ul>
-        <li>
-          To run the service: ask the assistants your prompts, read your website, show you the
-          results, and write the drafts you ask for.
-        </li>
-        <li>To show a business how many visits to its website arrived from an AI assistant.</li>
-        <li>
-          To show a business how often assistants' and search engines' fetchers read its website,
-          where it has connected Cloudflare.
-        </li>
-        <li>
-          To show a business how many sessions arrived from an AI assistant, where it has connected
-          Google Analytics.
-        </li>
-        <li>To sign you in and send the emails you have asked for.</li>
-        <li>To keep the service secure and working, and to fix it when it is not.</li>
-      </ul>
-      <p>We do not sell personal information, and we do not use it for advertising.</p>
-
-      <h2>Who else handles it</h2>
-      <p>These companies process information for us so the service can work:</p>
-      <ul>
-        <li>
-          <strong>Cloudflare</strong> hosts the site and the application, and keeps the request
-          logs. If you connect your own Cloudflare account, we also read your site's request counts
-          from it, as described above.
-        </li>
-        <li>
-          <strong>Google</strong>, if you connect Google Analytics: we read your Analytics counts
-          from it, as described above.
-        </li>
-        <li>
-          <strong>Supabase</strong> stores the database and handles sign-in.
-        </li>
-        <li>
-          <strong>OpenAI and Anthropic</strong> answer the prompts. Each prompt is sent with the
-          city and region it is asked about. When you ask for a draft, Anthropic writes it, and is
-          sent the business's name, city, region, category and website, what you say the business
-          does, and the page the draft is about. Your email address is not sent to them.
-        </li>
-        <li>
-          <strong>Resend</strong> delivers our emails, so it receives your email address and the
-          contents of the reports sent to you.
-        </li>
-        <li>
-          <strong>Stripe</strong> takes payment for a paid plan, on its own pages. It receives your
-          email address, the card or other payment details you give it, and the billing address it
-          asks for to work out tax. We never see or keep your card number.
-        </li>
-      </ul>
       <p>
-        Scans also read public websites, including your own home page, which the sites' operators
-        can see as a visit from our crawler. See <a href="/bot">Our crawler</a>.
+        We measure where businesses appear, prepare reports and drafts, and carry out changes you
+        approve individually or in advance. We also manage access, bill for service, troubleshoot
+        failures, prevent abuse and answer support and privacy requests. We do not sell personal
+        information or use it for advertising.
       </p>
       <p>
-        We may also disclose information when the law requires it, or to protect the service or the
-        people who use it. If the service is ever transferred to another operator, the information
-        it holds would transfer with it, under this policy or one that protects it as well.
+        We can prepare a report about a business without an account using its name, city, website,
+        questions and results. Anyone with the link can read it until withdrawal or expiry after 30
+        days. Expiry alone does not erase the underlying report. Contact us for removal.
+      </p>
+
+      <h2>Who else handles it</h2>
+      <p>
+        Members share their organization’s work. Owners manage membership, billing and exports. The
+        operator can read records across organizations for support and oversight, subject to
+        restrictions on secrets and customer addresses. Providers may process data in the United
+        States and other countries where they operate.
+      </p>
+      <ul>
+        <li>
+          <strong>Cloudflare</strong> hosts our sites, runs background jobs and routes mail.
+          <strong> Supabase</strong> stores records and handles sign-in.
+          <strong> Resend</strong> receives recipients and message contents for mail such as
+          invitations, reports and account notices.
+        </li>
+        <li>
+          <strong>Stripe</strong> receives the organization reference, plan, quantity and customer
+          reference or email. You give payment and billing details directly to Stripe. We keep
+          customer and subscription references and plan details. We do not store card numbers.
+        </li>
+        <li>
+          <strong>OpenAI and Anthropic</strong> receive prompts and the city, region and country for
+          web searches. For drafts, Anthropic receives the business name, city, region, category,
+          website, description and the question or target site and page URL.
+          <strong> DataForSEO</strong> receives keywords and coordinates for Google checks. Leave
+          personal details out of prompts and descriptions. Sites see visits from
+          <a href="/bot"> our crawler</a>.
+        </li>
+        <li>
+          <strong>Mapbox</strong> receives your business address or city and country to find map
+          coordinates. When we publish or take down a hosted page, we send its hostname and URL to{" "}
+          <strong>IndexNow</strong> so search engines can update their listings. Cached pages may
+          remain visible after removal.
+        </li>
+      </ul>
+      <h3>Connections you choose</h3>
+      <p>
+        We encrypt credentials for use by our service. Disconnecting removes our stored credential
+        after processing. Check access at the provider too, since revocation can fail.
+      </p>
+      <ul>
+        <li>
+          <strong>Google Analytics.</strong> We request the analytics.readonly scope. This permits
+          reading Analytics data across properties you can access. We use a refresh token to find
+          properties and web streams, keep property choices and matches, and request assistant
+          session totals by source, day and landing page. We ask Google to revoke the token on
+          removal. You can also revoke access in your Google account.
+        </li>
+        <li>
+          <strong>Cloudflare.</strong> A zone token lets us read crawler traffic for your site. We
+          keep daily totals by fetcher and path. Delete the token at Cloudflare yourself.
+        </li>
+        <li>
+          <strong>WordPress.</strong> Your site returns its address, username and an application
+          password in the browser redirect. We clear these from the address bar and use them to
+          check access and publish approved content. We try to delete the password on removal. You
+          can revoke it in your WordPress profile. Published content stays on your site.
+        </li>
+      </ul>
+      <p>
+        We may disclose information when required by law or to protect people or the service. If the
+        service changes hands, its records would transfer under this policy or one that protects
+        them as well.
       </p>
 
       <h2>Where it is kept, and for how long</h2>
       <p>
-        Information is processed in the United States and in the other countries where the companies
-        above operate. Account information and scan results are kept for as long as the account
-        exists. Deleting a location deletes its prompts and every scan of it. Reports on businesses
-        that have not signed up expire after 30 days. Counts of visits from assistants, and of
-        fetches of a business's website, are kept for as long as the location they belong to.
+        Deleting a location removes its scans, drafts, hosted pages, contacts and traffic counts
+        from the active database. Disconnecting alone can leave counts and action history in place.
+        Remove DNS records for retired subdomains and scripts from your site separately.
       </p>
       <p>
-        When an account is closed, everything under it is deleted within minutes, and then the
-        owner's sign-in. Afterwards we keep what we paid our providers for its checks, with nothing
-        to say whose they were; our record of changes we made to its plan; and for 30 days a one-way
-        fingerprint of the owner's email address, from which the address cannot be read back, so
-        that a new account made with it does not get a second free first scan. Stripe keeps its own
-        record of payments.
+        We clear held contacts after seven days, sent contacts after 30 days and contacts for
+        requests that ended unsent once the week after the job has passed. Turning off review
+        requests clears the location’s contacts. Repeat and opt-out fingerprints stay with the
+        organization. Hard bounce and complaint fingerprints survive closure with no scheduled
+        expiry.
+      </p>
+      <p>
+        An owner can download organization records in Account settings before requesting closure.
+        The export excludes customer contacts, receipt senders, dropped receipts, credentials,
+        internal operator records and provider costs. Confirming closure cuts off access. Background
+        work cancels the subscription, removes connections, deletes the organization and then
+        deletes the requesting owner’s sign-in. Other members keep their sign-ins. Failed steps can
+        delay completion. We send a closing notice and clear notification addresses from the closing
+        record.
+      </p>
+      <p>
+        We keep the owner’s email fingerprint for 30 days after completion to prevent a second free
+        first scan. Provider usage and operator changes remain after organization links are removed.
+        Stripe keeps its payment records. Backups can outlast deletion from active systems. We have
+        not confirmed all backup, log and provider retention periods. We cannot promise when the
+        last copy will expire.
       </p>
 
       <h2>Your choices</h2>
-      <ul>
-        <li>
-          <strong>See, correct or delete.</strong> You can change your business's details and delete
-          locations yourself. The owner of an account can download everything it holds, and close
-          it, from Account settings. You can also write to {mail} for a copy of what we hold, or to
-          have your account and everything under it deleted. We will answer within 30 days.
-        </li>
-        <li>
-          <strong>Emails.</strong> Turn off scheduled scans for a location to stop its reports.
-        </li>
-        <li>
-          <strong>Where the law gives you more.</strong> Some places, including the European
-          Economic Area, the United Kingdom and some U.S. states, give people further rights over
-          personal information, such as objecting to its use or complaining to a regulator. Write to
-          us and we will honor the rights that apply to you.
-        </li>
-      </ul>
+      <p>
+        Edit your business details or delete a location in the app. Turn off scheduled scans to stop
+        their reports. For help, including objections to processing, use the privacy address above.
+        We honor applicable rights, including the right to complain to a regulator.
+      </p>
 
       <h2>Security</h2>
       <p>
-        Connections to the site are encrypted. Each organization's information is separated from
-        every other's in the database, and access to the systems is limited to the operator. No
-        service can promise that nothing will ever go wrong; if something does and it affects your
-        information, we will tell you.
+        Connections to the site are encrypted. Database rules limit which records members can read.
+        No service can promise that nothing will ever go wrong; if something does and it affects
+        your information, we will tell you.
       </p>
 
       <h2>Children</h2>
@@ -224,8 +201,8 @@ export function Privacy() {
       <h2>Changes</h2>
       <p>
         If this policy changes in a way that matters, we will say so here and, when you have an
-        account, by email, before the change takes effect. The date at the top of this page is when
-        it last changed.
+        account, by email, before the change takes effect. Read the previous policy from{" "}
+        <a href="/privacy/2026-10-31">October 31, 2026</a>.
       </p>
     </LegalPage>
   );

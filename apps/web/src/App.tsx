@@ -19,6 +19,7 @@ import { LocationDetail } from "./pages/LocationDetail";
 import { Locations } from "./pages/Locations";
 import { Bot } from "./pages/legal/Bot";
 import { Privacy } from "./pages/legal/Privacy";
+import { PrivacyOctober2026 } from "./pages/legal/PrivacyOctober2026";
 import { Terms } from "./pages/legal/Terms";
 import { Onboarding } from "./pages/Onboarding";
 import { Operator } from "./pages/Operator";
@@ -41,6 +42,7 @@ export function App() {
   if (optOut?.params.token) return <OptOut token={optOut.params.token} />;
   // So do the policies, which have to be readable before signing in.
   if (pathname === "/privacy") return <Privacy />;
+  if (pathname === "/privacy/2026-10-31") return <PrivacyOctober2026 />;
   if (pathname === "/terms") return <Terms />;
   if (pathname === "/bot") return <Bot />;
   // Where an owner who closed their account lands, signed out.

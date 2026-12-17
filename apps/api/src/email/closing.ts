@@ -20,7 +20,7 @@ export interface ClosingEmail {
  */
 export function buildClosingEmail(email: ClosingEmail): Email {
   const text = [
-    `Your Nearcited account and ${email.organization} are closed, as you asked. Everything Nearcited held for it has been deleted.`,
+    `Your Nearcited account and ${email.organization} are closed, as you asked. We deleted the organization from the active database and removed your sign-in. Backups and some records remain as described in our privacy policy.`,
   ];
   if (email.cancelled) {
     text.push("", "Your subscription is cancelled, and you will not be charged again.");
@@ -62,7 +62,7 @@ export function buildClosedNote(organization: string): Email {
   return {
     subject: `${organization} is closed`,
     text: [
-      `${organization} was closed by its owner, and everything Nearcited held for it has been deleted. Your own sign-in is still there, and you can start an organization of your own with it.`,
+      `${organization} was closed by its owner and removed from the active database. Your own sign-in is still there, and you can start an organization of your own with it.`,
       "",
       "Reply to this email if you have a question.",
     ].join("\n"),

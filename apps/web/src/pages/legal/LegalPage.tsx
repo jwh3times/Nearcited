@@ -6,13 +6,19 @@ import { useTheme } from "../../lib/theme";
 
 interface LegalPageProps {
   title: string;
+  updated?: string;
   /** One or two sentences that say what the page covers, in plain words. */
   summary: string;
   children: ReactNode;
 }
 
 /** The frame the policies share: readable signed out, with the same header and footer. */
-export function LegalPage({ title, summary, children }: LegalPageProps) {
+export function LegalPage({
+  title,
+  updated = POLICIES_UPDATED,
+  summary,
+  children,
+}: LegalPageProps) {
   useTheme();
   useEffect(() => {
     const before = document.title;
@@ -26,7 +32,7 @@ export function LegalPage({ title, summary, children }: LegalPageProps) {
     <>
       <header className="audit-head">
         <Logo plain />
-        <span>Last updated {POLICIES_UPDATED}</span>
+        <span>Last updated {updated}</span>
       </header>
       <main className="prose">
         <h1>{title}</h1>

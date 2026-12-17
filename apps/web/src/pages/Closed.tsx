@@ -8,8 +8,8 @@ export function Closed() {
   return (
     <StatusPage title="Your account is being closed" logo>
       <p>
-        Nearcited is deleting your organization and everything in it, then your sign-in. It takes a
-        minute or two, and an email to your address says when it is done.
+        Nearcited is deleting your organization’s active records, then your sign-in. We’ll email you
+        when it’s done. See <a href="/privacy">what we keep after closure</a>.
       </p>
       <StatusActions>
         {/* A full load: they are signed out, and the app starts again from the top. */}
