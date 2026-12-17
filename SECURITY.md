@@ -114,6 +114,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
 - Getting a second organization on one account, or deleting or moving an organization. An owner
   closes theirs only by asking, through `request_closing()`; the worker does the deleting.
 - Closing an organization as anyone but its owner, or reading the `closings` table.
+- Recording acceptance through `owner_terms()` for anyone but the signed-in owner or for an
+  outdated version, changing the original acceptance time, or writing `terms_acceptances`
+  directly. Report a signed-in user reading someone else's history unless they are the operator.
 - Writing scan results, scores or recommendations as a signed-in user. Only the worker should be
   able to.
 - Granting yourself a platform role, or marking an organization as a test one.
