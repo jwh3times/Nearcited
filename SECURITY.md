@@ -189,7 +189,8 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   anything but a count for a day, a location, a known assistant and a page; these counts reaching
   `visits`; and reading another organization's counts through `location_analytics_visits()` or
   `GET /api/locations/:locationId/analytics-visits`, or any of them as a caller who is not signed in.
-- Review requests: turning them on, or replacing a location's receipt address, as anyone but an
+- Review requests. Report any live setup or address replacement through the Worker's routes,
+  even by a manager. Also report turning them on or replacing a location's receipt address as anyone but an
   owner or admin of the location's organization, through `turn_on_review_requests()`,
   `replace_receipt_address()` or `POST /api/locations/:locationId/review-requests` and its
   `/address`: a plain member, the operator, a member of another organization and a caller who is
@@ -199,14 +200,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   `new_receipt_address()` through the API, writing `review_request_settings` directly, reading
   another organization's review requests or their receipt address, working out or guessing a
   receipt address, and an address that was replaced or let go still belonging to a location.
-- Receipts and customer contacts. The Worker's `email` handler takes mail to
-  `receipts@nearcited.com` and its subaddresses from anyone, with no sign-in, and acts as the
-  worker, so each of these is a report: a receipt kept when Cloudflare's own result showed neither
-  DMARC nor DKIM or SPF passing for its sender's own domain; a customer picked by a guess; a
-  receipt kept for review requests that are off, from a declined sender or for a test
-  organization; a message to an address that is nobody's reaching any location; and anything of a
-  message kept or logged but its sender, its one customer, the day of the job and what became of
-  it. Also reading a customer contact's full
+- Receipts and customer contacts. The Worker's `email` handler must reject every message.
+  Report any acceptance, header or body access, store access or logging of message data.
+  For historical and sample contacts, report reading a customer contact's full
   address by any path but the worker's (`customer_contacts.address` is granted to no API role, the
   operator included, and no route, response, export or log line carries it); a contact kept past its
   use (a day past thirty days after its request was sent, or past the week after the job once its
@@ -217,15 +213,13 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   anyone but an owner or admin of its organization, the operator included; writing
   `receipt_senders`, `customer_contacts` or `receipt_drops` directly; and reading another
   organization's senders, contacts or dropped receipts.
-- Review requests sent to customers. Each of these is a report: proposing or sending one as anyone
-  but the worker, or calling `contacts_to_ask()`, `propose_review_request()`, `asking_record()`,
+- Automated review requests. Report any delivery attempt, any proposal for a real contact,
+  or a real contact marked as sent, including after a retry or a change to sample mode.
+  Also report proposals by anyone but the worker, or calling `review_contacts_to_ask()`,
+  `contacts_to_ask()`, `propose_review_request()`, `asking_record()`,
   `mark_asked()`, `opt_out_address()` or `stop_address()` through the API; reading or writing
   `asked_addresses`, `opted_out_addresses` or `stopped_addresses`, which no API role reaches, the
-  operator included, or reading an address back from a fingerprint; a request sent before its time,
-  after its week, twice, without a member's yes or standing permission, past the month's allowance,
-  to an address the organization asked within twelve months or that opted out of it, to one that
-  bounced hard or complained, for a test organization or on sample data; and a business's name or
-  anything else in a request adding an address or a header.
+  operator included, or reading an address back from a fingerprint.
 - Opting out and the email provider's reports. `/api/opt-out/:token` and `/api/resend/webhook`
   need no sign-in, so the link's signature and Resend's are their only guards. Each of these is a
   report: forging a link to opt out, or getting an opt-out recorded for an organization or an

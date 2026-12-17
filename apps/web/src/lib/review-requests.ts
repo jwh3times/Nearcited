@@ -21,7 +21,7 @@ export const receiptsKey = (locationId: string) => ["receipts", locationId];
 export const REVIEW_WORDS = {
   title: "Review requests",
   about:
-    "Nearcited can ask each of your customers for a review by email, once, the morning after the job. It learns who they are from the receipts or invoices your own tool already sends: you add one address of this location's as a copy on them.",
+    "Try review requests with sample receipts. No emails go to customers. Do not forward real receipts.",
   confirm: "My customer list is not confidential, and my customers expect to hear from me.",
   site: "Site to ask for",
   siteHint: "The one your answers cited most is chosen to start with.",
@@ -33,11 +33,10 @@ export const REVIEW_WORDS = {
   turnOn: "Approve the wording and turn on",
   turningOn: "Turning on",
   onlyManagers: "Only your organization's owner or an admin can turn review requests on.",
-  receipt:
-    "Add this address as a copy (CC or BCC) on the receipts or invoices your own tool sends:",
+  receipt: "Sample receipt address. Forwarded receipts are rejected.",
   copyAddress: "Copy the address",
   newAddress: "Make a new address",
-  newAddressNote: "The old address stops working at once, so change it in your own tool too.",
+  newAddressNote: "This replaces the sample address.",
   turnOff: "Turn off",
   on: "On",
   turningOff: "Being turned off.",
@@ -109,6 +108,8 @@ export function droppedNote(reason: ReceiptDrop, count: number): string {
 /** Why review requests cannot be turned on, as the card says it. */
 export function barNote(bar: ReviewRequestsBar): string {
   switch (bar) {
+    case "disabled":
+      return "Automated review requests are disabled. Do not forward receipts. You can still share your review link or printed code.";
     case "not_included":
       return "Your plan does not include review requests.";
     case "no_time_zone":

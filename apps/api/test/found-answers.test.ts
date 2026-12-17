@@ -8,11 +8,16 @@ import {
 } from "@nearcited/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { carryOutAction } from "../src/actions";
-import { type Asking, askingKeys, proposeReviewRequests } from "../src/actions/review-requests";
+import {
+  type Asking,
+  askingKeys,
+  proposeReviewRequests,
+  type ReviewRequestMessage,
+} from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import type { Env } from "../src/env";
 import { readFoundMessage, recordFound } from "../src/found";
-import { receiveEmail } from "../src/receipts";
+import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 /**
@@ -32,7 +37,7 @@ const FORM = "https://g.page/r/example/review";
 let db: MemoryDb;
 let env: Env;
 let queued: unknown[];
-let sent: { to: string; text: string; unsubscribe: string }[];
+let sent: ReviewRequestMessage[];
 let sampleData: boolean;
 
 const app = createApp({
@@ -73,9 +78,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData,
-    send: async (message) => {
-      sent.push(message);
-    },
+    outbox: sent,
   };
 }
 
@@ -105,6 +108,9 @@ async function shop(owner: string, name: string, locationName: string) {
     ).json(),
   );
   await call(owner, "PUT", `/locations/${made.id}/listings/google.com`, { url: FORM });
+  // Seed the old connection through sample setup. The signed links still work live.
+  const mode = env.PROVIDER_MODE;
+  env.PROVIDER_MODE = "mock";
   const settings = ReviewRequestSettingsSchema.parse(
     await (
       await call(owner, "POST", `/locations/${made.id}/review-requests`, {
@@ -114,6 +120,7 @@ async function shop(owner: string, name: string, locationName: string) {
       })
     ).json(),
   );
+  env.PROVIDER_MODE = mode;
   return { organization, id: made.id, receiptAddress: settings.receipt_address };
 }
 

@@ -13,9 +13,10 @@ import { carryOutAction } from "../src/actions";
 import { sendActionNotices } from "../src/actions/notice";
 import { type Asking, askingKeys, proposeReviewRequests } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
-import { reviewRequestPayload } from "../src/email/review-request";
+import { syncConnection } from "../src/connections";
+import { reviewRequestPayload, reviewRequestsOf } from "../src/email/review-request";
 import type { Env } from "../src/env";
-import { receiveEmail } from "../src/receipts";
+import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 /**
@@ -82,9 +83,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData: false,
-    send: async (message) => {
-      sent.push(message);
-    },
+    outbox: sent,
   };
 }
 
@@ -183,6 +182,7 @@ beforeEach(() => {
 
 // A test that sets the real clock gives it back, whether it passed or not.
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -299,6 +299,43 @@ describe("a review request", () => {
     return outcomes;
   }
 
+  it("proposes and completes a generated request without a delivery outbox", async () => {
+    const { organization, location, settings } = await joes();
+    const business = db.organizations.find((org) => org.id === organization.id);
+    if (!business) throw new Error("Missing business");
+    business.is_test = true;
+    env.PROVIDER_MODE = "live";
+    env.CONNECTIONS_KEY = SECRET;
+    const deployment = await reviewRequestsOf(env);
+    if (!deployment) throw new Error("Expected signing keys");
+    expect(deployment.outbox).toBeUndefined();
+    const provider = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected delivery"));
+    const store = worker();
+    db.now = "2026-11-04T14:00:00.000Z";
+    expect(
+      await syncConnection(settings.connection_id, { store, key: null, now: new Date(db.now) }),
+    ).toBe("synced");
+    const receipts = LocationReceiptsSchema.parse(
+      await (await call(alice, "GET", `/locations/${location.id}/receipts`)).json(),
+    );
+    expect(receipts.contacts[0]).toMatchObject({ sample_data: true });
+    const sender = receipts.senders[0];
+    if (!sender) throw new Error("Expected a generated sender");
+    expect((await call(alice, "POST", `/receipt-senders/${sender.id}/confirm`)).status).toBe(200);
+    const deps = { store, asking: deployment };
+    expect(await proposeReviewRequests(deps)).toBe(receipts.contacts.length);
+    const [proposal] = (await actionsOf(location.id)).waiting;
+    if (!proposal) throw new Error("Expected a review request");
+    expect((await call(bob, "POST", `/actions/${proposal.id}/approve`, {})).status).toBe(200);
+    db.now = "2026-11-04T15:00:00.000Z";
+    expect(await carryOutAction(proposal.id, { ...deps, key: null, now: new Date(db.now) })).toBe(
+      "done",
+    );
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("sends nothing for a test organization, and is still done", async () => {
     const { organization, location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");
@@ -327,6 +364,76 @@ describe("a review request", () => {
     expect(sent).toEqual([]);
   });
 
+  it("keeps legacy contacts out of live proposals while allowing expiry", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    const deployment = await reviewRequestsOf({
+      ...env,
+      PROVIDER_MODE: "live",
+      CONNECTIONS_KEY: SECRET,
+    });
+    if (!deployment) throw new Error("Expected signing keys");
+    const deps = { store: worker(), asking: deployment };
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    expect(
+      await proposeReviewRequests({ store: worker(), asking: { ...deployment, sampleData: true } }),
+    ).toBe(0);
+    const business = db.organizations.find((org) => org.id === location.organization_id);
+    if (!business) throw new Error("Missing business");
+    business.is_test = true;
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    expect((await actionsOf(location.id)).waiting).toEqual([]);
+    expect(await worker().listContactsToAsk()).toHaveLength(1);
+    db.now = "2026-11-12T03:31:00.000Z";
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    expect(await worker().listContactsToAsk()).toEqual([]);
+  });
+
+  it("rejects legacy approvals and queue replays even with sender credentials", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    await proposeReviewRequests({ store: worker(), asking: await asking() });
+    const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
+    expect((await call(bob, "POST", `/actions/${id}/approve`, {})).status).toBe(200);
+    const provider = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected delivery"));
+    const deployment = await reviewRequestsOf({
+      ...env,
+      PROVIDER_MODE: "live",
+      CONNECTIONS_KEY: SECRET,
+      RESEND_API_KEY: "synthetic",
+      REVIEW_REQUESTS_FROM: "requests@example.org",
+    });
+    if (!deployment) throw new Error("Expected signing keys");
+    db.now = "2026-11-04T15:00:00.000Z";
+    const deps = {
+      store: worker(),
+      key: null,
+      asking: deployment,
+      now: new Date(db.now),
+    };
+    expect(await carryOutAction(id, deps)).toBe("failed");
+    expect(await carryOutAction(id, deps)).toBe("not_approved");
+    expect((await actionsOf(location.id)).record).toMatchObject([
+      { status: "failed", failure: "Automated review requests are disabled." },
+    ]);
+    const retry = await call(bob, "POST", `/actions/${id}/retry`);
+    expect(retry.status).toBe(201);
+    const again = (await retry.json()) as { id: string };
+    expect(again.id).not.toBe(id);
+    expect(
+      await carryOutAction(again.id, {
+        ...deps,
+        asking: { ...deployment, sampleData: true },
+        now: new Date("2026-11-05T15:00:00.000Z"),
+      }),
+    ).toBe("failed");
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("fails at once where outgoing email for review requests is not set up", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");
@@ -334,7 +441,7 @@ describe("a review request", () => {
     await proposeReviewRequests({ store: worker(), asking: await asking() });
     const [proposal] = (await actionsOf(location.id)).waiting;
     await call(bob, "POST", `/actions/${proposal?.id}/approve`, {});
-    const { send: _send, ...unsent } = await asking();
+    const { outbox: _outbox, ...unsent } = await asking();
     db.now = "2026-11-04T15:00:00.000Z";
     expect(
       await carryOutAction(proposal?.id ?? "", {
@@ -345,7 +452,7 @@ describe("a review request", () => {
       }),
     ).toBe("failed");
     expect((await actionsOf(location.id)).record).toMatchObject([
-      { status: "failed", failure: "Outgoing email for review requests is not set up." },
+      { status: "failed", failure: "Automated review requests are disabled." },
     ]);
   });
 

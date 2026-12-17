@@ -153,6 +153,22 @@ beforeEach(() => {
 });
 
 describe("turning review requests on", () => {
+  it("keeps live receipt routing disabled even with an allowance and existing settings", async () => {
+    const { location } = await withLocation();
+    env.PROVIDER_MODE = "live";
+    expect((await turnOn(alice, location.id)).status).toBe(422);
+    env.PROVIDER_MODE = "mock";
+    expect((await turnOn(alice, location.id)).status).toBe(201);
+    env.PROVIDER_MODE = "live";
+    expect(await standing(alice, location.id)).toMatchObject({
+      barred: "disabled",
+      settings: null,
+      sites: expect.arrayContaining([expect.objectContaining({ link: GOOGLE })]),
+    });
+    const path = `/locations/${location.id}/review-requests/address`;
+    expect((await call(alice, "POST", path)).status).toBe(422);
+  });
+
   it("offers the sites the location has a listing with a review form on, the one cited most first", async () => {
     const { location } = await withLocation();
     await scanThatCited(location.id, [["www.bbb.org", "maps.google.com"], ["www.bbb.org"]]);

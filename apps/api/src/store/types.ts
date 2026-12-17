@@ -193,6 +193,7 @@ export interface PermissionToTell {
 /** A ready customer contact no review request was proposed for yet, as only the worker reads it. */
 export interface ContactToAsk {
   id: string;
+  sample_data: boolean;
   organization_id: string;
   location_id: string;
   /** The full address. Only the worker reads it, to fingerprint it and to send to it. */

@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.121] - 2026-12-17
+
+### Security
+
+- Nearcited rejects forwarded receipts and keeps automated review requests disabled for real
+  customers, including previously approved requests and retries. Businesses can still share
+  direct review links and printed codes. Existing unsubscribe links and complaint handling
+  continue to work.
+
 ## [1.7.120] - 2026-12-16
 
 ### Changed
@@ -1524,7 +1533,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.120...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.121...HEAD
+[1.7.121]: https://github.com/jwh3times/Nearcited/compare/v1.7.120...v1.7.121
 [1.7.120]: https://github.com/jwh3times/Nearcited/compare/v1.7.119...v1.7.120
 [1.7.119]: https://github.com/jwh3times/Nearcited/compare/v1.7.118...v1.7.119
 [1.7.118]: https://github.com/jwh3times/Nearcited/compare/v1.7.117...v1.7.118
