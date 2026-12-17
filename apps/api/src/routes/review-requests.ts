@@ -30,6 +30,10 @@ import { requireLocation } from "./locations";
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
 
+function simulation(c: Context<AppEnv>, organization: Organization): boolean {
+  return usesSampleData(c.env) || organization.is_test;
+}
+
 /** The sites a location's review requests may ask for, the one its answers cited most first. */
 async function sitesFor(
   c: Context<AppEnv>,
@@ -38,7 +42,7 @@ async function sitesFor(
   location: Location,
 ): Promise<ReviewSite[]> {
   // Generated and real results never share a window, as on the location's own page.
-  const sample = usesSampleData(c.env) || organization.is_test;
+  const sample = simulation(c, organization);
   const [listings, recent] = await Promise.all([
     store.listListings(location.id),
     store.listRecentResults(location.id, SCAN_WINDOW, sample),
@@ -60,6 +64,7 @@ function barred(
 }
 
 const BARRED: Record<ReviewRequestsBar, ApiError> = {
+  disabled: new ApiError(422, "connection_unavailable", "Automated review requests are disabled."),
   not_included: new ApiError(
     422,
     "connection_unavailable",
@@ -126,10 +131,11 @@ reviewRequestRoutes.get("/locations/:locationId/review-requests", async (c) => {
     store.managesConnections(organization.id),
     store.getLocationReviewRequests(location.id),
   ]);
+  const sample = simulation(c, organization);
   return c.json({
-    barred: barred(organization, location, sites),
+    barred: sample ? barred(organization, location, sites) : "disabled",
     can_manage: canManage,
-    settings: kept ? sentReviewRequests(location, kept) : null,
+    settings: sample && kept ? sentReviewRequests(location, kept) : null,
     sites,
     reply_to: c.get("user").email ?? null,
   } satisfies LocationReviewRequests);
@@ -147,6 +153,7 @@ reviewRequestRoutes.post("/locations/:locationId/review-requests", async (c) => 
   const organization = await store.getOrganization(location.organization_id);
   if (!organization) throw notFound("Location");
   await requireManager(store, organization.id);
+  if (!simulation(c, organization)) throw BARRED.disabled;
   const input = await parseJson(c, ReviewRequestsInputSchema);
   if (await store.getLocationReviewRequests(location.id)) {
     throw new ApiError(
@@ -187,6 +194,8 @@ reviewRequestRoutes.post("/locations/:locationId/review-requests/address", async
   const store = c.get("store");
   const location = await requireLocation(store, uuidParam(c, "locationId", "Location"));
   await requireManager(store, location.organization_id);
+  const organization = await store.getOrganization(location.organization_id);
+  if (!organization || !simulation(c, organization)) throw BARRED.disabled;
   const kept = await store.replaceReceiptAddress(location.id);
   if (!kept) throw notFound("Review requests");
   return c.json(sentReviewRequests(location, kept));
@@ -202,7 +211,7 @@ reviewRequestRoutes.get("/locations/:locationId/found-answers", async (c) => {
   const location = await requireLocation(store, uuidParam(c, "locationId", "Location"));
   const organization = await store.getOrganization(location.organization_id);
   if (!organization) throw notFound("Location");
-  const sampleData = usesSampleData(c.env) || organization.is_test;
+  const sampleData = simulation(c, organization);
   return c.json({
     months: await store.getLocationFoundAnswers(location.id, sampleData),
     sample_data: sampleData,

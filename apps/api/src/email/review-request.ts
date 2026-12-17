@@ -1,6 +1,6 @@
-import { Resend } from "resend";
-import type { ReviewRequestMessage } from "../actions/review-requests";
+import { type Asking, askingKeys, type ReviewRequestMessage } from "../actions/review-requests";
 import type { Env } from "../env";
+import { usesSampleData } from "../providers";
 
 /** The tag every review request carries, so the provider's reports on it can be told apart. */
 export const REVIEW_REQUEST_TAG = { name: "kind", value: "review_request" } as const;
@@ -31,20 +31,10 @@ export function reviewRequestPayload(from: string, message: ReviewRequestMessage
 }
 
 /**
- * Sends one review request through Resend, keyed so that a second try at the same request sends
- * nothing more. Absent where review requests cannot be sent: no Resend key, or no
- * `REVIEW_REQUESTS_FROM`.
+ * No receipt establishes customer consent. Keep signing keys for existing links and sample
+ * actions, but never supply a delivery adapter, even on a fully configured deployment.
  */
-export function reviewRequestSender(
-  env: Pick<Env, "RESEND_API_KEY" | "REVIEW_REQUESTS_FROM">,
-): ((message: ReviewRequestMessage) => Promise<void>) | undefined {
-  const from = env.REVIEW_REQUESTS_FROM?.trim();
-  if (!env.RESEND_API_KEY || !from) return undefined;
-  const resend = new Resend(env.RESEND_API_KEY);
-  return async (message) => {
-    const { error } = await resend.emails.send(reviewRequestPayload(from, message), {
-      idempotencyKey: message.key,
-    });
-    if (error) throw new Error(`Resend rejected the review request: ${error.message}`);
-  };
+export async function reviewRequestsOf(env: Env): Promise<Asking | undefined> {
+  const keys = await askingKeys(env.CONNECTIONS_KEY);
+  return keys ? { keys, appUrl: env.APP_URL, sampleData: usesSampleData(env) } : undefined;
 }

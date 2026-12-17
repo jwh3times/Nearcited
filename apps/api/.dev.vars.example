@@ -22,8 +22,7 @@ MAPBOX_TOKEN=
 # Optional. Leave blank to skip sending emails. Without it, a deployment on live data cannot
 # approve an action.
 RESEND_API_KEY=
-# Optional. The address review requests are sent from, on the product's sending subdomain; each
-# goes under the business's name. Without it, or RESEND_API_KEY, an approved request fails.
+# Legacy sender address. Leave blank. No deployment sends automated review requests.
 REVIEW_REQUESTS_FROM=
 # Optional. The signing secret (whsec_...) of the Resend webhook at /api/resend/webhook, sent the
 # bounced and complained events. Without it, no bounce or complaint stops a review request.

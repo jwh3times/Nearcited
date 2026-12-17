@@ -66,7 +66,7 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
           </h2>
           {chip && <span className="tag ok">{chip}</span>}
         </div>
-        <p className="set-sub">{REVIEW_WORDS.about}</p>
+        {barred !== "disabled" && <p className="set-sub">{REVIEW_WORDS.about}</p>}
       </div>
       {settings ? (
         <>
@@ -81,7 +81,7 @@ export function ReviewRequests({ location, allowances, readOnly }: ReviewRequest
       ) : barred ? (
         <>
           <p>{barNote(barred)}</p>
-          {barred === "no_site" && !readOnly && (
+          {(barred === "no_site" || (barred === "disabled" && sites.length === 0)) && !readOnly && (
             <AddListing key={location.id} locationId={location.id} />
           )}
         </>

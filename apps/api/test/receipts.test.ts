@@ -11,7 +11,8 @@ import { createApp } from "../src/app";
 import { syncConnection } from "../src/connections";
 import type { Email } from "../src/email/report";
 import type { Env } from "../src/env";
-import { receiveEmail } from "../src/receipts";
+import { receiveEmail as handleInbound } from "../src/receipts";
+import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 const alice = "a0000000-0000-4000-8000-000000000001";
@@ -122,6 +123,22 @@ const receive = (message: ReturnType<typeof receipt>) =>
     sampleData: false,
     now: new Date("2026-11-04T03:30:00.000Z"),
   });
+
+it("refuses inbound receipts before reading customer headers", async () => {
+  const { address } = await asking();
+  const refused: string[] = [];
+  const message = {
+    ...receipt(address),
+    headers: {
+      get: () => {
+        throw new Error("Read a customer header");
+      },
+    },
+    setReject: (reason: string) => refused.push(reason),
+  };
+  handleInbound(message);
+  expect(refused).toEqual(["Receipt forwarding is disabled."]);
+});
 
 const readReceipts = async (user: string, locationId: string) => {
   const response = await call(user, "GET", `/locations/${locationId}/receipts`);

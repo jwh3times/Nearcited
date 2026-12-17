@@ -29,8 +29,6 @@ import {
 } from "./actions";
 import { sendActionNotices } from "./actions/notice";
 import {
-  type Asking,
-  askingKeys,
   proposeReviewRequests,
   readDoNotAskMessage,
   recordDoNotAsk,
@@ -62,7 +60,7 @@ import { sealingKey } from "./connections/seal";
 import { requeueStalledDrafts, writeDraft } from "./drafts";
 import { createLiveDraftWriter, liveDraftKinds } from "./drafts/claude";
 import { buildScanReportEmail, type Email, sendEmail } from "./email/report";
-import { reviewRequestSender } from "./email/review-request";
+import { reviewRequestsOf } from "./email/review-request";
 import type { Env } from "./env";
 import { readFoundMessage, recordFound } from "./found";
 import {
@@ -101,19 +99,6 @@ const hostingOf = (env: Env): Hosting => ({
       : null,
   sampleData: usesSampleData(env),
 });
-
-/** What review requests need of this deployment. Undefined without `CONNECTIONS_KEY`. */
-async function reviewRequestsOf(env: Env): Promise<Asking | undefined> {
-  const keys = await askingKeys(env.CONNECTIONS_KEY);
-  return keys
-    ? {
-        keys,
-        appUrl: env.APP_URL,
-        sampleData: usesSampleData(env),
-        send: reviewRequestSender(env),
-      }
-    : undefined;
-}
 
 /** The schedule that only sweeps. Any other trigger, including a manual test, also queues scans. */
 const SWEEP_ONLY_CRON = "*/15 * * * *";
@@ -222,19 +207,7 @@ export default {
     if (reductions > 0) console.log(`Made ${reductions} announced reductions`);
   },
 
-  /**
-   * Email Routing: a message to the receipts mailbox, `receipts@nearcited.com`, or a subaddress of
-   * it, which is a receipt copied to a location's receipt address. It arrives with no signed-in
-   * user and is received as the worker: kept as a customer contact, or dropped and counted
-   * (`receiveEmail`). An address that is nobody's is refused. Nothing of a message is logged but
-   * what became of it.
-   */
-  async email(message, env) {
-    const store = createSupabaseStore(createAdminClient(env));
-    const outcome = await receiveEmail(message, { store, sampleData: usesSampleData(env) });
-    console.log(`Receipt: ${outcome}`);
-    if (outcome === "unknown") message.setReject("There is no such address.");
-  },
+  email: receiveEmail,
 
   /** Queue consumer: run each scan, and email its report if it was a scheduled one. */
   async queue(batch, env) {

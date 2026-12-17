@@ -2902,7 +2902,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           );
         })
         .sort((a, b) => a.received_at.localeCompare(b.received_at) || a.id.localeCompare(b.id))
-        .map(({ id, organization_id, location_id, address, masked, job_day }) => ({
+        .map(({ id, organization_id, location_id, address, masked, job_day, sample_data }) => ({
+          sample_data,
           id,
           organization_id,
           location_id,

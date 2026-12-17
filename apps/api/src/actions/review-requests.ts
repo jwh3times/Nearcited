@@ -77,8 +77,8 @@ export interface Asking {
   appUrl: string;
   /** True where this deployment's data is generated: nothing is sent. */
   sampleData: boolean;
-  /** Sends one request. Absent where outgoing email for review requests is not set up. */
-  send?: (message: ReviewRequestMessage) => Promise<void>;
+  /** In-memory outbox for synthetic exercises of legacy links. No provider handoff. */
+  outbox?: ReviewRequestMessage[];
 }
 
 const encoder = new TextEncoder();
@@ -226,15 +226,23 @@ export async function proposeReviewRequests({
   asking: Asking;
 }): Promise<number> {
   const wordings = new Map<string, Awaited<ReturnType<typeof currentWording>>>();
-  const wordingOf = async (locationId: string) => {
-    if (!wordings.has(locationId))
-      wordings.set(locationId, await currentWording(store, locationId));
+  const wordingOf = async (locationId: string, organizationId: string) => {
+    if (!wordings.has(locationId)) {
+      const simulated =
+        asking.outbox ||
+        asking.sampleData ||
+        (await store.getOrganization(organizationId))?.is_test;
+      wordings.set(locationId, simulated ? await currentWording(store, locationId) : null);
+    }
     return wordings.get(locationId) ?? null;
   };
 
   let proposed = 0;
   for (const contact of await store.listContactsToAsk()) {
-    const now = await wordingOf(contact.location_id);
+    const now =
+      contact.sample_data || asking.outbox
+        ? await wordingOf(contact.location_id, contact.organization_id)
+        : null;
     // With no wording the contact is still checked, so one whose week is over is not kept.
     const outcome = await store.proposeReviewRequest(
       contact.id,
