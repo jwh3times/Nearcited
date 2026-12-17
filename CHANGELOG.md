@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.8.0] - 2026-12-17
+
+### Added
+
+- Owners can see which terms they accepted and when in Account settings, and open each dated
+  version. Accepting again keeps the original receipt.
+
+### Changed
+
+- Owners now review and accept the terms before their first scan and after material changes.
+  They can still cancel, export records or close the account without accepting.
+- The terms explain who can approve work, what standing permission covers, when owners are
+  notified and what happens if publishing fails, a connection ends or an account closes.
+
 ## [1.7.123] - 2026-12-17
 
 ### Fixed
@@ -1548,7 +1562,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...v1.8.0
 [1.7.123]: https://github.com/jwh3times/Nearcited/compare/v1.7.122...v1.7.123
 [1.7.122]: https://github.com/jwh3times/Nearcited/compare/v1.7.121...v1.7.122
 [1.7.121]: https://github.com/jwh3times/Nearcited/compare/v1.7.120...v1.7.121
