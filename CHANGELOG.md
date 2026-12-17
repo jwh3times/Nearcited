@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [1.7.123] - 2026-12-17
+
+### Fixed
+
+- The privacy policy now explains who handles customer information, what happens to forwarded
+  receipts and which records can remain after closure. The previous policy is linked by date.
+- Account settings, the export and closing notices now explain what the download excludes and
+  distinguish deletion from the active database from expiry of backups.
+
 ## [1.7.122] - 2026-12-17
 
 ### Changed
@@ -1539,7 +1548,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.122...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...HEAD
+[1.7.123]: https://github.com/jwh3times/Nearcited/compare/v1.7.122...v1.7.123
 [1.7.122]: https://github.com/jwh3times/Nearcited/compare/v1.7.121...v1.7.122
 [1.7.121]: https://github.com/jwh3times/Nearcited/compare/v1.7.120...v1.7.121
 [1.7.120]: https://github.com/jwh3times/Nearcited/compare/v1.7.119...v1.7.120
