@@ -181,6 +181,7 @@ beforeEach(() => {
 
 // A test that sets the real clock gives it back, whether it passed or not.
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -337,6 +338,13 @@ describe("a review request", () => {
     if (!deployment) throw new Error("Expected signing keys");
     const deps = { store: worker(), asking: deployment };
     expect(await proposeReviewRequests(deps)).toBe(0);
+    expect(
+      await proposeReviewRequests({ store: worker(), asking: { ...deployment, sampleData: true } }),
+    ).toBe(0);
+    const business = db.organizations.find((org) => org.id === location.organization_id);
+    if (!business) throw new Error("Missing business");
+    business.is_test = true;
+    expect(await proposeReviewRequests(deps)).toBe(0);
     expect((await actionsOf(location.id)).waiting).toEqual([]);
     expect(await worker().listContactsToAsk()).toHaveLength(1);
     db.now = "2026-11-12T03:31:00.000Z";
@@ -351,6 +359,9 @@ describe("a review request", () => {
     await proposeReviewRequests({ store: worker(), asking: await asking() });
     const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
     expect((await call(bob, "POST", `/actions/${id}/approve`, {})).status).toBe(200);
+    const provider = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected delivery"));
     const deployment = await reviewRequestsOf({
       ...env,
       PROVIDER_MODE: "live",
@@ -363,15 +374,26 @@ describe("a review request", () => {
     const deps = {
       store: worker(),
       key: null,
-      asking: { ...deployment, send: async (message: Sent) => sent.push(message) },
+      asking: deployment,
       now: new Date(db.now),
     };
     expect(await carryOutAction(id, deps)).toBe("failed");
-    expect(sent).toEqual([]);
     expect(await carryOutAction(id, deps)).toBe("not_approved");
     expect((await actionsOf(location.id)).record).toMatchObject([
       { status: "failed", failure: "Automated review requests are disabled." },
     ]);
+    const retry = await call(bob, "POST", `/actions/${id}/retry`);
+    expect(retry.status).toBe(201);
+    const again = (await retry.json()) as { id: string };
+    expect(again.id).not.toBe(id);
+    expect(
+      await carryOutAction(again.id, {
+        ...deps,
+        asking: { ...deployment, sampleData: true },
+        now: new Date("2026-11-05T15:00:00.000Z"),
+      }),
+    ).toBe("failed");
+    expect(provider).not.toHaveBeenCalled();
   });
 
   it("fails at once where outgoing email for review requests is not set up", async () => {

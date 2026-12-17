@@ -239,7 +239,10 @@ export async function proposeReviewRequests({
 
   let proposed = 0;
   for (const contact of await store.listContactsToAsk()) {
-    const now = await wordingOf(contact.location_id, contact.organization_id);
+    const now =
+      contact.sample_data || asking.outbox
+        ? await wordingOf(contact.location_id, contact.organization_id)
+        : null;
     // With no wording the contact is still checked, so one whose week is over is not kept.
     const outcome = await store.proposeReviewRequest(
       contact.id,

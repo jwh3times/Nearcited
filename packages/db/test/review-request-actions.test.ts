@@ -178,6 +178,9 @@ describe("review requests as actions", () => {
       join(import.meta.dirname, "../../../scripts/review-request-inventory.sql"),
       "utf8",
     );
+    await expect(
+      as("authenticated", stranger, () => rows("select * from public.review_contacts_to_ask()")),
+    ).rejects.toThrow(/permission denied/);
     await db.exec("begin read only");
     try {
       expect(await rows(inventory)).toMatchObject([{ real_contacts: 0, proposed: 0 }]);
@@ -187,6 +190,11 @@ describe("review requests as actions", () => {
     await db.exec("begin");
     try {
       const contact = await contactOf(joes.connection, "legacy@example.org", await localDay(0));
+      expect(
+        await as("service_role", null, () =>
+          rows("select sample_data from public.review_contacts_to_ask()"),
+        ),
+      ).toEqual([{ sample_data: false }]);
       expect(await propose(contact, "inventory")).toBe("proposed");
       expect(await rows(inventory)).toEqual([
         {

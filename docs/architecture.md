@@ -1936,7 +1936,9 @@ A decision about what the product may change on a business's site is in
 - **Only simulations can propose new review requests.** Live contacts still go through
   the expiry check with no wording, so they cannot create proposals. Every schedule calls
   `proposeReviewRequests` (`apps/api/src/actions/review-requests.ts`; issue #292, part of #146),
-  which reads `contacts_to_ask()` a page at a time (`listContactsToAsk`): the ready contacts with no
+  which reads `review_contacts_to_ask()` a page at a time (`listContactsToAsk`). This worker-only
+  function adds the contact's original `sample_data` flag to `contacts_to_ask()` so changing modes
+  cannot turn a real receipt into a sample. The older function still lists ready contacts with no
   action yet, where the plan includes the allowance, the location's review requests are on and
   working, and the organization is not being closed. For each it works out the wording the owner
   approved (`currentWording`, from `approvedWording` in `packages/shared/src/review-requests.ts`,

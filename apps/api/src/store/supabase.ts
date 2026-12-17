@@ -1067,7 +1067,7 @@ export function createSupabaseStore(
 
     async listContactsToAsk() {
       const data = await every("List the contacts to ask", (from, to, first) =>
-        db.rpc("contacts_to_ask", {}, counted(first)).range(from, to),
+        db.rpc("review_contacts_to_ask", {}, counted(first)).range(from, to),
       );
       return z
         .array(
@@ -1078,6 +1078,7 @@ export function createSupabaseStore(
             address: z.string(),
             masked: z.string(),
             job_day: z.string(),
+            sample_data: z.boolean(),
           }),
         )
         .parse(data ?? []);
