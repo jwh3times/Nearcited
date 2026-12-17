@@ -2,7 +2,7 @@ import type { Email } from "../email/report";
 import { buildSubscriptionStartedEmail } from "../email/subscription-started";
 import type { Store } from "../store/types";
 import { monthlyCents, readItems } from "./plans";
-import type { ProviderSubscription } from "./types";
+import { type ProviderSubscription, renewalAt } from "./types";
 
 export interface StartedDeps {
   /** The worker's store. */
@@ -43,7 +43,9 @@ export async function thankForSubscription(
       plan: plans.find((plan) => plan.key === paid.plan.key)?.name ?? paid.plan.key,
       locations: paid.locations,
       monthly_cents: monthlyCents(paid),
-      renews_at: subscription.period_end,
+      renews_at: renewalAt(subscription),
+      terms_version: subscription.checkout_terms,
+      cancels_at: subscription.cancels_at,
       appUrl: deps.appUrl,
     }),
   );

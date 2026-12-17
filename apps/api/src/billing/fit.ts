@@ -38,6 +38,6 @@ export async function fitSubscription(organizationId: string, deps: FitDeps): Pr
   if (now) await payments.reprice(subscription.id, now);
   // Repricing keeps a change that is waiting, which would put the lines back at the renewal.
   const later = waiting && without(waiting);
-  if (later) await payments.changeAtPeriodEnd(subscription.id, later);
+  if (later) await payments.changeAtPeriodEnd(subscription.id, later, "correct_pending");
   return "fitted";
 }

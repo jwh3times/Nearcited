@@ -8,7 +8,7 @@ import { buildPriceChangeEmail } from "../email/price-change";
 import type { Email } from "../email/report";
 import type { Store } from "../store/types";
 import { itemsFor, monthlyCents, type PaidPlan, readItems } from "./plans";
-import type { Payments } from "./types";
+import { type Payments, renewalAt } from "./types";
 
 const DAY_MS = 86_400_000;
 /** How long before a price goes up its subscribers must have been told. */
@@ -76,6 +76,13 @@ export async function runPriceChangeStep(
     ? await payments.getSubscription(kept.stripe_subscription_id)
     : null;
   if (!subscription) return skip("It has no subscription.");
+  if (
+    step !== "call_off" &&
+    subscription.cancels_at &&
+    (!renewalAt(subscription) ||
+      Date.parse(subscription.cancels_at) <= Date.parse(change.effective_at))
+  )
+    return "waiting";
   const plans = await store.listPlanPrices();
   const paid = readItems(subscription.items, plans);
   if (!paid || paid.plan.key !== change.plan_key) return skip("It is not on this plan.");
@@ -160,7 +167,8 @@ export async function runPriceChangeStep(
       target
     ) {
       const rewritten = itemsFor({ ...waiting, version: target });
-      if (rewritten) await payments.changeAtPeriodEnd(subscription.id, rewritten);
+      if (rewritten)
+        await payments.changeAtPeriodEnd(subscription.id, rewritten, "correct_pending");
     }
     await record({ moved_at: now.toISOString() });
     return "moved";

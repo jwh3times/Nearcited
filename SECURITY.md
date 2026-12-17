@@ -122,6 +122,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
 - Granting yourself a platform role, or marking an organization as a test one.
 - Calling a worker-only database function through the public API.
 - Getting past token verification on `/api/*`.
+- Starting checkout without the current owner's dated acceptance or at a different monthly
+  total from the one confirmed. Bypassing a scheduled cancellation by changing plans or
+  losing the cancellation date when a price correction rewrites a pending change.
 - Forging the payment webhook: getting `/api/stripe/webhook` to act on a request Stripe did not
   sign, or on a replayed or reordered one. It needs no sign-in and uses the Worker's secret key,
   so the signature is its only guard. The same applies to `claim_subscription_start()`, which only the worker may call.

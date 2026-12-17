@@ -7,6 +7,7 @@ import {
   type OrganizationAccount,
   PLAN_ASSISTANTS,
   type PlanAssistant,
+  StartCheckoutSchema,
   SURFACE_LABELS,
   type SubscriptionChange,
 } from "@nearcited/shared";
@@ -15,7 +16,13 @@ import { Hono } from "hono";
 import type { AppEnv } from "../app";
 import { itemsFor, monthlyCents, type PaidPlan, readItems } from "../billing/plans";
 import { sellsStronger } from "../billing/stronger";
-import { type BilledItem, PaymentDeclinedError, type Payments } from "../billing/types";
+import {
+  type BilledItem,
+  PaymentDeclinedError,
+  type Payments,
+  renewalAt,
+  SubscriptionEndingError,
+} from "../billing/types";
 import { ApiError, notFound } from "../errors";
 import type { PlanPrices } from "../store/types";
 import { parseJson, uuidParam } from "../validation";
@@ -64,6 +71,7 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
   let paid: PaidPlan | null = null;
   let strongerOffered: PlanAssistant[] = [];
   let renewsAt: string | null = null;
+  let cancelsAt: string | undefined;
   let pending: NonNullable<OrganizationAccount["billing"]>["pending"] = null;
   let priceChange: NonNullable<OrganizationAccount["billing"]>["price_change"] = null;
   if (billing?.stripe_subscription_id && payments) {
@@ -71,7 +79,8 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
       const subscription = await payments.getSubscription(billing.stripe_subscription_id);
       const plans = await store.listPlanPrices();
       paid = subscription && readItems(subscription.items, plans);
-      renewsAt = subscription?.period_end ?? null;
+      renewsAt = subscription ? renewalAt(subscription) : null;
+      cancelsAt = subscription?.cancels_at;
       const next = subscription?.pending ? readItems(subscription.pending, plans) : null;
       if (next && renewsAt) {
         pending = {
@@ -84,7 +93,7 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
       }
       // A tier is changed only while nothing is owed, as a plan is. One on Stronger can always
       // be put back on Standard.
-      if (paid && subscription?.status === "active" && !organization?.is_test) {
+      if (paid && subscription?.status === "active" && !cancelsAt && !organization?.is_test) {
         const sold = sellsStronger(paid.plan, paid.version, withStrongerModel(c));
         strongerOffered = PLAN_ASSISTANTS.filter(
           (surface) => sold.includes(surface) || paid?.stronger.includes(surface),
@@ -95,7 +104,14 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
       const target = paid?.plan.versions.find(
         (version) => version.stripe_price_id === announced?.stripe_price_id,
       );
-      if (paid && announced && target && target.stripe_price_id !== paid.version.stripe_price_id) {
+      if (
+        paid &&
+        (!cancelsAt ||
+          (renewsAt && announced && Date.parse(cancelsAt) > Date.parse(announced.effective_at))) &&
+        announced &&
+        target &&
+        target.stripe_price_id !== paid.version.stripe_price_id
+      ) {
         const moved = { ...paid, version: target };
         if (itemsFor(moved)) {
           priceChange = { monthly_cents: monthlyCents(moved), at: announced.effective_at };
@@ -122,6 +138,7 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
       has_customer: billing.stripe_customer_id !== null,
       locations: paid?.locations ?? null,
       renews_at: renewsAt,
+      cancels_at: cancelsAt,
       paying: paid && {
         price_cents: paid.version.price_cents,
         extra_location_price_cents: paid.version.extra_location_price_cents,
@@ -141,7 +158,7 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
  */
 billingRoutes.post("/organizations/:organizationId/checkout", async (c) => {
   const organizationId = uuidParam(c, "organizationId", "Organization");
-  const input = await parseJson(c, CheckoutInputSchema);
+  const input = await parseJson(c, StartCheckoutSchema);
   const payments = c.get("payments")();
   if (!payments) throw unavailable();
 
@@ -160,10 +177,35 @@ billingRoutes.post("/organizations/:organizationId/checkout", async (c) => {
   }
 
   // Stronger is chosen once subscribed, from Account settings: a checkout starts with none.
-  const { items } = wanted(await store.listPlanPrices(), { ...input, stronger: [] }, null, null);
+  const { items, paid } = wanted(
+    await store.listPlanPrices(),
+    { ...input, stronger: [] },
+    null,
+    null,
+  );
+  const terms = await store.ownerTerms(organizationId);
+  const receipt = terms?.history.find((row) => row.version === terms.current_version);
+  if (
+    !receipt ||
+    input.confirmation?.terms_version !== receipt.version ||
+    input.confirmation.monthly_cents !== monthlyCents(paid)
+  ) {
+    throw new ApiError(
+      409,
+      "checkout_changed",
+      "Review the current terms and monthly price before continuing to checkout.",
+    );
+  }
   const settings = `${c.env.APP_URL}/settings`;
   const url = await payments.createCheckout({
     organization_id: organizationId,
+    confirmation: {
+      accepted_at: receipt.accepted_at,
+      terms_version: receipt.version,
+      monthly_cents: monthlyCents(paid),
+      plan_key: paid.plan.key,
+      locations: paid.locations,
+    },
     customer_id: billing.stripe_customer_id,
     // The provider takes one or the other: a customer it knows already has an email.
     email: billing.stripe_customer_id ? null : c.get("user").email,
@@ -282,9 +324,7 @@ function wanted(
 }
 
 /** The owner's subscription, or the error that says why there is none to change. */
-async function subscribed(
-  c: Context<AppEnv>,
-): Promise<{ payments: Payments; subscriptionId: string; organization: Organization }> {
+async function subscribed(c: Context<AppEnv>) {
   const organizationId = uuidParam(c, "organizationId", "Organization");
   const payments = c.get("payments")();
   if (!payments) throw unavailable();
@@ -295,7 +335,9 @@ async function subscribed(
   if (!billing.stripe_subscription_id) {
     throw new ApiError(409, "no_subscription", "This organization has no subscription to change.");
   }
-  return { payments, subscriptionId: billing.stripe_subscription_id, organization };
+  const subscription = await payments.getSubscription(billing.stripe_subscription_id);
+  if (subscription?.cancels_at) throw new SubscriptionEndingError();
+  return { payments, subscriptionId: billing.stripe_subscription_id, organization, subscription };
 }
 
 /**
@@ -309,11 +351,10 @@ async function plannedChange(c: Context<AppEnv>): Promise<{
   change: SubscriptionChange;
   items: BilledItem[];
 }> {
-  const { payments, subscriptionId, organization } = await subscribed(c);
+  const { payments, subscriptionId, organization, subscription } = await subscribed(c);
   const input = await parseJson(c, CheckoutInputSchema);
   const plans = await c.get("store").listPlanPrices();
 
-  const subscription = await payments.getSubscription(subscriptionId);
   // A payment being retried has to be settled first: changing what is owed would muddle it.
   if (subscription?.status !== "active") {
     throw new ApiError(

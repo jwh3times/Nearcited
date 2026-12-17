@@ -11,10 +11,12 @@ import {
   SubscriptionChangeSchema,
   type SubscriptionFitMessage,
 } from "@nearcited/shared";
+import Stripe from "stripe";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { fitSubscription } from "../src/billing/fit";
 import { advanceLimitChanges } from "../src/billing/limit-change";
+import { createStripePayments } from "../src/billing/stripe";
 import {
   type BilledItem,
   type CheckoutRequest,
@@ -23,6 +25,8 @@ import {
   type ProviderSubscription,
   SignatureError,
 } from "../src/billing/types";
+import { closeAccount } from "../src/closing";
+import { sealingKey } from "../src/connections/seal";
 import type { Env } from "../src/env";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 import { useSampleAllowances } from "./sample-allowances";
@@ -38,6 +42,7 @@ let atProvider: Map<string, ProviderSubscription>;
 let checkouts: CheckoutRequest[];
 let portals: { customerId: string; returnUrl: string }[];
 let configured: boolean;
+let provider: Payments;
 /** What the stand-in provider was asked to do to a subscription, in order. */
 let changes: {
   what: "now" | "at-period-end" | "keep" | "reprice" | "cancel";
@@ -111,7 +116,7 @@ const app = createApp({
   },
   publicStore: () => memoryStore(db, "nobody"),
   workerStore: () => memoryStore(db, null),
-  payments: () => (configured ? payments : null),
+  payments: () => (configured ? provider : null),
   sendEmail: async (_env, to, email) => {
     if (mailFails) throw new Error("The mail service is down.");
     sent.push({ to, ...email });
@@ -206,6 +211,7 @@ beforeEach(() => {
   checkouts = [];
   portals = [];
   configured = true;
+  provider = payments;
   changes = [];
   cardDeclines = false;
   sent = [];
@@ -225,10 +231,211 @@ beforeEach(() => {
   } as unknown as Env;
 });
 
+async function confirmedCheckout(
+  id: string,
+  monthly_cents: number,
+  input: { plan_key: string; locations?: number; stronger?: string[] },
+) {
+  const terms_version = "2026-12-17";
+  await call(alice, "POST", `/organizations/${id}/terms`, { version: terms_version });
+  const response = await call(alice, "POST", `/organizations/${id}/checkout`, {
+    ...input,
+    confirmation: { terms_version, monthly_cents },
+  });
+  expect(checkouts.at(-1)?.confirmation).toMatchObject({
+    accepted_at: expect.any(String),
+    terms_version,
+    monthly_cents,
+    plan_key: input.plan_key,
+  });
+  return response;
+}
+
+it("follows signed checkout, plan changes, payment retries and cancellation without a later charge", async () => {
+  const org = await organizationFor(alice);
+  db.emails.set(alice, "owner@example.com");
+  const path = `/organizations/${org.id}`;
+  const secret = "whsec_synthetic";
+  const end = Date.parse("2027-01-17T12:00:00Z") / 1000;
+  const line = { price: { id: "price_starter" }, quantity: 1, current_period_end: end };
+  const remote = {
+    id: "sub_1",
+    customer: "cus_1",
+    status: "active",
+    schedule: null,
+    metadata: { organization_id: org.id, checkout_terms: "2026-12-17" },
+    cancel_at_period_end: false,
+    items: { data: [line] },
+  };
+  const cancellations: string[] = [];
+  const stripe = createStripePayments("sk_test_synthetic", secret, async (input, init) => {
+    expect(String(input)).toContain(`/subscriptions/${remote.id}`);
+    if (init?.method === "DELETE") {
+      cancellations.push(remote.id);
+      remote.status = "canceled";
+    } else expect(init?.method).toBe("GET");
+    return Response.json(remote);
+  });
+  // Leave the actual Stripe signature verifier and subscription reader in the Worker.
+  // Record writes locally so no provider, card or inbox is involved.
+  provider = {
+    ...payments,
+    readEvent: stripe.readEvent,
+    getSubscription: stripe.getSubscription,
+    cancelNow: stripe.cancelNow,
+  };
+  const deliver = async (type = "customer.subscription.updated") => {
+    const body = JSON.stringify({
+      id: "evt_test",
+      object: "event",
+      type,
+      data: { object: { id: remote.id, subscription: remote.id, status: "active" } },
+    });
+    const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
+      payload: body,
+      secret,
+      cryptoProvider: Stripe.createSubtleCryptoProvider(),
+    });
+    expect((await webhook(body, signature)).status).toBe(200);
+  };
+  // Synthetic provider clock. A failed renewal retries the same invoice. Two failures
+  // exhaust this fixture's retries, independently of the live provider settings.
+  const invoices: number[] = [];
+  const charges: number[] = [];
+  const notices: { invoice: number; attempt: number }[] = [];
+  let attempts = 0;
+  const advance = async (at: number, succeeds = true) => {
+    if (remote.status === "canceled" || at < line.current_period_end) return;
+    if (remote.cancel_at_period_end) {
+      remote.status = "canceled";
+      return deliver("customer.subscription.deleted");
+    }
+    if (!attempts) invoices.push(line.current_period_end);
+    if (succeeds) {
+      charges.push(at);
+      attempts = 0;
+      remote.status = "active";
+      const next = new Date(line.current_period_end * 1000);
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      line.current_period_end = next.getTime() / 1000;
+    } else {
+      notices.push({ invoice: invoices.length, attempt: ++attempts });
+      remote.status = attempts === 1 ? "past_due" : "unpaid";
+      await deliver("invoice.payment_failed");
+      expect(current(org.id)?.plan_key).toBe("starter");
+    }
+    await deliver();
+  };
+  const account = async () =>
+    OrganizationAccountSchema.parse(await (await call(alice, "GET", `${path}/account`)).json())
+      .billing;
+  const change = (plan_key: string) => call(alice, "PUT", `${path}/subscription`, { plan_key });
+  expect((await confirmedCheckout(org.id, 1000, { plan_key: "starter" })).status).toBe(200);
+  expect(current(org.id)?.plan_key).toBe("free");
+  await deliver("checkout.session.completed");
+  expect(current(org.id)?.plan_key).toBe("starter");
+  expect(sent[0]?.text).toContain("https://app.example/terms/2026-12-17");
+  expect((await change("standard")).status).toBe(200);
+  expect(current(org.id)?.plan_key).toBe("starter");
+  line.price.id = changes[0]?.items?.[0]?.price_id ?? "";
+  await deliver();
+  expect(current(org.id)?.plan_key).toBe("standard");
+  expect((await change("starter")).status).toBe(200);
+  expect(changes.map((c) => c.what)).toEqual(["now", "at-period-end"]);
+  expect(current(org.id)?.plan_key).toBe("standard");
+  line.price.id = changes[1]?.items?.[0]?.price_id ?? "";
+  await advance(end);
+  expect(charges).toEqual([end]);
+  expect(current(org.id)?.plan_key).toBe("starter");
+  const february = line.current_period_end;
+  await advance(february, false);
+  expect(await account()).toMatchObject({ status: "past_due", subscribed: true });
+  expect(current(org.id)?.plan_key).toBe("starter");
+  expect((await change("standard")).status).toBe(409);
+  await advance(february + 86400, false);
+  expect(notices).toEqual([
+    { invoice: 2, attempt: 1 },
+    { invoice: 2, attempt: 2 },
+  ]);
+  expect(current(org.id)?.plan_key).toBe("free");
+  expect(await account()).toMatchObject({ status: "unpaid", subscribed: false, renews_at: null });
+  // The customer settles the outstanding invoice, then cancels in the portal.
+  await advance(february + 2 * 86400);
+  remote.cancel_at_period_end = true;
+  await deliver();
+  expect(await account()).toMatchObject({
+    cancels_at: "2027-03-17T12:00:00.000Z",
+    renews_at: null,
+    subscribed: true,
+  });
+  expect(current(org.id)?.plan_key).toBe("starter");
+  expect((await change("standard")).status).toBe(409);
+  expect((await call(alice, "DELETE", `${path}/subscription/pending`)).status).toBe(409);
+  const march = line.current_period_end;
+  await advance(march - 1);
+  expect(current(org.id)?.plan_key).toBe("starter");
+  await advance(march);
+  await advance(march + 31 * 86400);
+  expect(invoices).toEqual([end, february]);
+  expect(charges).toEqual([end, february + 2 * 86400]);
+  await deliver("checkout.session.completed");
+  expect(current(org.id)?.plan_key).toBe("free");
+  expect(await account()).toMatchObject({ status: "canceled", subscribed: false, renews_at: null });
+  expect((await change("standard")).status).toBe(409);
+  expect(changes.map((c) => c.what)).toEqual(["now", "at-period-end"]);
+  expect(sent).toHaveLength(1);
+
+  // A new checkout followed by immediate closure must cancel at the provider first.
+  expect((await confirmedCheckout(org.id, 1000, { plan_key: "starter" })).status).toBe(200);
+  Object.assign(remote, { id: "sub_2", status: "active", cancel_at_period_end: false });
+  line.current_period_end = march + 61 * 86400;
+  await deliver("checkout.session.completed");
+  expect(current(org.id)?.plan_key).toBe("starter");
+  const closing = await memoryStore(db, alice).requestClosing(org.id, org.name);
+  if (!("closing_id" in closing)) throw new Error(closing.refused);
+  expect(
+    await closeAccount(closing.closing_id, {
+      store: memoryStore(db, null),
+      payments: provider,
+      key: await sealingKey(btoa(String.fromCharCode(...new Uint8Array(32).fill(9)))),
+      appUrl: "https://app.example",
+    }),
+  ).toBe("closed");
+  expect(cancellations).toEqual(["sub_2"]);
+  await deliver("customer.subscription.deleted");
+  await advance(line.current_period_end);
+  expect(current(org.id)).toBeFalsy();
+  expect(invoices).toEqual([end, february]);
+  expect(charges).toEqual([end, february + 2 * 86400]);
+});
+
 describe("checkout", () => {
+  it("requires the owner's current terms receipt and the exact amount confirmed before checkout", async () => {
+    const org = await organizationFor(alice);
+    const path = `/organizations/${org.id}`;
+    const input = { plan_key: "starter" };
+    const confirmation = { terms_version: "2026-12-17", monthly_cents: 1000 };
+    const start = (terms: unknown) =>
+      call(alice, "POST", `${path}/checkout`, { ...input, confirmation: terms });
+    expect((await start(confirmation)).status).toBe(409);
+    await call(alice, "POST", `${path}/terms`, { version: confirmation.terms_version });
+    expect((await start(undefined)).status).toBe(409);
+    expect((await start({ ...confirmation, monthly_cents: 999 })).status).toBe(409);
+    expect((await start({ ...confirmation, terms_version: "2026-10-31" })).status).toBe(409);
+    expect(checkouts).toHaveLength(0);
+    expect((await start(confirmation)).status).toBe(200);
+    expect(checkouts[0]?.confirmation).toMatchObject({
+      ...confirmation,
+      accepted_at: (await memoryStore(db, alice).ownerTerms(org.id))?.history[0]?.accepted_at,
+      locations: 1,
+      plan_key: "starter",
+    });
+    expect(current(org.id)?.plan_key).toBe("free");
+  });
+
   it("sends the owner to the provider's checkout for the plan they chose", async () => {
     const organization = await organizationFor(alice);
-    const response = await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    const response = await confirmedCheckout(organization.id, 1000, {
       plan_key: "starter",
     });
     expect(response.status).toBe(200);
@@ -238,6 +445,13 @@ describe("checkout", () => {
     expect(checkouts).toEqual([
       {
         organization_id: organization.id,
+        confirmation: {
+          accepted_at: expect.any(String),
+          terms_version: "2026-12-17",
+          plan_key: "starter",
+          monthly_cents: 1000,
+          locations: 1,
+        },
         customer_id: null,
         email: `${alice}@example.com`,
         items: [{ price_id: "price_starter", quantity: 1 }],
@@ -249,7 +463,7 @@ describe("checkout", () => {
 
   it("charges for each location beyond those the plan includes", async () => {
     const organization = await organizationFor(alice);
-    await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    await confirmedCheckout(organization.id, 5000, {
       plan_key: "standard",
       locations: 5,
     });
@@ -261,7 +475,7 @@ describe("checkout", () => {
 
   it("asks for no more than the plan when fewer locations are named than it includes", async () => {
     const organization = await organizationFor(alice);
-    await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    await confirmedCheckout(organization.id, 2000, {
       plan_key: "standard",
       locations: 2,
     });
@@ -316,7 +530,7 @@ describe("checkout", () => {
       stripe_subscription_id: null,
       status: "canceled",
     });
-    await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    await confirmedCheckout(organization.id, 1000, {
       plan_key: "starter",
     });
     expect(checkouts[0]).toMatchObject({ customer_id: "cus_1", email: null });
@@ -981,7 +1195,7 @@ describe("stronger models", () => {
 
   it("starts a checkout with none", async () => {
     const organization = await organizationFor(alice);
-    const response = await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    const response = await confirmedCheckout(organization.id, 13000, {
       plan_key: "pro",
       stronger: ["claude"],
     });
@@ -1010,6 +1224,19 @@ describe("stronger models", () => {
       surfaces: ["chatgpt"],
       stronger_surfaces: ["chatgpt"],
     });
+    const sub = atProvider.get("sub_1");
+    if (!sub) throw new Error("missing subscription");
+    sub.cancels_at = sub.period_end ?? "2027-01-17T12:00:00Z";
+    expect(
+      (
+        await call(alice, "PUT", `/organizations/${organization.id}/assistants`, {
+          surfaces: ["claude"],
+        })
+      ).status,
+    ).toBe(409);
+    expect(current(organization.id)?.surfaces).toEqual(["chatgpt"]);
+    expect(changes).toEqual([]);
+    delete sub.cancels_at;
     const switched = await call(alice, "PUT", `/organizations/${organization.id}/assistants`, {
       surfaces: ["claude"],
     });
@@ -1367,7 +1594,7 @@ describe("a plan's prices", () => {
     db.memberships.length = 0;
     db.subscriptions.clear();
     const organization = await organizationFor(alice);
-    await call(alice, "POST", `/organizations/${organization.id}/checkout`, {
+    await confirmedCheckout(organization.id, 7800, {
       plan_key: "standard",
       locations: 4,
     });

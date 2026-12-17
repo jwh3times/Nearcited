@@ -26,9 +26,11 @@ import { OwnerAgreement, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
   billingWarning,
+  cancellationNotice,
   formatDay,
   formatPrice,
   locationCount,
+  PLAN_LOSS,
   strongerChange,
   strongerPrice,
 } from "../lib/billing";
@@ -171,14 +173,18 @@ export function AccountSettings({
                   : "Everything that is set up"}
               </dd>
             </dl>
-            {canChange && plan && plan.assistants < PLAN_ASSISTANTS.length && (
-              <AssistantChooser
-                key={organization.id}
-                organization={organization}
-                strongerOffered={billing?.stronger_offered ?? []}
-              />
-            )}
             {canChange &&
+              !billing?.cancels_at &&
+              plan &&
+              plan.assistants < PLAN_ASSISTANTS.length && (
+                <AssistantChooser
+                  key={organization.id}
+                  organization={organization}
+                  strongerOffered={billing?.stronger_offered ?? []}
+                />
+              )}
+            {canChange &&
+              !billing?.cancels_at &&
               billing?.paying?.stronger_price_cents &&
               billing.stronger_offered.length > 0 && (
                 <StrongerChooser
@@ -198,7 +204,7 @@ export function AccountSettings({
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
-                <p>Nothing is deleted: what it no longer covers is paused, and stays readable.</p>
+                <p>{PLAN_LOSS}</p>
               </div>
             )}
             <Billing
@@ -427,16 +433,24 @@ function Billing({ organization, billing, loaded, planName, canChange }: Billing
             on {formatDay(billing.pending.at)}, at {formatPrice(billing.pending.monthly_cents)} a
             month before tax. Until then nothing changes.
           </p>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!canChange || keep.isPending}
-            onClick={() => keep.mutate()}
-          >
-            {keep.isPending ? "Keeping" : "Keep my current plan"}
-          </button>
+          {!billing.cancels_at && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={!canChange || keep.isPending}
+              onClick={() => keep.mutate()}
+            >
+              {keep.isPending ? "Keeping" : "Keep my current plan"}
+            </button>
+          )}
           <ErrorNote error={keep.error} />
         </>
+      )}
+      {billing.cancels_at && (
+        <p role="status">
+          {cancellationNotice(billing.cancels_at, billing.renews_at)} You then move to the free
+          plan. {PLAN_LOSS}
+        </p>
       )}
       {billing.subscribed && !billing.pending && billing.renews_at && (
         <p>

@@ -14,6 +14,8 @@ export interface SubscriptionStartedEmail {
   monthly_cents: number;
   /** When the period paid for ends. An ISO timestamp, or null when the provider gave none. */
   renews_at: string | null;
+  terms_version?: string | undefined;
+  cancels_at?: string | undefined;
   appUrl: string;
 }
 
@@ -33,6 +35,11 @@ export function buildSubscriptionStartedEmail(email: SubscriptionStartedEmail): 
       `  Locations: ${locations}`,
       `  Price: ${dollars(email.monthly_cents)} a month, before tax`,
       ...(email.renews_at ? [`  Renews: ${day.format(new Date(email.renews_at))}`] : []),
+      ...(email.cancels_at ? [`  Ends: ${day.format(new Date(email.cancels_at))}`] : []),
+      ...(email.terms_version
+        ? [`  Terms at checkout: ${new URL(`/terms/${email.terms_version}`, email.appUrl).href}`]
+        : []),
+      "Cancel before renewal to stop the next charge. Access lasts through the paid period unless you close your account. No partial-month refunds except where required by law.",
       "",
       "The receipt for your payment comes separately from Stripe, which takes payments for us.",
       "",

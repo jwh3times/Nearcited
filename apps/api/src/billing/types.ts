@@ -10,14 +10,32 @@ export interface ProviderSubscription {
   items: BilledItem[];
   /** When the period paid for ends, an ISO timestamp. Null when it bills for nothing. */
   period_end: string | null;
+  cancels_at?: string;
+  checkout_terms?: string;
   /** What it will bill for from the end of the period instead, when a change is waiting. */
   pending: BilledItem[] | null;
+}
+
+/** A custom cancellation can fall after the next renewal. */
+export function renewalAt(subscription: ProviderSubscription): string | null {
+  if (!subscription.period_end || !["active", "trialing", "past_due"].includes(subscription.status))
+    return null;
+  return subscription.cancels_at &&
+    Date.parse(subscription.cancels_at) <= Date.parse(subscription.period_end)
+    ? null
+    : subscription.period_end;
 }
 
 /** One line of a subscription: a price at the provider, and how many of it. */
 export interface BilledItem {
   price_id: string;
   quantity: number;
+}
+
+export class SubscriptionEndingError extends Error {
+  constructor() {
+    super("This subscription is ending. Review it in Manage billing before changing plans.");
+  }
 }
 
 /** Thrown when the provider could not take the payment a change needed. Nothing was changed. */
@@ -30,6 +48,13 @@ export class PaymentDeclinedError extends Error {
 
 export interface CheckoutRequest {
   organization_id: string;
+  confirmation: {
+    accepted_at: string;
+    terms_version: string;
+    monthly_cents: number;
+    plan_key: string;
+    locations: number;
+  };
   /** The provider's customer, when the organization has been through checkout before. */
   customer_id: string | null;
   /** Fills in the email field for an organization checking out for the first time. */
@@ -75,7 +100,11 @@ export interface Payments {
    */
   changeNow(subscriptionId: string, items: BilledItem[]): Promise<void>;
   /** Makes the subscription bill for `items` from the end of the period paid for. Charges nothing. */
-  changeAtPeriodEnd(subscriptionId: string, items: BilledItem[]): Promise<void>;
+  changeAtPeriodEnd(
+    subscriptionId: string,
+    items: BilledItem[],
+    mode?: "correct_pending",
+  ): Promise<void>;
   /**
    * Makes the subscription bill for `items` from its next invoice on, charging and crediting
    * nothing now. It is how a subscriber is moved to a plan's new price: what they have paid for

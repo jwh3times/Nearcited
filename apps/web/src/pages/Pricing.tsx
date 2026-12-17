@@ -3,20 +3,25 @@ import {
   type Plan,
   SURFACE_LABELS,
   type SubscriptionChange,
+  TERMS_VERSION,
 } from "@nearcited/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { Dialog } from "../components/Dialog";
 import { ErrorNote } from "../components/ErrorNote";
 import { LegalLinks } from "../components/LegalLinks";
 import { Logo } from "../components/Logo";
-import { useOwnerTerms } from "../components/OwnerAgreement";
+import { TermsLink, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
+  cancellationNotice,
+  firstPaidMonthEnd,
   formatDay,
   formatPrice,
   locationCount,
   monthlyCents,
+  PLAN_LOSS,
   type PlanOffer,
   type PricingViewer,
   planOffer,
@@ -93,12 +98,22 @@ export function Pricing() {
             choosing a plan.
           </p>
         )}
+        {billing?.cancels_at && (
+          <p role="status">
+            {cancellationNotice(billing.cancels_at, billing.renews_at)}{" "}
+            <Link to="/settings">Manage billing</Link>.
+          </p>
+        )}
         {pending && (
           <p className="card notice" role="status">
             Your plan changes to {pendingPlan?.name ?? pending.plan_key} with{" "}
-            {locationCount(pending.locations)} on {formatDay(pending.at)}. Choosing something else
-            here replaces that. To keep what you have now, go to{" "}
-            <Link to="/settings">Account settings</Link>.
+            {locationCount(pending.locations)} on {formatDay(pending.at)}.{" "}
+            {!billing?.cancels_at && (
+              <>
+                Choosing something else here replaces that. To keep what you have now, go to{" "}
+                <Link to="/settings">Account settings</Link>.
+              </>
+            )}
           </p>
         )}
         <ErrorNote error={plans.error ?? me.error ?? account.error} />
@@ -176,6 +191,8 @@ function PlanCard({
     ? Math.min(sellsMore ? MOST_LOCATIONS : least, Math.max(least, Number(typed)))
     : least;
   const input = { plan_key: plan.key, locations: count };
+  const [reviewing, setReviewing] = useState(false);
+  const monthly = monthlyCents(plan, count);
   const picking = offer === "subscribe" || offer === "change";
   // On their own plan a subscriber goes on paying what they joined at, whatever it sells for now.
   const prices = current && paying ? paying : plan;
@@ -185,7 +202,10 @@ function PlanCard({
   const leave = useMutation({
     mutationFn: (to: "checkout" | "portal") =>
       to === "checkout"
-        ? api.checkout(organizationId ?? "", input)
+        ? api.checkout(organizationId ?? "", {
+            ...input,
+            confirmation: { terms_version: TERMS_VERSION, monthly_cents: monthly },
+          })
         : api.billingPortal(organizationId ?? ""),
     onSuccess: ({ url }) => window.location.assign(url),
   });
@@ -302,11 +322,46 @@ function PlanCard({
               className="plan-button"
               aria-label={`Subscribe to ${plan.name}`}
               disabled={leave.isPending}
-              onClick={() => leave.mutate("checkout")}
+              onClick={() => setReviewing(true)}
             >
               {leave.isPending ? "Opening checkout" : "Subscribe"}
             </button>
             <p className="small muted">You pay on Stripe's page. Tax is added there.</p>
+            <Dialog
+              open={reviewing}
+              title={`Subscribe to ${plan.name}?`}
+              confirm="Agree and continue to Stripe"
+              onCancel={() => setReviewing(false)}
+              onConfirm={() => {
+                setReviewing(false);
+                leave.mutate("checkout");
+              }}
+            >
+              <p>
+                {organizationName} will pay {formatPrice(monthly)} a month in USD for{" "}
+                {locationCount(count)}, plus applicable tax. Stripe shows the final total before
+                payment.
+              </p>
+              <p>
+                {count > least &&
+                  `${count - least} extra at ${formatPrice(plan.extra_location_price_cents ?? 0)} per location each month. `}
+                No stronger models are included in this charge.
+              </p>
+              <p>
+                You pay in advance. Your plan renews automatically each month until you cancel in
+                Account settings under Manage billing. Cancel before renewal to stop the next
+                charge. If you pay today and cancel before the first renewal, your paid plan would
+                end around {firstPaidMonthEnd(new Date())} (UTC). Stripe confirms the exact date.
+              </p>
+              <p>
+                Upgrades cost the prorated difference now. Downgrades start next renewal. Closing
+                the account ends the subscription immediately. We do not refund partial months
+                unless required by law.
+              </p>
+              <p>
+                By continuing you agree to this order and the <TermsLink />.
+              </p>
+            </Dialog>
           </>
         )}
 
@@ -346,7 +401,8 @@ function PlanCard({
               {leave.isPending ? "Opening billing" : "Cancel subscription"}
             </button>
             <p className="small muted">
-              You cancel on Stripe's page, and keep your plan until the period you paid for ends.
+              You cancel on Stripe's page, and keep your plan until the period you paid for ends.{" "}
+              {PLAN_LOSS}
             </p>
           </>
         )}
@@ -416,7 +472,7 @@ function ConfirmChange({
             .
           </strong>{" "}
           Nothing is charged now and you keep your current plan until then. After that it is{" "}
-          {monthly}. Anything the smaller plan does not cover is paused, not deleted.
+          {monthly}. {PLAN_LOSS}
         </p>
       )}
       <div className="plan-confirm-buttons">

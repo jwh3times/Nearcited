@@ -10,7 +10,7 @@ import {
 import { Hono } from "hono";
 import type { AppEnv } from "../app";
 import { followAssistantSwitch } from "../billing/stronger";
-import { PaymentDeclinedError } from "../billing/types";
+import { PaymentDeclinedError, SubscriptionEndingError } from "../billing/types";
 import { ApiError, notFound } from "../errors";
 import { exportFileName, exportZip } from "../export";
 import { usesSampleData } from "../providers";
@@ -72,11 +72,22 @@ organizationRoutes.patch("/organizations/:organizationId", async (c) => {
 organizationRoutes.put("/organizations/:organizationId/assistants", async (c) => {
   const organizationId = uuidParam(c, "organizationId", "Organization");
   const { surfaces } = await parseJson(c, AssistantChoiceSchema);
-  const organization = await c.get("store").chooseAssistants(organizationId, surfaces);
+  const store = c.get("store");
+  const payments = c.get("payments")();
+  // A paid Stronger line cannot follow a switch while the subscription is ending.
+  if (payments && (await store.getOrganization(organizationId))?.stronger_surfaces.length) {
+    const billing = await store.getBillingState(organizationId);
+    if (
+      billing?.stripe_subscription_id &&
+      (await payments.getSubscription(billing.stripe_subscription_id))?.cancels_at
+    ) {
+      throw new SubscriptionEndingError();
+    }
+  }
+  const organization = await store.chooseAssistants(organizationId, surfaces);
   if (!organization) throw notFound("Organization");
   // What is paid Stronger on follows to the new assistant. Asking for the same assistants again
   // finishes a move the payment provider did not make the first time.
-  const payments = c.get("payments")();
   if (payments) {
     try {
       await followAssistantSwitch(organization, {

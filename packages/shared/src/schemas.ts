@@ -951,6 +951,17 @@ export const CheckoutInputSchema = z.object({
 });
 export type CheckoutInput = z.infer<typeof CheckoutInputSchema>;
 
+/** Only the initial purchase needs a checkout confirmation. Plan changes have a separate preview. */
+export const StartCheckoutSchema = CheckoutInputSchema.extend({
+  confirmation: z
+    .strictObject({
+      terms_version: z.iso.date(),
+      monthly_cents: z.number().int().positive(),
+    })
+    .optional(),
+});
+export type StartCheckout = z.infer<typeof StartCheckoutSchema>;
+
 /**
  * What Account settings shows beyond the organization itself: how much of the month's allowance
  * is used, and, for the organization's owner alone, where it stands with the payment provider.
@@ -980,6 +991,8 @@ export const OrganizationAccountSchema = z.object({
       locations: z.number().int().positive().nullable(),
       /** When the period paid for ends and the next begins. Null when there is none. */
       renews_at: Timestamp.nullable(),
+      /** Scheduled end at the provider. No next renewal when the paid period ends here. */
+      cancels_at: Timestamp.optional(),
       /**
        * The prices the subscription is billed at, in US cents a month before tax, which may be
        * older than what the plan is sold at now. Null when there is none, or not known.

@@ -94,6 +94,7 @@ export function planOffer(plan: Plan, viewer: PricingViewer): PlanOffer {
   // A test organization pays for nothing, and until the account loads nothing is known.
   if (organization.is_test || !account) return "none";
   if (!account.billing) return organization.plan_key === plan.key ? "current" : "owner-only";
+  if (account.billing.cancels_at) return "none";
   if (subscribed) return plan.price_cents === 0 ? "manage" : "change";
   // Moving to the free plan is cancelling, which an organization with no subscription cannot do.
   if (plan.price_cents === 0) return "none";
@@ -122,13 +123,22 @@ export function takeRememberedPlan(): string | null {
   }
 }
 
+export const PLAN_LOSS =
+  "Excess locations and prompts pause and stay readable. Most paused connections expire after 30 days. Hosted pages can stay visible for 30 days and redirect for another 90 days before removal. Losing review requests immediately deletes stored customer contacts and ends waiting requests. Opt-outs remain in force.";
+
+export function cancellationNotice(end: string, renewal: string | null): string {
+  return renewal
+    ? `Your plan renews on ${formatDay(renewal)} and ends on ${formatDay(end)}.`
+    : `Your paid plan ends on ${formatDay(end)} and will not renew.`;
+}
+
 /** What to tell an owner about a subscription that needs something from them, or null. */
 export function billingWarning(status: string | null): string | null {
   if (status === "past_due") {
     return "Your last payment did not go through. We are trying again; update your payment method to keep your plan.";
   }
   if (status === "unpaid" || status === "canceled") {
-    return "Your subscription has ended, so this organization is on the free plan. Nothing was deleted: subscribe again to bring back what is paused.";
+    return `Your subscription has ended. You are on the free plan. ${PLAN_LOSS}`;
   }
   return null;
 }
@@ -138,6 +148,13 @@ const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 /** "November 9, 2026": a day, without a time. */
 export function formatDay(iso: string): string {
   return longDate.format(new Date(iso));
+}
+
+/** Example only. Checkout can finish later, so the provider supplies the actual end. */
+export function firstPaidMonthEnd(start: Date): string {
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 2, 0));
+  end.setUTCDate(Math.min(start.getUTCDate(), end.getUTCDate()));
+  return end.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 }
 
 /** A count of locations in words: "1 location", "4 locations". */

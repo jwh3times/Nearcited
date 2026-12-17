@@ -15,7 +15,7 @@ import { type AuthedUser, type Authenticate, authenticateWithSupabase } from "./
 import { thankForSubscription } from "./billing/started";
 import { createStripePayments } from "./billing/stripe";
 import { syncSubscription } from "./billing/sync";
-import { type Payments, SignatureError } from "./billing/types";
+import { type Payments, SignatureError, SubscriptionEndingError } from "./billing/types";
 import { DeliveryReportSignatureError, readDeliveryReport } from "./email/delivery-reports";
 import { type Email, sendEmail } from "./email/report";
 import type { Env } from "./env";
@@ -316,6 +316,9 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
   app.notFound(noSuchRoute);
 
   app.onError((error, c) => {
+    if (error instanceof SubscriptionEndingError) {
+      error = new ApiError(409, "subscription_ending", error.message);
+    }
     if (error instanceof ApiError) {
       return c.json({ error: { code: error.code, message: error.message } }, error.status);
     }
