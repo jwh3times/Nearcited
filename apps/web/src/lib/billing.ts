@@ -123,13 +123,22 @@ export function takeRememberedPlan(): string | null {
   }
 }
 
+export const PLAN_LOSS =
+  "Excess locations and prompts pause and stay readable. Most paused connections expire after 30 days. Hosted pages can stay visible for 30 days and redirect for another 90 days before removal. Losing review requests immediately deletes stored customer contacts and ends waiting requests. Opt-outs remain in force.";
+
+export function cancellationNotice(end: string, renewal: string | null): string {
+  return renewal
+    ? `Your plan renews on ${formatDay(renewal)} and ends on ${formatDay(end)}.`
+    : `Your paid plan ends on ${formatDay(end)} and will not renew.`;
+}
+
 /** What to tell an owner about a subscription that needs something from them, or null. */
 export function billingWarning(status: string | null): string | null {
   if (status === "past_due") {
     return "Your last payment did not go through. We are trying again; update your payment method to keep your plan.";
   }
   if (status === "unpaid" || status === "canceled") {
-    return "Your subscription has ended. On the free plan, excess locations and prompts pause. Most paused connections expire after 30 days. Hosted pages can stay visible for 30 days and redirect for another 90 days before removal.";
+    return `Your subscription has ended. You are on the free plan. ${PLAN_LOSS}`;
   }
   return null;
 }

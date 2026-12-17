@@ -66,13 +66,27 @@ export function createStripePayments(
 
   const withSchedule = (id: string) => stripe.subscriptions.retrieve(id, { expand: ["schedule"] });
 
+  function cancellationAt(subscription: Stripe.Subscription) {
+    if (subscription.cancel_at_period_end) return subscription.items.data[0]?.current_period_end;
+    if (subscription.cancel_at) return subscription.cancel_at;
+    // Stripe populates cancel_at only as a cancelling schedule enters its final phase.
+    const schedule = subscription.schedule;
+    if (
+      schedule &&
+      typeof schedule !== "string" &&
+      schedule.status === "active" &&
+      schedule.end_behavior === "cancel"
+    )
+      return schedule.phases.at(-1)?.end_date;
+    return null;
+  }
+
   // A portal cancellation can arrive after the request or queue worker read the plan.
   // Never release its schedule or prepare another invoice in that case.
-  async function editable(id: string) {
+  async function editable(id: string, repricing = false) {
     const subscription = await withSchedule(id);
     if (
-      subscription.cancel_at ||
-      subscription.cancel_at_period_end ||
+      (!repricing && (cancellationAt(subscription) || subscription.cancel_at_period_end)) ||
       ENDED_STATUSES.has(subscription.status)
     ) {
       throw new SubscriptionEndingError();
@@ -96,7 +110,7 @@ export function createStripePayments(
         subscription_data: {
           metadata: {
             organization_id: request.organization_id,
-            checkout_owner: confirmation.actor_id,
+            checkout_accepted_at: confirmation.accepted_at,
             checkout_terms: confirmation.terms_version,
             checkout_monthly_usd_cents: String(confirmation.monthly_cents),
             checkout_plan: confirmation.plan_key,
@@ -158,9 +172,7 @@ export function createStripePayments(
         throw error;
       }
       const [first] = subscription.items.data;
-      const cancellation =
-        subscription.cancel_at ??
-        (subscription.cancel_at_period_end ? first?.current_period_end : null);
+      const cancellation = cancellationAt(subscription);
       const version = subscription.metadata.checkout_terms;
       return {
         id: subscription.id,
@@ -212,8 +224,11 @@ export function createStripePayments(
       }
     },
 
-    async changeAtPeriodEnd(subscriptionId, items) {
-      const subscription = await editable(subscriptionId);
+    async changeAtPeriodEnd(subscriptionId, items, mode) {
+      const correcting = mode === "correct_pending";
+      const subscription = await editable(subscriptionId, correcting);
+      if (correcting && !waiting(subscription)) return;
+      const cancellation = cancellationAt(subscription);
       const existing =
         subscription.schedule && typeof subscription.schedule !== "string"
           ? subscription.schedule
@@ -226,9 +241,10 @@ export function createStripePayments(
         (phase) => phase.start_date === schedule.current_phase?.start_date,
       );
       if (!current) throw new Error(`Schedule ${schedule.id} has no current phase.`);
+      if (cancellation && cancellation <= current.end_date) return;
       await stripe.subscriptionSchedules.update(schedule.id, {
-        // Once the change has happened the subscription carries on by itself.
-        end_behavior: "release",
+        // A price correction must leave the existing end of the last phase intact.
+        end_behavior: cancellation ? "cancel" : "release",
         proration_behavior: "none",
         phases: [
           {
@@ -239,13 +255,17 @@ export function createStripePayments(
             start_date: current.start_date,
             end_date: current.end_date,
           },
-          { items: items.map((item) => ({ price: item.price_id, quantity: item.quantity })) },
+          {
+            items: items.map((item) => ({ price: item.price_id, quantity: item.quantity })),
+            ...(cancellation ? { end_date: cancellation } : {}),
+          },
         ],
       });
     },
 
     async reprice(subscriptionId, items) {
-      const subscription = await editable(subscriptionId);
+      // A non-prorating item replacement leaves both cancellation fields untouched.
+      const subscription = await editable(subscriptionId, true);
       await stripe.subscriptions.update(subscriptionId, {
         items: replaceItems(subscription, items),
         // No invoice, no credit: the new amount is first charged when the period renews.

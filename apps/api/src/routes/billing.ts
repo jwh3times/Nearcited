@@ -106,7 +106,8 @@ billingRoutes.get("/organizations/:organizationId/account", async (c) => {
       );
       if (
         paid &&
-        !cancelsAt &&
+        (!cancelsAt ||
+          (renewsAt && announced && Date.parse(cancelsAt) > Date.parse(announced.effective_at))) &&
         announced &&
         target &&
         target.stripe_price_id !== paid.version.stripe_price_id
@@ -199,7 +200,7 @@ billingRoutes.post("/organizations/:organizationId/checkout", async (c) => {
   const url = await payments.createCheckout({
     organization_id: organizationId,
     confirmation: {
-      actor_id: receipt.actor_id,
+      accepted_at: receipt.accepted_at,
       terms_version: receipt.version,
       monthly_cents: monthlyCents(paid),
       plan_key: paid.plan.key,

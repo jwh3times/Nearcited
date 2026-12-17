@@ -26,9 +26,11 @@ import { OwnerAgreement, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
   billingWarning,
+  cancellationNotice,
   formatDay,
   formatPrice,
   locationCount,
+  PLAN_LOSS,
   strongerChange,
   strongerPrice,
 } from "../lib/billing";
@@ -202,11 +204,7 @@ export function AccountSettings({
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
-                <p>
-                  Excess locations and prompts pause and stay readable. Most paused connections
-                  expire after 30 days. Hosted pages can remain visible for 30 days and redirect for
-                  another 90 days before removal.
-                </p>
+                <p>{PLAN_LOSS}</p>
               </div>
             )}
             <Billing
@@ -435,23 +433,23 @@ function Billing({ organization, billing, loaded, planName, canChange }: Billing
             on {formatDay(billing.pending.at)}, at {formatPrice(billing.pending.monthly_cents)} a
             month before tax. Until then nothing changes.
           </p>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!canChange || keep.isPending}
-            onClick={() => keep.mutate()}
-          >
-            {keep.isPending ? "Keeping" : "Keep my current plan"}
-          </button>
+          {!billing.cancels_at && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={!canChange || keep.isPending}
+              onClick={() => keep.mutate()}
+            >
+              {keep.isPending ? "Keeping" : "Keep my current plan"}
+            </button>
+          )}
           <ErrorNote error={keep.error} />
         </>
       )}
       {billing.cancels_at && (
         <p role="status">
-          Your paid plan ends on {formatDay(billing.cancels_at)}
-          {billing.renews_at ? "." : " and will not renew."} You then move to the free plan. Extra
-          locations and prompts pause. Most paused connections expire after 30 days. Hosted pages
-          can stay visible for 30 days and redirect for another 90 days before removal.
+          {cancellationNotice(billing.cancels_at, billing.renews_at)} You then move to the free
+          plan. {PLAN_LOSS}
         </p>
       )}
       {billing.subscribed && !billing.pending && billing.renews_at && (

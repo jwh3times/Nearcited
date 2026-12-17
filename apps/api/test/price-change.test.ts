@@ -231,6 +231,10 @@ describe("moving a subscription to the new price", () => {
     if (!plan || !sub) throw new Error("missing subscriber");
     Object.assign(plan, { price_cents: 3900, extra_location_price_cents: 1000 });
     const effective = Date.parse(EFFECTIVE);
+    sub.cancels_at = "2026-11-25T00:00:00.000Z";
+    expect(await step("announce", effective - 31 * DAY)).toBe("waiting");
+    expect(sent).toHaveLength(0);
+    delete sub.cancels_at;
     expect(await step("announce", effective - 30 * DAY)).toBe("told");
     expect(sent[0]?.email.subject).toContain("going down");
     expect(sent[0]?.email.text).toContain("$79 a month today");
@@ -240,8 +244,8 @@ describe("moving a subscription to the new price", () => {
     expect(await step("move", effective)).toBe("waiting");
     expect(repriced).toHaveLength(0);
     expect(rescheduled).toHaveLength(0);
-    // If the owner withdraws the cancellation, the lower price takes effect at renewal.
-    delete sub.cancels_at;
+    // A custom end after the next renewal still gets the lower price.
+    sub.cancels_at = "2026-12-10T00:00:00.000Z";
     expect(await step("move", effective + DAY)).toBe("moved");
     expect(repriced).toEqual([{ id: "sub_1", items: NEW }]);
   });

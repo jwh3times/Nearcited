@@ -49,7 +49,7 @@ export class PaymentDeclinedError extends Error {
 export interface CheckoutRequest {
   organization_id: string;
   confirmation: {
-    actor_id: string;
+    accepted_at: string;
     terms_version: string;
     monthly_cents: number;
     plan_key: string;
@@ -100,7 +100,11 @@ export interface Payments {
    */
   changeNow(subscriptionId: string, items: BilledItem[]): Promise<void>;
   /** Makes the subscription bill for `items` from the end of the period paid for. Charges nothing. */
-  changeAtPeriodEnd(subscriptionId: string, items: BilledItem[]): Promise<void>;
+  changeAtPeriodEnd(
+    subscriptionId: string,
+    items: BilledItem[],
+    mode?: "correct_pending",
+  ): Promise<void>;
   /**
    * Makes the subscription bill for `items` from its next invoice on, charging and crediting
    * nothing now. It is how a subscriber is moved to a plan's new price: what they have paid for

@@ -6,7 +6,7 @@ import {
 } from "@nearcited/shared";
 import type { PlanPrices, PriceVersion, Store } from "../store/types";
 import { itemsFor, monthlyCents, readItems } from "./plans";
-import type { Payments } from "./types";
+import { type Payments, SubscriptionEndingError } from "./types";
 
 /**
  * The assistants a plan, at one version of its prices, sells Stronger on: the plan includes
@@ -44,12 +44,13 @@ export async function followAssistantSwitch(
   const billing = await store.getBillingState(organization.id);
   if (!billing?.stripe_subscription_id) return;
   const subscription = await payments.getSubscription(billing.stripe_subscription_id);
-  if (subscription?.status !== "active" || subscription.cancels_at) return;
+  if (subscription?.status !== "active") return;
   const current = readItems(subscription.items, await store.listPlanPrices());
   if (!current || current.stronger.length === 0) return;
 
   const checked = checkedAssistants(organization);
   if (current.stronger.every((surface) => checked.includes(surface))) return;
+  if (subscription.cancels_at) throw new SubscriptionEndingError();
   const sold = sellsStronger(current.plan, current.version, assistants);
   // One stronger model for one stronger model: it follows to the assistant now checked.
   const stronger = checked

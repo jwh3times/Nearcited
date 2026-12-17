@@ -213,6 +213,7 @@ test("reviews the full monthly order before checkout and shows cancellation inst
   });
   await page.goto("/settings");
   await expect(page.getByText(/will not renew/)).toContainText("January 20, 2027");
+  await expect(page.getByText(/will not renew/)).toContainText("deletes stored customer contacts");
   await expect(page.getByRole("button", { name: "Manage billing" })).toBeVisible();
   await page.goto("/pricing");
   await expect(page.getByText(/will not renew/)).toBeVisible();

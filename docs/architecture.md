@@ -2529,7 +2529,7 @@ dialog shows an estimate for payment today in UTC. Stripe determines the actual 
 tax at checkout. Only the explicit confirmation sends the monthly total and dated terms
 version. The Worker checks the current owner's receipt and recalculates the amount from the
 plan and billable locations. A stale browser must review again. Stripe subscription metadata
-keeps the initial plan, locations, monthly US cents, owner ID and terms version alongside
+keeps the initial plan, locations, monthly US cents, acceptance time and terms version alongside
 the subscription. The welcome email links to that version when available. Only a verified
 webhook and a fresh provider read can change the paid plan.
 
@@ -2546,8 +2546,8 @@ payment stand-ins. These checks leave out card data and provider credentials.
 | Boundary | Evidence to check |
 | --- | --- |
 | Browser, `apps/e2e/tests/account.spec.ts` | A second location changes the confirmed monthly amount. Dismissing makes no checkout request. The January 31 example ends February 28. A scheduled cancellation replaces renewal, and failed retries show the payment warning followed by the free plan. |
-| Worker, `apps/api/test/billing.test.ts` | Signed events read the simulated subscription back. Upgrade and downgrade requests leave access untouched until the event. A retry keeps access, exhausted retries end it and replay after cancellation leaves no renewal. |
-| Provider adapter, `apps/api/test/stripe.test.ts` | The outgoing order records the terms and monthly amount. A cancellation on the last read results in reads only, with no new invoice, subscription update or schedule change. |
+| Worker, `apps/api/test/billing.test.ts` | Signed events apply the upgrade and downgrade. The synthetic clock records two renewal invoices. The second produces two simulated failure notices, access falls back to free at exhaustion, then settlement restores access. Two payments total, with zero additional invoices or charges after either period-end cancellation or immediate closure. |
+| Provider adapter, `apps/api/test/stripe.test.ts` | The order records the terms and monthly amount. A cancellation on the last read blocks invoicing and schedule changes. A non-prorated price correction leaves cancellation fields untouched. |
 | Notices, `apps/api/test/price-change.test.ts` | A late increase waits thirty days after actual notice. A lower amount announced thirty days ahead waits for its effective date. A price cut alone does not require that delay. |
 | Closure, `apps/api/test/closing.test.ts` | The worker cancels once before deleting the organization and sign-in. |
 
@@ -2856,7 +2856,7 @@ separately before publication.
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
-| Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the confirming owner ID, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
+| Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
 | Location, listings, prompts, results, alerts and drafts | Mapbox gets address or city and country for geocoding. OpenAI and Anthropic get query and locality. Anthropic gets business and target details for drafts. DataForSEO gets keyword and point. Sites see crawler traffic | Delete location or organization. Provider copies separate | Inspect provider request fixtures and location deletion |
 | One-off business reports | Operator, scan providers and holders of the report link | Revocation or 30 days ends link access. Underlying retention needs review | Check expired and revoked links in audit tests and inspect stored row |
 | Connection credentials, property and zone choices | Worker decrypts secrets for Google Analytics, Cloudflare or WordPress. Redirect passes through browser. Members can see connection labels | Removal clears secrets, attempts Google and WordPress revocation. Zone token remains at Cloudflare | Check scope, failed revocation and removal in connection tests |

@@ -15,11 +15,13 @@ import { Logo } from "../components/Logo";
 import { TermsLink, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
+  cancellationNotice,
   firstPaidMonthEnd,
   formatDay,
   formatPrice,
   locationCount,
   monthlyCents,
+  PLAN_LOSS,
   type PlanOffer,
   type PricingViewer,
   planOffer,
@@ -98,17 +100,20 @@ export function Pricing() {
         )}
         {billing?.cancels_at && (
           <p role="status">
-            Your plan ends on {formatDay(billing.cancels_at)}
-            {billing.renews_at ? "." : " and will not renew."}{" "}
+            {cancellationNotice(billing.cancels_at, billing.renews_at)}{" "}
             <Link to="/settings">Manage billing</Link>.
           </p>
         )}
         {pending && (
           <p className="card notice" role="status">
             Your plan changes to {pendingPlan?.name ?? pending.plan_key} with{" "}
-            {locationCount(pending.locations)} on {formatDay(pending.at)}. Choosing something else
-            here replaces that. To keep what you have now, go to{" "}
-            <Link to="/settings">Account settings</Link>.
+            {locationCount(pending.locations)} on {formatDay(pending.at)}.{" "}
+            {!billing?.cancels_at && (
+              <>
+                Choosing something else here replaces that. To keep what you have now, go to{" "}
+                <Link to="/settings">Account settings</Link>.
+              </>
+            )}
           </p>
         )}
         <ErrorNote error={plans.error ?? me.error ?? account.error} />
@@ -396,7 +401,8 @@ function PlanCard({
               {leave.isPending ? "Opening billing" : "Cancel subscription"}
             </button>
             <p className="small muted">
-              You cancel on Stripe's page, and keep your plan until the period you paid for ends.
+              You cancel on Stripe's page, and keep your plan until the period you paid for ends.{" "}
+              {PLAN_LOSS}
             </p>
           </>
         )}
@@ -466,7 +472,7 @@ function ConfirmChange({
             .
           </strong>{" "}
           Nothing is charged now and you keep your current plan until then. After that it is{" "}
-          {monthly}. Anything the smaller plan does not cover is paused, not deleted.
+          {monthly}. {PLAN_LOSS}
         </p>
       )}
       <div className="plan-confirm-buttons">

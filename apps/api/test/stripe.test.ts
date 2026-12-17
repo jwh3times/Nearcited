@@ -98,7 +98,7 @@ describe("checkout", () => {
   const request = {
     organization_id: organizationId,
     confirmation: {
-      actor_id: "owner",
+      accepted_at: "2026-12-17T12:00:00Z",
       terms_version: "2026-12-17",
       plan_key: "standard",
       monthly_cents: 5000,
@@ -129,7 +129,7 @@ describe("checkout", () => {
       "automatic_tax[enabled]": "true",
       client_reference_id: organizationId,
       "subscription_data[metadata][organization_id]": organizationId,
-      "subscription_data[metadata][checkout_owner]": "owner",
+      "subscription_data[metadata][checkout_accepted_at]": "2026-12-17T12:00:00Z",
       "subscription_data[metadata][checkout_terms]": "2026-12-17",
       "subscription_data[metadata][checkout_monthly_usd_cents]": "5000",
       "subscription_data[metadata][checkout_plan]": "standard",
@@ -308,13 +308,34 @@ describe("changing what a subscription bills for", () => {
 
   it("sends no invoice or schedule writes after a cancellation reaches Stripe", async () => {
     const api = payments();
-    for (const change of [api.changeNow, api.changeAtPeriodEnd, api.reprice, api.keepCurrent]) {
+    for (const change of [api.changeNow, api.changeAtPeriodEnd, api.keepCurrent]) {
       responses.push({ status: 200, body: { ...standardWithTwo(scheduled), cancel_at: END } });
       responses.push({ status: 200, body: {} });
       await expect(change("sub_1", toPro)).rejects.toThrow("subscription is ending");
       expect(responses.pop()?.body).toEqual({});
     }
-    expect(requests.map(({ method }) => method)).toEqual(["GET", "GET", "GET", "GET"]);
+    expect(requests.map(({ method }) => method)).toEqual(["GET", "GET", "GET"]);
+    responses.push(
+      { status: 200, body: { ...standardWithTwo(), cancel_at: END } },
+      { status: 200, body: {} },
+    );
+    await api.reprice("sub_1", toPro);
+    expect(requests.at(-1)?.method).toBe("POST");
+    expect(requests.at(-1)?.form.get("proration_behavior")).toBe("none");
+    expect(requests.at(-1)?.form.has("cancel_at")).toBe(false);
+    expect(requests.at(-1)?.form.has("cancel_at_period_end")).toBe(false);
+    // Before the last phase Stripe carries the cancellation on the schedule alone.
+    const ending = standardWithTwo({ ...scheduled, end_behavior: "cancel" });
+    responses.push({ status: 200, body: ending });
+    expect((await api.getSubscription("sub_1"))?.cancels_at).toBe(
+      new Date((END + 30 * 86400) * 1000).toISOString(),
+    );
+    responses.push({ status: 200, body: ending }, { status: 200, body: {} });
+    await api.changeAtPeriodEnd("sub_1", toPro, "correct_pending");
+    expect(requests.at(-1)?.form.get("end_behavior")).toBe("cancel");
+    expect(requests.at(-1)?.form.get("phases[1][end_date]")).toBe(String(END + 30 * 86400));
+    responses.push({ status: 200, body: ending }, { status: 200, body: {} });
+    await expect(api.keepCurrent("sub_1")).rejects.toThrow("subscription is ending");
   });
 
   it("changes it now, invoicing the difference and refusing the change if that cannot be paid", async () => {

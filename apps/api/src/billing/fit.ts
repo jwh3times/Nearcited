@@ -24,7 +24,7 @@ export async function fitSubscription(organizationId: string, deps: FitDeps): Pr
   const subscription = kept?.stripe_subscription_id
     ? await payments.getSubscription(kept.stripe_subscription_id)
     : null;
-  if (!subscription || subscription.cancels_at) return "nothing to do";
+  if (!subscription) return "nothing to do";
   const plans = await store.listPlanPrices();
   const unsold = (paid: PaidPlan | null) =>
     paid && paid.stronger.length > 0 && !paid.plan.sells_stronger ? paid : null;
@@ -38,6 +38,6 @@ export async function fitSubscription(organizationId: string, deps: FitDeps): Pr
   if (now) await payments.reprice(subscription.id, now);
   // Repricing keeps a change that is waiting, which would put the lines back at the renewal.
   const later = waiting && without(waiting);
-  if (later) await payments.changeAtPeriodEnd(subscription.id, later);
+  if (later) await payments.changeAtPeriodEnd(subscription.id, later, "correct_pending");
   return "fitted";
 }
