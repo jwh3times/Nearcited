@@ -24,7 +24,7 @@ Everything below is the main one.
   the removal of any connection asked for more than 15 minutes ago and not finished, the first
   sync of any connection made in the last day that still has none (see "Connections"), and any
   approved action nobody is carrying out that is due (`requeueStalledActions`; see "Actions"),
-  proposes a review request for each ready customer contact (`proposeReviewRequests`; see
+  checks ready contacts for expiry and proposes only simulated review requests (`proposeReviewRequests`; see
   "Actions"), and queues again any draft
   asked for that nobody is writing (`requeueStalledDrafts`; see "Drafts"), and checks again each
   answer subdomain still waiting for its record or its certificate that was last checked more than
@@ -1894,8 +1894,8 @@ business's details to the home page of a connected WordPress site, or changes th
 takes from the `wordpress` allowance, which is included with no number, so it counts nothing.
 `wordpress_page` publishes a page task's copy as a new page on that site, on the same terms (below).
 `hosted_page` serves the same copy on the location's answer subdomain, from `hosted_pages`, on the
-`hosted_pages` allowance (below, and "Hosted pages"). `review_request` emails one customer of the
-location, asking for a review, on the counted `review_requests` allowance (below).
+`hosted_pages` allowance (below, and "Hosted pages"). `review_request` simulates asking one
+customer for a review on the counted `review_requests` allowance (below).
 A decision about what the product may change on a business's site is in
 `docs/adr/0018-on-a-business-site-the-product-changes-only-what-it-made.md`.
 
@@ -1959,7 +1959,7 @@ A decision about what the product may change on a business's site is in
   summary, and it gets `contact_id`, `not_before` (10:00 the morning after the job) and its
   `lapses_at`. Standing permission applies as to any kind. It is approved as it stands, and where two or more
   wait the tab offers "Approve all N review requests listed", which records one yes for each.
-- **A review request goes at 10:00 the morning after the job.** A trigger on `actions`
+- **A simulated review request is due at 10:00 the morning after the job.** A trigger on `actions`
   (`set_action_due_at`) keeps `due_at` while an action with a `not_before` is approved: that time,
   or, approved after it, the next time the location's clock shows 10:00 (`next_same_time()`).
   `claim_action()` refuses it before then. `retry_action()` keeps its `not_before` and its week and
@@ -2145,7 +2145,7 @@ A decision about what the product may change on a business's site is in
 - **A lost message is asked for again.** Every run of the schedule calls `requeueStalledActions`:
   each action approved more than 15 minutes ago that no worker has (`carrying_since` is null), or
   that a worker took more than 15 minutes ago, goes on the queue again, at most 100 a run, unless
-  its `due_at` has not come yet; so a review request goes within a quarter of an hour of its time. That
+  its `due_at` has not come yet. That
   covers a message that was lost, an action the worker let go of to be tried again, and one whose
   worker died: a worker's hold lasts ten minutes, so the next can take it.
 - **The owners are told within 48 hours.** The daily run calls `sendActionNotices`: for each
