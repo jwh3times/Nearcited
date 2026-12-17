@@ -61,6 +61,7 @@ import {
   type ReviewRequestsInput,
   ScanSchema,
   StandingPermissionSchema,
+  type StartCheckout,
   SubscriptionChangeSchema,
   TERMS_VERSION,
   type TrackedQueryInput,
@@ -178,7 +179,7 @@ export const api = {
     await send("POST", `/organizations/${id}/close`, { name });
   },
   /** Where the payment provider's checkout is, for the owner to be sent to. Charges nothing. */
-  checkout: (id: string, input: CheckoutInput) =>
+  checkout: (id: string, input: StartCheckout) =>
     json(BillingRedirectSchema, "POST", `/organizations/${id}/checkout`, input),
   /** Where the payment provider's account pages are: payment method, invoices, cancelling. */
   billingPortal: (id: string) =>

@@ -3,16 +3,19 @@ import {
   type Plan,
   SURFACE_LABELS,
   type SubscriptionChange,
+  TERMS_VERSION,
 } from "@nearcited/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { Dialog } from "../components/Dialog";
 import { ErrorNote } from "../components/ErrorNote";
 import { LegalLinks } from "../components/LegalLinks";
 import { Logo } from "../components/Logo";
-import { useOwnerTerms } from "../components/OwnerAgreement";
+import { TermsLink, useOwnerTerms } from "../components/OwnerAgreement";
 import { api } from "../lib/api";
 import {
+  firstPaidMonthEnd,
   formatDay,
   formatPrice,
   locationCount,
@@ -91,6 +94,13 @@ export function Pricing() {
           <p role="status">
             Review and accept the terms in <Link to="/settings">Account settings</Link> before
             choosing a plan.
+          </p>
+        )}
+        {billing?.cancels_at && (
+          <p role="status">
+            Your plan ends on {formatDay(billing.cancels_at)}
+            {billing.renews_at ? "." : " and will not renew."}{" "}
+            <Link to="/settings">Manage billing</Link>.
           </p>
         )}
         {pending && (
@@ -176,6 +186,8 @@ function PlanCard({
     ? Math.min(sellsMore ? MOST_LOCATIONS : least, Math.max(least, Number(typed)))
     : least;
   const input = { plan_key: plan.key, locations: count };
+  const [reviewing, setReviewing] = useState(false);
+  const monthly = monthlyCents(plan, count);
   const picking = offer === "subscribe" || offer === "change";
   // On their own plan a subscriber goes on paying what they joined at, whatever it sells for now.
   const prices = current && paying ? paying : plan;
@@ -185,7 +197,10 @@ function PlanCard({
   const leave = useMutation({
     mutationFn: (to: "checkout" | "portal") =>
       to === "checkout"
-        ? api.checkout(organizationId ?? "", input)
+        ? api.checkout(organizationId ?? "", {
+            ...input,
+            confirmation: { terms_version: TERMS_VERSION, monthly_cents: monthly },
+          })
         : api.billingPortal(organizationId ?? ""),
     onSuccess: ({ url }) => window.location.assign(url),
   });
@@ -302,11 +317,46 @@ function PlanCard({
               className="plan-button"
               aria-label={`Subscribe to ${plan.name}`}
               disabled={leave.isPending}
-              onClick={() => leave.mutate("checkout")}
+              onClick={() => setReviewing(true)}
             >
               {leave.isPending ? "Opening checkout" : "Subscribe"}
             </button>
             <p className="small muted">You pay on Stripe's page. Tax is added there.</p>
+            <Dialog
+              open={reviewing}
+              title={`Subscribe to ${plan.name}?`}
+              confirm="Agree and continue to Stripe"
+              onCancel={() => setReviewing(false)}
+              onConfirm={() => {
+                setReviewing(false);
+                leave.mutate("checkout");
+              }}
+            >
+              <p>
+                {organizationName} will pay {formatPrice(monthly)} a month in USD for{" "}
+                {locationCount(count)}, plus applicable tax. Stripe shows the final total before
+                payment.
+              </p>
+              <p>
+                {count > least &&
+                  `${count - least} extra at ${formatPrice(plan.extra_location_price_cents ?? 0)} per location each month. `}
+                No stronger models are included in this charge.
+              </p>
+              <p>
+                You pay in advance. Your plan renews automatically each month until you cancel in
+                Account settings under Manage billing. Cancel before renewal to stop the next
+                charge. If you pay today and cancel before the first renewal, your paid plan would
+                end around {firstPaidMonthEnd(new Date())} (UTC). Stripe confirms the exact date.
+              </p>
+              <p>
+                Upgrades cost the prorated difference now. Downgrades start next renewal. Closing
+                the account ends the subscription immediately. We do not refund partial months
+                unless required by law.
+              </p>
+              <p>
+                By continuing you agree to this order and the <TermsLink />.
+              </p>
+            </Dialog>
           </>
         )}
 

@@ -97,6 +97,13 @@ describe("a webhook from Stripe", () => {
 describe("checkout", () => {
   const request = {
     organization_id: organizationId,
+    confirmation: {
+      actor_id: "owner",
+      terms_version: "2026-12-17",
+      plan_key: "standard",
+      monthly_cents: 5000,
+      locations: 5,
+    },
     customer_id: null,
     email: "owner@example.com",
     items: [
@@ -122,6 +129,11 @@ describe("checkout", () => {
       "automatic_tax[enabled]": "true",
       client_reference_id: organizationId,
       "subscription_data[metadata][organization_id]": organizationId,
+      "subscription_data[metadata][checkout_owner]": "owner",
+      "subscription_data[metadata][checkout_terms]": "2026-12-17",
+      "subscription_data[metadata][checkout_monthly_usd_cents]": "5000",
+      "subscription_data[metadata][checkout_plan]": "standard",
+      "subscription_data[metadata][checkout_locations]": "5",
       customer_email: "owner@example.com",
       success_url: request.success_url,
       cancel_url: request.cancel_url,
@@ -292,6 +304,17 @@ describe("changing what a subscription bills for", () => {
       ...prefixed("subscription_details[items]"),
       "subscription_details[proration_behavior]": "always_invoice",
     });
+  });
+
+  it("sends no invoice or schedule writes after a cancellation reaches Stripe", async () => {
+    const api = payments();
+    for (const change of [api.changeNow, api.changeAtPeriodEnd, api.reprice, api.keepCurrent]) {
+      responses.push({ status: 200, body: { ...standardWithTwo(scheduled), cancel_at: END } });
+      responses.push({ status: 200, body: {} });
+      await expect(change("sub_1", toPro)).rejects.toThrow("subscription is ending");
+      expect(responses.pop()?.body).toEqual({});
+    }
+    expect(requests.map(({ method }) => method)).toEqual(["GET", "GET", "GET", "GET"]);
   });
 
   it("changes it now, invoicing the difference and refusing the change if that cannot be paid", async () => {

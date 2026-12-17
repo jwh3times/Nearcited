@@ -171,14 +171,18 @@ export function AccountSettings({
                   : "Everything that is set up"}
               </dd>
             </dl>
-            {canChange && plan && plan.assistants < PLAN_ASSISTANTS.length && (
-              <AssistantChooser
-                key={organization.id}
-                organization={organization}
-                strongerOffered={billing?.stronger_offered ?? []}
-              />
-            )}
             {canChange &&
+              !billing?.cancels_at &&
+              plan &&
+              plan.assistants < PLAN_ASSISTANTS.length && (
+                <AssistantChooser
+                  key={organization.id}
+                  organization={organization}
+                  strongerOffered={billing?.stronger_offered ?? []}
+                />
+              )}
+            {canChange &&
+              !billing?.cancels_at &&
               billing?.paying?.stronger_price_cents &&
               billing.stronger_offered.length > 0 && (
                 <StrongerChooser
@@ -198,7 +202,11 @@ export function AccountSettings({
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
-                <p>Nothing is deleted: what it no longer covers is paused, and stays readable.</p>
+                <p>
+                  Excess locations and prompts pause and stay readable. Most paused connections
+                  expire after 30 days. Hosted pages can remain visible for 30 days and redirect for
+                  another 90 days before removal.
+                </p>
               </div>
             )}
             <Billing
@@ -437,6 +445,14 @@ function Billing({ organization, billing, loaded, planName, canChange }: Billing
           </button>
           <ErrorNote error={keep.error} />
         </>
+      )}
+      {billing.cancels_at && (
+        <p role="status">
+          Your paid plan ends on {formatDay(billing.cancels_at)}
+          {billing.renews_at ? "." : " and will not renew."} You then move to the free plan. Extra
+          locations and prompts pause. Most paused connections expire after 30 days. Hosted pages
+          can stay visible for 30 days and redirect for another 90 days before removal.
+        </p>
       )}
       {billing.subscribed && !billing.pending && billing.renews_at && (
         <p>

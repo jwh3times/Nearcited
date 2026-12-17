@@ -44,7 +44,7 @@ export async function followAssistantSwitch(
   const billing = await store.getBillingState(organization.id);
   if (!billing?.stripe_subscription_id) return;
   const subscription = await payments.getSubscription(billing.stripe_subscription_id);
-  if (subscription?.status !== "active") return;
+  if (subscription?.status !== "active" || subscription.cancels_at) return;
   const current = readItems(subscription.items, await store.listPlanPrices());
   if (!current || current.stronger.length === 0) return;
 

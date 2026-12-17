@@ -24,7 +24,7 @@ export async function fitSubscription(organizationId: string, deps: FitDeps): Pr
   const subscription = kept?.stripe_subscription_id
     ? await payments.getSubscription(kept.stripe_subscription_id)
     : null;
-  if (!subscription) return "nothing to do";
+  if (!subscription || subscription.cancels_at) return "nothing to do";
   const plans = await store.listPlanPrices();
   const unsold = (paid: PaidPlan | null) =>
     paid && paid.stronger.length > 0 && !paid.plan.sells_stronger ? paid : null;

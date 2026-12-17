@@ -143,7 +143,7 @@ export async function runPriceChangeStep(
     if (change.called_off_at || change.completed_at) return "nothing to do";
     if (now.getTime() < Date.parse(change.effective_at)) return "waiting";
     // A payment being retried is settled first. The next day's run tries again.
-    if (subscription.status !== "active") return "waiting";
+    if (subscription.status !== "active" || subscription.cancels_at) return "waiting";
     if (goesUp) {
       const told = notice?.announced_at ? Date.parse(notice.announced_at) : Number.NaN;
       if (!(told <= now.getTime() - NOTICE_MS)) return "not given notice";

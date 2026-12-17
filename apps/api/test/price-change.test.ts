@@ -225,6 +225,27 @@ describe("moving a subscription to the new price", () => {
     expect(await step("move", Date.parse(EFFECTIVE) + 10 * DAY)).toBe("moved");
   });
 
+  it("announces a lower monthly total thirty days ahead and leaves a cancelling subscriber alone", async () => {
+    const plan = db.plans.find((row) => row.key === "standard");
+    const sub = atProvider.get("sub_1");
+    if (!plan || !sub) throw new Error("missing subscriber");
+    Object.assign(plan, { price_cents: 3900, extra_location_price_cents: 1000 });
+    const effective = Date.parse(EFFECTIVE);
+    expect(await step("announce", effective - 30 * DAY)).toBe("told");
+    expect(sent[0]?.email.subject).toContain("going down");
+    expect(sent[0]?.email.text).toContain("$79 a month today");
+    expect(sent[0]?.email.text).toContain("$59 a month");
+    expect(await step("move", effective - 1)).toBe("waiting");
+    sub.cancels_at = "2026-11-25T00:00:00.000Z";
+    expect(await step("move", effective)).toBe("waiting");
+    expect(repriced).toHaveLength(0);
+    expect(rescheduled).toHaveLength(0);
+    // If the owner withdraws the cancellation, the lower price takes effect at renewal.
+    delete sub.cancels_at;
+    expect(await step("move", effective + DAY)).toBe("moved");
+    expect(repriced).toEqual([{ id: "sub_1", items: NEW }]);
+  });
+
   it("moves a price that goes down without any notice", async () => {
     const plan = db.plans.find((row) => row.key === "standard");
     if (plan) Object.assign(plan, { price_cents: 3900, extra_location_price_cents: 1000 });
