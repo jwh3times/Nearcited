@@ -295,7 +295,10 @@ when it renews), a change waiting for the end of the period with "Keep my curren
 "Change plan or locations", a "Manage billing" button (Stripe's pages, for payment method,
 invoices and cancelling only), a warning while a payment is being retried or after a subscription
 ended, and a thank-you on return from checkout that waits for the plan to move, and, for a subscriber not yet
-moved, the new amount and from when after an announced price change. The owner also has a "Your data" card with
+moved, the new amount and from when after an announced price change. When cancellation is
+scheduled, Account settings shows the end date, any intervening renewal and what happens to
+the organization's data on the free plan. It hides the assistant and tier choices and "Keep
+my current plan". "Manage billing" remains available. The owner also has a "Your data" card with
 "Download organization data", the ZIP described under the API below, and "Close this account", which says in a dialog what goes and what stays and asks for the organization's name; the owner is then signed out and sent to `/closed`, a page readable without signing in. A new user is walked through four steps (organization, location, prompts, first scan), and nothing is created until the
 last. The prompts step says how many the free plan tracks and takes them from the suggestions or in the owner's own words.
 New owners accept dated terms before the first scan. After a material change, the app asks
@@ -717,7 +720,7 @@ organization reads as missing and returns 404. Payloads are defined in
 | `GET /api/organizations/:organizationId/terms` | Get the required terms version and the signed-in owner's acceptance history for this organization. |
 | `POST /api/organizations/:organizationId/terms` | Accept the displayed `version`. The database records the owner and time once per version. A stale version returns 409. |
 | `PATCH /api/organizations/:organizationId` | Rename an organization. Owners and admins only; anyone else reads it as missing and gets 404. The name needs a letter. |
-| `PUT /api/organizations/:organizationId/assistants` | Sets which assistants the organization is checked on, from ChatGPT and Claude, as many as its plan covers. On a one-assistant plan, a stronger line of the subscription moves to the new assistant. Owner only: 404 to anyone else. 409 with the reason when the choice is not one the plan allows. |
+| `PUT /api/organizations/:organizationId/assistants` | Sets which assistants the organization is checked on, from ChatGPT and Claude, as many as its plan covers. On a one-assistant plan, a stronger line of the subscription moves to the new assistant. Owner only: 404 to anyone else. 409 with the reason when the choice is not one the plan allows. 409 `subscription_ending` when the organization pays for Stronger and cancellation is scheduled. |
 | `GET /api/organizations/:organizationId/export` | Organization records, as a ZIP (`application/zip`, `Content-Disposition: attachment`, `Cache-Control: private, no-store`): a `README.txt`, `everything.json` (`AccountExportSchema`, `version` 1) and a CSV for each list (the organization's invitations included). Excludes customer contacts, receipt senders, dropped receipts, sign-ins, the operator's record of changes or what the providers were paid. Owner only: 403 `owners_only` to anyone else, the operator included. |
 | `POST /api/organizations/:organizationId/close` | An owner closes the account. Takes `name`, the organization's name as typed. Answers 202 with no body and queues the worker, which does the closing (see "Closing an account" in `docs/architecture.md`). 403 `owners_only` to anyone else, 409 `not_closable` for the operator, a test account or a test organization, 422 `name_mismatch` when the name is not the organization's. |
 | `GET /api/organizations/:organizationId/members` | Who is in the organization (address, role, when they joined), for any member and the operator, and its invitations (the waiting and the declined or expired, the newest 100) for an owner and the operator; `null` for anyone else. 404 to anyone outside the organization. |

@@ -2534,9 +2534,12 @@ the subscription. The welcome email links to that version when available. Only a
 webhook and a fresh provider read can change the paid plan.
 
 An owner can still reach the billing portal while a cancellation is scheduled. The account
-returns the provider's cancellation time, falling back to the period end for a period-end
-cancellation. It omits the next renewal when the subscription ends by then. Plan changes
-and queue-driven price updates must leave the cancellation intact. At the effective end
+reads the period end for a period-end cancellation. For a custom end it reads Stripe's
+`cancel_at` or, before the last phase of a schedule that ends in cancellation, the final
+phase's end date. It omits the next renewal when the subscription ends by then. A scheduled
+end blocks owner changes to the subscription. Price notices and moves wait if there is no
+next renewal or the plan ends by the price change's effective date. A correction to a pending
+change before cancellation preserves the final end date. At the effective end
 the webhook returns the organization to the free plan. Closing takes a separate path
 through the worker, which cancels immediately before deleting the organization.
 
@@ -2547,7 +2550,7 @@ payment stand-ins. These checks leave out card data and provider credentials.
 | --- | --- |
 | Browser, `apps/e2e/tests/account.spec.ts` | A second location changes the confirmed monthly amount. Dismissing makes no checkout request. The January 31 example ends February 28. A scheduled cancellation replaces renewal, and failed retries show the payment warning followed by the free plan. |
 | Worker, `apps/api/test/billing.test.ts` | Signed events apply the upgrade and downgrade. The synthetic clock records two renewal invoices. The second produces two simulated failure notices, access falls back to free at exhaustion, then settlement restores access. Two payments total, with zero additional invoices or charges after either period-end cancellation or immediate closure. |
-| Provider adapter, `apps/api/test/stripe.test.ts` | The order records the terms and monthly amount. A cancellation on the last read blocks invoicing and schedule changes. A non-prorated price correction leaves cancellation fields untouched. |
+| Provider adapter, `apps/api/test/stripe.test.ts` | The order records the terms and monthly amount. A cancellation on the last read blocks owner changes that would invoice or replace a schedule. A non-prorated price correction preserves the cancellation, including one recorded only on the schedule. |
 | Notices, `apps/api/test/price-change.test.ts` | A late increase waits thirty days after actual notice. A lower amount announced thirty days ahead waits for its effective date. A price cut alone does not require that delay. |
 | Closure, `apps/api/test/closing.test.ts` | The worker cancels once before deleting the organization and sign-in. |
 
