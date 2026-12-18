@@ -9,6 +9,7 @@ import { BusinessVerification } from "./BusinessVerification";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { LocationEditor } from "./LocationEditor";
+import { MerchantOnboarding } from "./MerchantOnboarding";
 import { ReviewRequests } from "./ReviewRequests";
 
 interface SettingsTabProps {
@@ -59,6 +60,7 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
           }}
         />
         <BusinessVerification location={location} operatorView={readOnly} />
+        {!readOnly && <MerchantOnboarding key={`setup-${location.id}`} id={location.id} />}
         <ReviewRequests
           location={location}
           allowances={organization?.allowances}

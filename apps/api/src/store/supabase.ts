@@ -28,6 +28,7 @@ import {
   LocationVisitsSchema,
   MemberRoleSchema,
   MemberSchema,
+  MerchantSetupSchema,
   MOST_INVITATIONS_LISTED,
   MyInvitationSchema,
   OperatorAuditSchema,
@@ -1478,6 +1479,12 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("billing_state", { org: organizationId }).maybeSingle();
       if (error) fail("Get billing state", error);
       return data ? BillingStateSchema.parse(data) : null;
+    },
+
+    async merchantSetup(loc, change) {
+      const { data, error } = await db.rpc("merchant_setup", { loc, change: change ?? null });
+      if (error) fail("Read or advance merchant setup", error);
+      return MerchantSetupSchema.nullable().parse(data);
     },
 
     async businessReview(loc, decision) {

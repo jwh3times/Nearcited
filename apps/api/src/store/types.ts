@@ -42,6 +42,8 @@ import type {
   LocationVisits,
   Member,
   MemberRole,
+  MerchantChange,
+  MerchantSetup,
   MyInvitation,
   OperatorAudit,
   OperatorFacts,
@@ -553,6 +555,7 @@ export interface Store {
   /** Read the caller's history, optionally accepting exactly the version shown. Owner only. */
   ownerTerms(id: string, acceptVersion?: string): Promise<OwnerTerms | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
+  merchantSetup(locationId: string, change?: MerchantChange): Promise<MerchantSetup | null>;
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**
    * How many scans by hand count against the organization's plan this calendar month (UTC).

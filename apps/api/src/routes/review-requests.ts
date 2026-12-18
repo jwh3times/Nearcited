@@ -3,6 +3,7 @@ import {
   type Location,
   type LocationFoundAnswers,
   type LocationReviewRequests,
+  MerchantChangeSchema,
   type Organization,
   qualifyingSites,
   REVIEW_REQUESTS_ALLOWANCE,
@@ -29,6 +30,23 @@ import { requireLocation } from "./locations";
  * turns them off, as any connection is removed. Nothing is received or sent yet.
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
+
+reviewRequestRoutes.get("/locations/:locationId/merchant-setup", async (c) => {
+  const setup = await c.get("store").merchantSetup(uuidParam(c, "locationId", "Location"));
+  return c.json(setup);
+});
+
+reviewRequestRoutes.put("/locations/:locationId/merchant-setup", async (c) => {
+  const change = await parseJson(c, MerchantChangeSchema);
+  const setup = await c.get("store").merchantSetup(uuidParam(c, "locationId", "Location"), change);
+  if (!setup)
+    throw new ApiError(
+      409,
+      "setup_changed",
+      "Check your entries against the verified details and reload if setup has changed.",
+    );
+  return c.json(setup);
+});
 
 reviewRequestRoutes.get("/locations/:locationId/business-review", async (c) => {
   const review = await c.get("store").businessReview(uuidParam(c, "locationId", "Location"));

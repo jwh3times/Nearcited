@@ -2745,6 +2745,21 @@ decision records the reviewer and evidence in `business_reviews`, outside the ac
 `operator_actions` records the decision ID and result without the submitted identity details.
 Verification never activates real intake or sending, and leaves direct review links available.
 
+**Automated review setup.** Settings reads and advances `merchant_setup()` through
+`GET` and `PUT /api/locations/:locationId/merchant-setup`. The function checks the current
+business decision and ownership, excludes the operator and serializes writes on the location.
+The owner re-enters the manually verified reply mailbox and authorized display address.
+Both must match before the function returns them. The owner confirms the saved Google
+review link, accepts the versioned merchant agreement, approves the sample consent page
+and two emails, then enters a sample code from a simulated inbox. The fixed code exercises
+the preview only. It proves no mailbox access, creates no customer record and sends nothing.
+Activation stays pending even after a successful test.
+
+`merchant_setups` records step timestamps by business review, owner and version.
+Annual re-verification, a new decision or a changed time zone requires fresh approval.
+For material agreement or preview changes, bump the version in the shared schema and a
+new migration together. Earlier receipts remain with the review until organization deletion.
+
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
 the approved basis and finite expiry. No approval is assumed. An expired hold stops matching
@@ -2883,6 +2898,7 @@ separately before publication.
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see only the status | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
+| Merchant setup, owner ID, version and step timestamps | Current owner through the setup function, service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
