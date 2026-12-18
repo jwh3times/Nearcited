@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [3.0.0] - 2026-12-18
+
+### Added
+
+- Staff can create a link or QR code for a completed transaction without entering
+  customer details. Customers can leave an optional review directly on Google,
+  even after local midnight. Email remains unavailable.
+
+### Changed
+
+- To copy a Google review request or print a new QR code, replace a saved Maps or
+  redirect URL with a direct review form from your Google Business Profile. Codes
+  already printed still open their original addresses.
+
 ## [2.3.0] - 2026-12-17
 
 ### Added
@@ -1620,7 +1634,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...v2.1.0
