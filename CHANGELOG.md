@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [2.2.0] - 2026-12-17
+
+### Added
+
+- Verified owners can resume automated review setup in Settings. They can check the reply
+  mailbox and postal address, confirm the Google review link, accept a versioned agreement
+  and preview the consent page and both emails. The synthetic test sends nothing and leaves
+  activation pending.
+- Setup requires verified authority for every current owner. A fresh business decision or
+  a change to the location’s time zone requires renewed approval.
+
 ## [2.1.0] - 2026-12-17
 
 ### Added
@@ -1596,7 +1607,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...v2.0.0
 [1.8.0]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...v1.8.0
