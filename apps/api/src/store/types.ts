@@ -65,6 +65,7 @@ import type {
   RecommendationStatus,
   ReviewCapacity,
   ReviewChoice,
+  ReviewConsent,
   ReviewPlace,
   Scan,
   ScanResult,
@@ -567,6 +568,7 @@ export interface Store {
   reviewCapacity(locationId: string): Promise<ReviewCapacity | null>;
   /** Synthetic worker only. A reservation records verification without charging usage. */
   sampleReviewPlace(token: string, change: ReviewPlace): Promise<boolean>;
+  reviewConsent(token: string, fingerprint: string): Promise<ReviewConsent | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**

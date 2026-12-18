@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
 import type { Env } from "../src/env";
-import { SampleVerification } from "../src/review-verification";
+import { ReviewPrivacy, SampleVerification } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 const alice = "a0000000-0000-4000-8000-000000000001";
@@ -159,10 +159,12 @@ it("verifies a requested sample code once without collecting an address on deplo
   });
   const path = `/review-links/${token}`;
   const sent: string[] = [];
+  const secret = crypto.getRandomValues(new Uint8Array(32));
   const verification = new SampleVerification(
     () => Date.parse(db.now ?? ""),
     (_to, message) => sent.push(message),
     worker(),
+    new ReviewPrivacy(secret),
   );
   const store = memoryStore(db, "nobody");
   const simulated = createApp({
@@ -252,6 +254,23 @@ it("verifies a requested sample code once without collecting an address on deplo
       ?.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
   await post({ step: "cancel", attempt: receipt });
   expect(verification.cancelled(token ?? "")).toBe(true);
+  const privacy = new ReviewPrivacy(secret);
+  const match = (mailbox: string) => privacy.lookup(worker(), token ?? "", mailbox);
+  expect(await match("another@example.test")).toBeNull();
+  expect(
+    await new ReviewPrivacy(new Uint8Array(32)).lookup(worker(), token ?? "", address),
+  ).toBeNull();
+  const evidence = await match(address.toUpperCase());
+  expect(evidence).toMatchObject({
+    outcome: "cancel",
+    withdrawn_at: db.now,
+    adult: true,
+    nc_resident: true,
+    wording: expect.stringContaining("I am at least 18 and live in North Carolina."),
+  });
+  expect(evidence?.wording).toContain("I request one email tomorrow at 10 a.m.");
+  expect(JSON.stringify(evidence)).not.toMatch(/\S+@example\.test|192\.0\.2\.1|address_key/);
+  expect(evidence?.expires_at).toBe("2029-12-31T18:00:00.000Z");
   expect(await capacity(alice)).toMatchObject({ remaining: 1 });
   expect(db.allowanceUse.get(usage)).toBe(5);
   expect(db.actions).toHaveLength(0);

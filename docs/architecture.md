@@ -2795,7 +2795,7 @@ the name, location ID, zone and transaction day for a simulation. Without a zone
 email window is closed. Copies and retries never refresh that window. The deployed
 page has no script, tracking, input or
 send action. Email stays unavailable even before midnight. Removing the listing or
-closing the account disables the invitation. Deleting the location deletes the records.
+closing the account disables the invitation. Deleting the location deletes its links.
 
 Only a test harness in mock mode can install `SampleVerification`. The deployed Worker
 rejects POST before parsing the form. In a simulation the customer declares eligibility
@@ -2805,8 +2805,26 @@ receipt still works after the offer closes at midnight. No email is scheduled.
 
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before
-recording verification and a reservation together on the transaction link. It stores a keyed
-fingerprint, the consent version, request and verification times and a cancellation receipt.
+recording verification and a reservation together on the transaction link. The link keeps
+the cancellation receipt. In the same transaction a trigger moves the fingerprint, request
+time and version to `review_consents`. This separate record survives location and account
+deletion. It includes the business fingerprint, location, transaction, invitation, zone,
+declarations, verification time, cancellation time and simulated outcome.
+
+For an authorized dispute the synthetic Worker uses `ReviewPrivacy.lookup` with the
+invitation and supplied mailbox. It needs the same dedicated 32-byte key as verification.
+The address stays in the Worker. Only the invitation and its scoped HMAC reach
+`review_consent`. The Worker retrieves the form by version with a placeholder for the
+business name. Keep earlier templates when adding versions. No HTTP route, account
+export, member or operator view exposes the evidence.
+
+The simulation proposes three UTC calendar years from verification, subject to counsel
+confirmation before live use. For a hold, document authority, reason and deadline in a
+restricted case file. Only the service role can call `review_consent_hold` with the
+invitation, case UUID and finite deadline. Release with that same case and a null
+deadline. Record release in the case file. Lookup stops immediately when both the
+term and any hold have ended. Daily `drop_spent_contacts` deletes those records.
+
 The organization shares its per-location review allowance multiplied by its maximum locations.
 The UTC month is the month containing 10 a.m. local time the next morning. The simulation
 also caps places at ten per UTC day and one hundred per UTC month. Existing usage and holds

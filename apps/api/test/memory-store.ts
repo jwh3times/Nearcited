@@ -26,6 +26,7 @@ import type {
   ReceiptDrop,
   ReceiptSender,
   Recommendation,
+  ReviewConsent,
   ReviewPlace,
   Scan,
   ScanResult,
@@ -230,8 +231,9 @@ export interface MemoryDb {
   })[];
   /** Every listing: one for a location on a site. */
   listings: Listing[];
+  reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
-    reservation?: Extract<ReviewPlace, { step: "reserve" }> & {
+    reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
       verified_at: string;
       released?: string;
@@ -433,6 +435,7 @@ export function createMemoryDb(): MemoryDb {
     drafts: [],
     listings: [],
     reviewLinks: [],
+    reviewConsents: new Map(),
     promptPages: [],
     visitLines: new Map(),
     visits: [],
@@ -1192,6 +1195,17 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!userId || isOperator || !readableLocation(id)) return null;
       return reviewPool(id);
     },
+    async reviewConsent(token, fingerprint) {
+      if (userId !== null) throw new Error("Worker only");
+      const item = db.reviewConsents.get(token);
+      if (
+        !item ||
+        item.fingerprint !== fingerprint ||
+        Date.parse(item.record.expires_at) <= Date.parse(nowIso())
+      )
+        return null;
+      return { ...item.record };
+    },
     async sampleReviewPlace(token, change) {
       if (userId !== null) throw new Error("Worker only");
       const row = db.reviewLinks.find((r) => r.token === token);
@@ -1206,14 +1220,49 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         )
           return false;
         slot.released = change.step;
+        const record = db.reviewConsents.get(token)?.record;
+        if (record) {
+          record.outcome = change.step;
+          if (change.step === "cancel") record.withdrawn_at = nowIso();
+        }
         return true;
       }
+      const business = db.businessReviews.get(row.locationId);
+      if (!business || !row.zone) return false;
+      const business_key = await fingerprintOf(business.key);
       if (!(await this.openReviewLink(token))?.sample_offer) return false;
       const capacity = reviewPool(row.locationId);
       if (!capacity?.remaining) return false;
       if (row.reservation) return false;
       if (change.step === "available") return true;
-      row.reservation = { ...change, verified_at: nowIso(), scheduled_at: capacity.scheduled_at };
+      if (change.consent_version !== "2026-12-18") return false;
+      const expires = new Date(nowIso());
+      const month = expires.getUTCMonth();
+      expires.setUTCFullYear(expires.getUTCFullYear() + 3);
+      if (expires.getUTCMonth() !== month) expires.setUTCDate(0);
+      db.reviewConsents.set(token, {
+        fingerprint: change.address_key,
+        record: {
+          invitation: token,
+          location_id: row.locationId,
+          transaction_id: row.transactionId,
+          business_key,
+          zone: row.zone,
+          adult: true,
+          nc_resident: true,
+          consent_at: change.requested_at,
+          consent_version: change.consent_version,
+          verified_at: nowIso(),
+          withdrawn_at: null,
+          outcome: "sample_unsent",
+          expires_at: expires.toISOString(),
+        },
+      });
+      row.reservation = {
+        receipt: change.receipt,
+        verified_at: nowIso(),
+        scheduled_at: capacity.scheduled_at,
+      };
       return true;
     },
     async merchantRenewal(id) {
@@ -3411,6 +3460,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
 
     async dropSpentContacts() {
+      for (const [token, { record }] of db.reviewConsents)
+        if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
       const now = Date.parse(db.now ?? timestamp());
       const sentBefore = now - 30 * 86_400_000;
       const spent = (contactId: string) => {

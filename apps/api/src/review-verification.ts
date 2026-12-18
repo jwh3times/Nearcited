@@ -5,6 +5,7 @@ import type { Store } from "./store/types";
 const MINUTE = 60_000;
 type Pending = {
   addressKey: string;
+  evidenceKey: string;
   attempt: string;
   codeKey: string;
   requested: number;
@@ -35,7 +36,18 @@ ${body}</div>`,
   );
 }
 
+// Preserve each version for disputes. Substitute a placeholder for the business
+// display name, which is deliberately absent from the evidence.
+const version = "2026-12-18";
+const wording = { "2026-12-18": entryDecember };
 function entry(offer: SampleOffer, previous?: string, challenge = "") {
+  return wording[version](offer, previous, challenge);
+}
+function entryDecember(
+  offer: Pick<SampleOffer, "zone" | "business">,
+  previous?: string,
+  challenge = "",
+) {
   return `<details${challenge ? " open" : ""}><summary>Email me a review link tomorrow</summary>
 <p>Nearcited verifies your address with a code and handles one Google review link for ${escaped(offer.business)}.
 Cancel on the confirmation page before delivery. The code lasts ten minutes, until local midnight at the latest.</p>
@@ -61,6 +73,30 @@ function promptCode(attempt: string) {
 <p>If eligible, a new code replaces the previous code. Wait at least 60 seconds before requesting another.</p>`;
 }
 
+/** Worker capability for a separately authorized case. Never install on a request route. */
+export class ReviewPrivacy {
+  private readonly key;
+  constructor(secret: Uint8Array<ArrayBuffer>) {
+    if (secret.length !== 32) throw new Error("Expected a dedicated 32-byte consent key");
+    this.key = crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, [
+      "sign",
+    ]);
+  }
+  async fingerprint(token: string, address: string) {
+    const message = new TextEncoder().encode(`consent:${token}:${address.toLowerCase()}`);
+    const digest = await crypto.subtle.sign("HMAC", await this.key, message);
+    return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
+  }
+  async lookup(worker: Pick<Store, "reviewConsent">, token: string, address: string) {
+    const record = await worker.reviewConsent(token, await this.fingerprint(token, address));
+    if (!record) return null;
+    return {
+      ...record,
+      wording: wording[record.consent_version]({ business: "[business]", zone: record.zone }),
+    };
+  }
+}
+
 /** Only the test harness supplies a reservation store and fake outbox.
  * No readable address enters the reservation, and no action is queued. */
 export class SampleVerification {
@@ -79,6 +115,7 @@ export class SampleVerification {
     private readonly clock: () => number,
     private readonly outbox: (to: string, message: string) => void,
     private readonly pool: Pick<Store, "sampleReviewPlace">,
+    private readonly privacy: ReviewPrivacy,
   ) {}
   cancelled(token: string) {
     return this.confirmed.get(token);
@@ -137,6 +174,7 @@ export class SampleVerification {
       const attempt = input.previous ?? crypto.randomUUID();
       const code = drawCode();
       const addressKey = await this.fingerprint("address:" + input.address);
+      const evidenceKey = await this.privacy.fingerprint(token, input.address);
       const codeKey = await this.fingerprint(attempt + code);
       const now = this.clock();
       const existing = this.pending.get(token);
@@ -165,6 +203,7 @@ export class SampleVerification {
         this.pending.set(token, {
           attempt,
           addressKey,
+          evidenceKey,
           codeKey,
           requested: now,
           failures: existing?.failures ?? 0,
@@ -204,9 +243,9 @@ export class SampleVerification {
       !(await this.pool.sampleReviewPlace(token, {
         step: "reserve",
         receipt: receiptId,
-        address_key: row.addressKey,
+        address_key: row.evidenceKey,
         requested_at: new Date(row.requested).toISOString(),
-        consent_version: "2026-12-18",
+        consent_version: version,
       }))
     )
       return closed();

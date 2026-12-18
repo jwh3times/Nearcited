@@ -48,6 +48,7 @@ import {
   RecommendationSchema,
   ReviewCapacitySchema,
   ReviewChoiceSchema,
+  ReviewConsentSchema,
   ReviewPlaceSchema,
   ScanResultSchema,
   ScanSchema,
@@ -1499,6 +1500,11 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("review_capacity", { loc });
       if (error) fail("Read review capacity", error);
       return ReviewCapacitySchema.nullable().parse(data);
+    },
+    async reviewConsent(link_token, fingerprint) {
+      const { data, error } = await db.rpc("review_consent", { link_token, fingerprint });
+      if (error) fail("Read a review consent", error);
+      return ReviewConsentSchema.nullable().parse(data);
     },
     async sampleReviewPlace(link_token, change) {
       const { data, error } = await db.rpc("sample_review_place", {
