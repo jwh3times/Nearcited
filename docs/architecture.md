@@ -2732,7 +2732,9 @@ Location Settings shows the review status even without a review allowance. Only 
 operator sees the decision form. The operator checks independent evidence and supplies
 the same issuing registry and registration number across accounts. A new account starts
 without approval. A matching restriction prevents approval, and a current match at another
-organization requires manual review. No match grants access to the other account.
+organization requires manual review. A conflict retires the prior account's approval.
+Editing the other location cannot revive it. The operator must check the rightful
+claimant again before verifying it. No match grants access to the other account.
 
 `business_review()` checks the caller, serializes decisions on the location and business
 reference and compares the submitted revision with the current facts and previous decision.

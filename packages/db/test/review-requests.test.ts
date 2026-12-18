@@ -119,19 +119,20 @@ describe("review requests", () => {
     await db.close();
   });
 
+  const review = (loc: string, user: string, decision?: object) =>
+    as(
+      "authenticated",
+      user,
+      async () =>
+        (
+          await rows<{ review: { status: string; revision?: string } | null }>(
+            "select public.business_review($1,$2) review",
+            [loc, decision ? JSON.stringify(decision) : null],
+          )
+        )[0]?.review,
+    );
   it("keeps business review evidence restricted and invalidates stale or changed approvals", async () => {
-    const read = (user: string, decision?: object) =>
-      as(
-        "authenticated",
-        user,
-        async () =>
-          (
-            await rows<{ review: { status: string; revision?: string } | null }>(
-              "select public.business_review($1,$2) review",
-              [joes, decision ? JSON.stringify(decision) : null],
-            )
-          )[0]?.review,
-      );
+    const read = (user: string, decision?: object) => review(joes, user, decision);
     expect(await read(stranger)).toBeNull();
     expect(await read(member)).toEqual({ status: "needs_review" });
     const decision = {
@@ -192,21 +193,10 @@ describe("review requests", () => {
       "update public.memberships set role='admin' where organization_id=$1 and user_id=$2",
       [org, admin],
     );
+    expect(await read(owner)).toEqual({ status: "needs_review" });
   });
 
   it("carries a business review restriction across accounts and only authorized holds across closure", async () => {
-    const review = async (loc: string, user: string, decision?: object) =>
-      as(
-        "authenticated",
-        user,
-        async () =>
-          (
-            await rows<{ r: { revision: string; status: string } | null }>(
-              "select public.business_review($1,$2) r",
-              [loc, decision ? JSON.stringify(decision) : null],
-            )
-          )[0]?.r,
-      );
     const decide = async (loc: string, outcome: string, business_ref = "NC-65432") =>
       review(loc, operator, {
         revision: (await review(loc, operator))?.revision,
@@ -225,6 +215,13 @@ describe("review requests", () => {
     const first = await organizationOf("First shop", stranger);
     const old = await locationOf(first);
     const replacement = await locationOf(org);
+    expect(await decide(old, "verify")).toMatchObject({ status: "verified" });
+    expect(await decide(replacement, "verify")).toMatchObject({ status: "needs_review" });
+    expect(await review(old, stranger)).toEqual({ status: "needs_review" });
+    await db.query("update public.locations set phone='5550100' where id=$1", [replacement]);
+    expect(await review(old, stranger)).toEqual({ status: "needs_review" });
+    expect(await decide(replacement, "verify")).toMatchObject({ status: "verified" });
+    expect(await review(old, stranger)).toEqual({ status: "needs_review" });
     expect(await decide(old, "deny")).toMatchObject({ status: "denied" });
     expect(await review(replacement, owner)).toEqual({ status: "needs_review" });
     expect(await decide(replacement, "verify", "nc-65432")).toMatchObject({ status: "denied" });

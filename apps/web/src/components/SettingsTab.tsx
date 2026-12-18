@@ -56,7 +56,6 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
             await queryClient.invalidateQueries({ queryKey: ["locations"] });
             // Whether review requests can be turned on rests on the time zone and category.
             await queryClient.invalidateQueries({ queryKey: reviewRequestsKey(location.id) });
-            await queryClient.invalidateQueries({ queryKey: ["business-review", location.id] });
           }}
         />
         <BusinessVerification location={location} operatorView={readOnly} />

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  allowReviewRequests,
   api,
   createAccount,
   grantRole,
@@ -83,6 +84,7 @@ test("reviews business evidence in the operator view and shows only status to th
 }) => {
   const customer = await createAccount();
   const { organization, location } = await withScannedLocation(customer);
+  await allowReviewRequests(organization.id, location.id);
   await api(customer, "PUT", `/locations/${location.id}/listings/google.com`, {
     url: "https://g.page/r/joes-pizza/review",
   });
@@ -93,7 +95,8 @@ test("reviews business evidence in the operator view and shows only status to th
   await page.getByRole("tab", { name: "Settings" }).click();
   const panel = page.getByRole("region", { name: "Business verification" });
   await expect(panel).toContainText("Needs manual review");
-  await panel.getByLabel("Business reference").fill(`NC-${crypto.randomUUID()}`);
+  const business_ref = `NC-${crypto.randomUUID()}`;
+  await panel.getByLabel("Business reference").fill(business_ref);
   await panel.getByLabel("Decision").selectOption("verify");
   await panel.getByLabel("Legal name", { exact: true }).fill("Example Pizza LLC");
   await panel.getByLabel("Authorized postal address").fill("1 Example Road, Raleigh NC 27601");
@@ -111,6 +114,21 @@ test("reviews business evidence in the operator view and shows only status to th
   await expect(ownerPanel.getByRole("status")).toHaveText("Verified");
   await expect(ownerPanel.getByLabel("Business reference")).toHaveCount(0);
   await expect(ownerPanel).toContainText("Delivery remains disabled");
+  const requests = ownerPage.getByRole("region", { name: "Review requests", exact: true });
+  await requests.getByRole("checkbox").check();
+  await requests.getByRole("button", { name: "Approve the wording and turn on" }).click();
+  await expect(ownerPanel.getByRole("status")).toHaveText("Needs manual review");
+  const path = `/locations/${location.id}/business-review`;
+  const { revision } = await api<{ revision: string }>(operator, "GET", path);
+  const hold = () =>
+    api(operator, "PUT", `/operator${path}`, {
+      outcome: "hold",
+      revision,
+      business_ref,
+    });
+  const results = await Promise.allSettled([hold(), hold()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(String(results.find((r) => r.status === "rejected")?.reason)).toContain("409");
 });
 
 test("lets the operator change a customer's limits, which the customer then has", async ({

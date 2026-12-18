@@ -7,7 +7,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
-import { Dialog } from "./Dialog";
+import { reviewRequestsKey } from "../lib/review-requests";
+import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
 
@@ -29,7 +30,7 @@ export function BusinessVerification({
   location: Location;
   operatorView: boolean;
 }) {
-  const queryKey = ["business-review", location.id, operatorView];
+  const queryKey = [...reviewRequestsKey(location.id), "business-review", operatorView];
   const client = useQueryClient();
   const review = useQuery({ queryKey, queryFn: () => api.businessReview(location.id) });
   return (
@@ -152,29 +153,27 @@ function DecisionForm({
       )}
       {invalid && <p role="alert">Check the reference, addresses and verification details.</p>}
       <ErrorNote error={save.error} />
-      <button type="submit">Review decision</button>
-      <Dialog
+      <button type="submit" disabled={save.isPending}>
+        Review decision
+      </button>
+      <Asking
         open={!!pending}
-        title={
-          outcome === "verify"
-            ? "Verify this business?"
-            : outcome === "deny"
-              ? "Deny automated requests?"
-              : "Hold for manual review?"
-        }
-        confirm="Record decision"
-        destructive={outcome === "deny"}
-        busy={save.isPending}
-        onCancel={() => setPending(null)}
-        onConfirm={() => {
-          if (pending) save.mutate(pending);
+        ask={{
+          title:
+            outcome === "verify"
+              ? "Verify this business?"
+              : outcome === "deny"
+                ? "Deny automated requests?"
+                : "Hold for manual review?",
+          confirm: "Record decision",
+          body: `${location.name} (${pending?.business_ref}). This decision will be audited. Existing restrictions still apply.`,
         }}
-      >
-        <p>
-          {location.name} ({pending?.business_ref}). This decision will be audited. Existing
-          restrictions still apply.
-        </p>
-      </Dialog>
+        destructive={outcome === "deny"}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending && !save.isPending) save.mutate(pending);
+        }}
+      />
     </form>
   );
 }
