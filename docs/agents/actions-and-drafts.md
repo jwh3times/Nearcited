@@ -5,7 +5,8 @@ here, and these bind as its own do: read this file before changing anything in t
 
 - **Only the worker proposes an action, and only the worker carries one out.** A request records a
   member's yes or no (`approve_action()`, `decline_action()`, `retry_action()`) and queues the
-  worker (`docs/adr/0014-only-the-worker-carries-out-an-action.md`). `carryOutAction`
+  worker (`docs/adr/0014-only-the-worker-carries-out-an-action.md`). Verified sample invitations use
+  `approve_review_requests()` for the whole location and queue no delivery. `carryOutAction`
   (`apps/api/src/actions/index.ts`) reads what is there before it writes: already as the action
   would make it is done, and no longer what the member was shown is out of date, and neither
   writes. Do not carry an action out on a request path, do not write through a connection

@@ -1964,8 +1964,8 @@ A decision about what the product may change on a business's site is in
   waits (`no_wording`). Otherwise `propose_action()` makes the request, with the subject
   `contact:<id>`, the wording as its text and "Ask j•••@gmail.com for a review on <site>" as its
   summary, and it gets `contact_id`, `not_before` (10:00 the morning after the job) and its
-  `lapses_at`. Standing permission applies as to any kind. It is approved as it stands, and where two or more
-  wait the tab offers "Approve all N review requests listed", which records one yes for each.
+  `lapses_at`. Standing permission applies as to any kind.
+  Members answer these receipt simulations individually.
 - **A simulated review request is due at 10:00 the morning after the job.** A trigger on `actions`
   (`set_action_due_at`) keeps `due_at` while an action with a `not_before` is approved: that time,
   or, approved after it, the next time the location's clock shows 10:00 (`next_same_time()`).
@@ -2051,7 +2051,9 @@ A decision about what the product may change on a business's site is in
   names `review_requests`, which is counted, and replaces nothing. `can_take_back` is false for
   `review_request` alone: an email that was sent stays sent (`KINDS_NOT_TAKEN_BACK` in the shared
   package says the same, for the page).
-- **A request records the answer.** `approve_action()`, `decline_action()` and `retry_action()` are
+- **A request records the answer.** For verified sample invitations,
+  `approve_review_requests()` records a member’s approval for all eligible requests at one
+  location without queuing delivery. For individual actions, `approve_action()`, `decline_action()` and `retry_action()` are
   security-definer functions that return a row only to a member of the location's organization
   (`can_access_location`), so their routes answer 404 to anyone else, the operator included. An
   action that is no longer waiting, or whose kind has no room left this month, raises `NC013`, a
@@ -2214,7 +2216,8 @@ A decision about what the product may change on a business's site is in
   action marks the `site:structured_data` task it was proposed for, and a take-back of it clears
   the mark.
 - **A proposal nobody answers lapses.** `lapses_at` is fourteen days after it was proposed, or for
-  a review request 10:00 seven days after the job. The
+  a receipt simulation 10:00 seven days after the job. An unanswered verified invitation
+  lapses at its reserved time, 10:00 the next morning. The
   daily run calls `lapse_actions()`, which only the worker may call, and `approve_action()` refuses
   one past its day before then. The record says whether it lapsed because nobody answered or
   because it was out of date.
