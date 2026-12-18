@@ -191,9 +191,21 @@ test("draws a code that still reads for the longest address a listing may have",
 test("shares a completed transaction without changing the permanent Google code", async ({
   page,
 }) => {
+  await page.route("**/review-capacity", (route) =>
+    route.fulfill({
+      json: {
+        month: "2027-01-01",
+        scheduled_at: "2027-01-01T15:00:00Z",
+        remaining: 0,
+        owner_notice: true,
+      },
+    }),
+  );
   await keep("google.com", FROM_GOOGLE);
   await signIn(page, account, `/locations/${locationId}`);
   const task = taskFor(page, "Ask your customers for reviews on google.com");
+  await expect(task.getByText(/No delivery places remain/)).toBeVisible();
+  await expect(task.getByText(/Simulation only\. Places left/)).toContainText("0 (2027-01 UTC)");
   await task.getByRole("button", { name: "Create link for a completed transaction" }).click();
   const link = task.getByRole("link", { name: "Open invitation" });
   await expect(link).toHaveAttribute("href", /\/api\/review-links\//);
@@ -226,13 +238,22 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   // intentionally never installs this adapter, even on the development stack.
   const { SampleVerification } = await import("../../api/src/review-verification");
   const messages: string[] = [];
+  let held = false;
   const simulation = new SampleVerification(
     () => Date.parse("2026-03-07T19:00:00Z"),
     (_, text) => messages.push(text),
+    {
+      async sampleReviewPlace(_, change) {
+        if (change.step === "available") return !held;
+        if (change.step === "reserve" && held) return false;
+        held = change.step === "reserve";
+        return true;
+      },
+    },
   );
   const token = crypto.randomUUID();
   const path = "/api/review-links/" + token;
-  await page.route("**" + path, async (route) => {
+  await page.context().route("**/api/review-links/*", async (route) => {
     const incoming = route.request();
     const result = await simulation.respond(
       new Request(incoming.url(), {
@@ -243,7 +264,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
         },
         body: incoming.postData(),
       }),
-      token,
+      new URL(incoming.url()).pathname.split("/").pop() ?? "",
       FROM_GOOGLE,
       {
         business: "Joe's Pizza",
@@ -284,11 +305,30 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   await expect(code).toBeVisible();
   expect(messages).toHaveLength(1);
   await code.fill(messages[0]?.match(/\d{6}/)?.[0] ?? "");
+  const full = await page.context().newPage();
+  const secondPath = "/api/review-links/" + crypto.randomUUID();
+  await full.goto(secondPath);
+  await full.getByText("Email me a review link tomorrow").click();
+  await full.getByLabel(/Sample email address/).fill("another@example.test");
+  await full.getByLabel(/I request one email/).check();
+  await full.getByLabel(/I am at least 18/).check();
+  await full.getByRole("button", { name: "Request a verification code" }).click();
+  await expect(full.getByLabel("Enter your code")).toBeVisible();
+  await full.getByLabel("Enter your code").fill(messages[1]?.match(/\d{6}/)?.[0] ?? "");
   await page.getByRole("button", { name: "Verify code" }).click();
   await expect(page.getByText(/Email verified for this sample request/)).toContainText("March 8");
+  await full.getByRole("button", { name: "Verify code" }).click();
+  await expect(full.getByText("Email is unavailable.")).toBeVisible();
+  await full.goto(secondPath);
+  await expect(full.getByRole("link", { name: "Leave a review now" })).toHaveAttribute(
+    "href",
+    FROM_GOOGLE,
+  );
+  await expect(full.getByText("Email is unavailable.")).toBeVisible();
+  await full.close();
   await page.getByRole("button", { name: "Cancel request" }).click();
   await expect(page.getByText("Any matching request was cancelled.")).toBeVisible();
-  expect(messages).toHaveLength(1);
+  expect(messages).toHaveLength(2);
 });
 
 test("opens a card to print, which is the card alone on paper", async ({ page, context }) => {

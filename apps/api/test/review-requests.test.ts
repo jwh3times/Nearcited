@@ -111,7 +111,7 @@ it("withdraws direct invitations on deletion or closure and handles unknown loca
 });
 
 it("verifies a requested sample code once without collecting an address on deployed routes", async () => {
-  db.now = "2026-03-07T18:00:00Z";
+  db.now = "2026-12-31T18:00:00Z";
   db.testAccounts.add(alice);
   const { location } = await withLocation({ details: { country_code: "US" } });
   const operator = memoryStore(db, erin);
@@ -143,11 +143,26 @@ it("verifies a requested sample code once without collecting an address on deplo
   await owner.merchantSetup(location.id, { ...base, step: "preview", approved: true });
   await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
   const token = await memoryStore(db, bob).issueReviewLink(location.id, crypto.randomUUID());
+  const organization = db.organizations[0];
+  if (!organization) throw new Error("Missing organization");
+  organization.max_locations = 2;
+  organization.allowances.review_requests = 3;
+  const usage = `${organization.id}:review_requests:2027-01`;
+  db.allowanceUse.set(usage, 5);
+  const capacity = async (user: string) =>
+    (await call(user, "GET", `/locations/${location.id}/review-capacity`)).json();
+  expect(await capacity(alice)).toMatchObject({
+    month: "2027-01-01",
+    scheduled_at: "2027-01-01T15:00:00.000Z",
+    remaining: 1,
+    owner_notice: false,
+  });
   const path = `/review-links/${token}`;
   const sent: string[] = [];
   const verification = new SampleVerification(
     () => Date.parse(db.now ?? ""),
     (_to, message) => sent.push(message),
+    worker(),
   );
   const store = memoryStore(db, "nobody");
   const simulated = createApp({
@@ -156,9 +171,9 @@ it("verifies a requested sample code once without collecting an address on deplo
     verification,
   });
   const address = "someone@example.test";
-  const post = async (data: Record<string, string>) => {
+  const post = async (data: Record<string, string>, invitation = path) => {
     const response = await simulated.request(
-      "/api" + path,
+      "/api" + invitation,
       {
         method: "POST",
         headers: { "CF-Connecting-IP": "192.0.2.1" },
@@ -184,6 +199,7 @@ it("verifies a requested sample code once without collecting an address on deplo
   for (const invalid of refusals) await post({ ...input, ...invalid });
   expect(sent).toHaveLength(0);
   const html = await post(input);
+  expect(await capacity(alice)).toMatchObject({ remaining: 1 });
   expect(html).toContain("Enter your code");
   expect(sent).toHaveLength(1);
   expect(sent[0]).not.toMatch(/review|google|https/i);
@@ -203,20 +219,41 @@ it("verifies a requested sample code once without collecting an address on deplo
   const results = await Promise.all([post(verify), post(verify)]);
   expect(results.filter((html) => html.includes("Email verified"))).toHaveLength(1);
   expect(await post(verify)).not.toContain("Email verified");
-  db.now = "2026-03-07T18:30:00Z";
+  db.now = "2026-12-31T18:30:00Z";
+  expect(await capacity(alice)).toMatchObject({ remaining: 0, owner_notice: true });
+  expect(await capacity(bob)).toMatchObject({ remaining: 0, owner_notice: false });
+  expect(db.allowanceUse.get(usage)).toBe(5);
+  const full = await (await simulated.request("/api" + path, {}, env)).text();
+  expect(full).toContain(GOOGLE);
+  expect(full).not.toContain('name="address"');
+  const another = await owner.issueReviewLink(location.id, crypto.randomUUID());
+  expect(another).toBeTruthy();
+  // A previously opened form cannot request another code after the pool fills.
+  const stale = await post(input, `/review-links/${another}`);
+  expect(stale).toContain(GOOGLE);
+  expect(stale).not.toContain("Enter your code");
+  expect(sent).toHaveLength(1);
+  db.allowanceUse.set(usage, 4);
+  const used = await (await simulated.request("/api" + path, {}, env)).text();
+  expect(used).toContain(GOOGLE);
+  expect(used).not.toContain('name="address"');
+  db.allowanceUse.set(usage, 5);
   await post(input);
   expect(sent).toHaveLength(1);
   expect(verification.cancelled(token ?? "")).toBe(false);
   await post({ step: "cancel", attempt });
   expect(verification.cancelled(token ?? "")).toBe(false);
-  db.now = "2026-03-08T05:00:00Z";
+  db.now = "2027-01-01T05:00:00Z";
   expect(await post(input)).not.toContain("Enter your code");
+  expect(await capacity(alice)).toMatchObject({ remaining: 0 });
   const receipt =
     results
       .find((html) => html.includes("Email verified"))
       ?.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
   await post({ step: "cancel", attempt: receipt });
   expect(verification.cancelled(token ?? "")).toBe(true);
+  expect(await capacity(alice)).toMatchObject({ remaining: 1 });
+  expect(db.allowanceUse.get(usage)).toBe(5);
   expect(db.actions).toHaveLength(0);
 });
 

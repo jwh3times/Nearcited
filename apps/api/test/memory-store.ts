@@ -26,6 +26,7 @@ import type {
   ReceiptDrop,
   ReceiptSender,
   Recommendation,
+  ReviewPlace,
   Scan,
   ScanResult,
   SiteCheck,
@@ -230,6 +231,11 @@ export interface MemoryDb {
   /** Every listing: one for a location on a site. */
   listings: Listing[];
   reviewLinks: {
+    reservation?: Extract<ReviewPlace, { step: "reserve" }> & {
+      scheduled_at: string;
+      verified_at: string;
+      released?: string;
+    };
     approval: string | null;
     locationId: string;
     transactionId: string;
@@ -636,6 +642,45 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
   const nowIso = () => db.now ?? new Date().toISOString();
   const invitationDay = (timeZone: string) =>
     new Date(nowIso()).toLocaleDateString("sv-SE", { timeZone });
+  const holdActive = (scheduledAt: string) =>
+    Date.parse(nowIso()) < Date.parse(scheduledAt) + 15 * 60_000;
+  const reviewPool = (id: string) => {
+    const loc = db.locations.find((l) => l.id === id);
+    const org = db.organizations.find((o) => o.id === loc?.organization_id);
+    if (!loc?.time_zone || !org?.is_test || closing(org.id)) return null;
+    // Convert tomorrow's wall clock with the offset at delivery, even across DST.
+    const wall = Date.parse(`${invitationDay(loc.time_zone)}T10:00:00Z`) + 86400000;
+    let instant = wall;
+    for (let i = 0; i < 2; i++) {
+      const local = new Date(instant).toLocaleString("sv-SE", { timeZone: loc.time_zone });
+      instant += wall - Date.parse(local.replace(" ", "T") + "Z");
+    }
+    const scheduled_at = new Date(instant).toISOString();
+    const month = scheduled_at.slice(0, 7);
+    const held = db.reviewLinks.flatMap((r) => {
+      const slot = r.reservation;
+      return slot &&
+        !slot.released &&
+        slot.scheduled_at.startsWith(month) &&
+        holdActive(slot.scheduled_at) &&
+        db.locations.some((l) => l.id === r.locationId && l.organization_id === org.id)
+        ? [slot]
+        : [];
+    });
+    const daily = held.filter(
+      (r) => r.scheduled_at.slice(0, 10) === scheduled_at.slice(0, 10),
+    ).length;
+    const allowance = org.allowances.review_requests;
+    const limit = allowance === true ? 100 : allowedEachMonth(allowance ?? 0, org.max_locations);
+    const spent = db.allowanceUse.get(`${org.id}:review_requests:${month}`) ?? 0;
+    const remaining = Math.max(0, Math.min(10 - daily, Math.min(100, limit) - spent - held.length));
+    return {
+      scheduled_at,
+      month: month + "-01",
+      remaining,
+      owner_notice: !remaining && ownsOrg(org.id),
+    };
+  };
   const inDays = (from: string, days: number) =>
     new Date(Date.parse(from) + days * 86_400_000).toISOString();
   /** Mirrors has_org_role(org, owner): an owner, of an organization not being closed. */
@@ -1142,6 +1187,34 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         form: row.form,
         expired: row.zone !== null && row.day !== null && invitationDay(row.zone) > row.day,
       };
+    },
+    async reviewCapacity(id) {
+      if (!userId || isOperator || !readableLocation(id)) return null;
+      return reviewPool(id);
+    },
+    async sampleReviewPlace(token, change) {
+      if (userId !== null) throw new Error("Worker only");
+      const row = db.reviewLinks.find((r) => r.token === token);
+      if (!row) return false;
+      if (change.step !== "reserve" && change.step !== "available") {
+        const slot = row.reservation;
+        if (
+          !slot ||
+          slot.released ||
+          (change.step === "cancel" && slot.receipt !== change.receipt) ||
+          (change.step === "expire" && holdActive(slot.scheduled_at))
+        )
+          return false;
+        slot.released = change.step;
+        return true;
+      }
+      if (!(await this.openReviewLink(token))?.sample_offer) return false;
+      const capacity = reviewPool(row.locationId);
+      if (!capacity?.remaining) return false;
+      if (row.reservation) return false;
+      if (change.step === "available") return true;
+      row.reservation = { ...change, verified_at: nowIso(), scheduled_at: capacity.scheduled_at };
+      return true;
     },
     async merchantRenewal(id) {
       const l = readableLocation(id);

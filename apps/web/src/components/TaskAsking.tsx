@@ -1,5 +1,5 @@
 import { type Location, requestToSend, type Task } from "@nearcited/shared";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api } from "../lib/api";
@@ -63,6 +63,11 @@ function TransactionLink({ id }: { id: string }) {
   // Retry the same declaration after a lost response, even across local midnight.
   const [key, setKey] = useState(() => crypto.randomUUID());
   const issue = useMutation({ mutationFn: () => api.issueReviewLink(id, key) });
+  const { data: capacity } = useQuery({
+    queryKey: ["review-capacity", id],
+    queryFn: () => api.reviewCapacity(id),
+    refetchInterval: (query) => (query.state.data ? 30000 : false),
+  });
 
   const url =
     issue.data && new URL(`/api/review-links/${issue.data.token}`, window.location.origin).href;
@@ -72,6 +77,17 @@ function TransactionLink({ id }: { id: string }) {
         Offer this to every customer after a completed job or purchase. Creating a link confirms the
         transaction is complete. Email is unavailable.
       </p>
+      {capacity && (
+        <div role="status">
+          <p>
+            Simulation only. Places left for tomorrow at 10 a.m. local time across the organization:{" "}
+            {capacity.remaining} ({capacity.month.slice(0, 7)} UTC).
+          </p>
+          {capacity.owner_notice && (
+            <p>Owner notice: No delivery places remain. Customers can still review on Google.</p>
+          )}
+        </div>
+      )}
       {url ? (
         <>
           <ReviewCode link={url} />

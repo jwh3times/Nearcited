@@ -63,7 +63,9 @@ import type {
   ReceiptSender,
   Recommendation,
   RecommendationStatus,
+  ReviewCapacity,
   ReviewChoice,
+  ReviewPlace,
   Scan,
   ScanResult,
   ScanTrigger,
@@ -562,6 +564,9 @@ export interface Store {
   merchantRenewal(locationId: string): Promise<MerchantRenewal | null>;
   issueReviewLink(locationId: string, transactionId: string): Promise<string | null>;
   openReviewLink(token: string): Promise<ReviewChoice | null>;
+  reviewCapacity(locationId: string): Promise<ReviewCapacity | null>;
+  /** Synthetic worker only. A reservation records verification without charging usage. */
+  sampleReviewPlace(token: string, change: ReviewPlace): Promise<boolean>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**

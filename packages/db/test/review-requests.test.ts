@@ -328,6 +328,68 @@ describe("review requests", () => {
         }),
       },
     ]);
+    const capacity = async (user: string) =>
+      as("authenticated", user, () =>
+        rows("select public.review_capacity($1)->>'remaining' as remaining", [loc]),
+      );
+    expect(await capacity(stranger)).toEqual([{ remaining: null }]);
+    // A membership predating an operator grant must not override the operator exclusion.
+    await db.query(
+      "insert into public.memberships(organization_id,user_id,role) values ($1,$2,'member')",
+      [merchant, operator],
+    );
+    expect(await capacity(operator)).toEqual([{ remaining: null }]);
+    await db.query("delete from public.memberships where organization_id=$1 and user_id=$2", [
+      merchant,
+      operator,
+    ]);
+    expect(await capacity(member)).toEqual([{ remaining: "10" }]);
+    // Monthly pilot ceiling applies independently even when the plan grants more.
+    await db.query(
+      "insert into public.allowance_use(organization_id,kind,month,used) values ($1,'review_requests','2040-01-01',99)",
+      [merchant],
+    );
+    expect(
+      await rows(
+        `select public.sample_review_pool($1,'2039-12-31T23:59:59Z') as december,
+      public.sample_review_pool($1,'2040-01-01T00:00:00Z') as january`,
+        [merchant],
+      ),
+    ).toEqual([{ december: 10, january: 1 }]);
+    const place = (step: string, extra = {}) =>
+      rows("select public.sample_review_place($1,$2) ok", [
+        link?.token,
+        JSON.stringify({ step, ...extra }),
+      ]);
+    for (const user of [owner, member, stranger, operator]) {
+      await expect(as("authenticated", user, () => place("available"))).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+    await expect(as("anon", null, () => place("available"))).rejects.toThrow(/permission denied/);
+    const proof = {
+      receipt: crypto.randomUUID(),
+      address_key: "a".repeat(64),
+      requested_at: new Date().toISOString(),
+      consent_version: "2026-12-18",
+    };
+    await as("service_role", null, async () => {
+      expect(await place("reserve", proof)).toEqual([{ ok: true }]);
+      expect(await place("reserve", proof)).toEqual([{ ok: false }]);
+      expect(await place("expire")).toEqual([{ ok: false }]);
+    });
+    expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
+    await db.query(
+      "update public.review_links set reserved_for=now()-interval '16 minutes' where token=$1",
+      [link?.token],
+    );
+    await as("service_role", null, async () => {
+      expect(await place("expire")).toEqual([{ ok: true }]);
+      expect(await place("available")).toEqual([{ ok: false }]);
+      expect(await place("fail")).toEqual([{ ok: false }]);
+      expect(await place("reserve", proof)).toEqual([{ ok: false }]);
+    });
+    expect(await capacity(member)).toEqual([{ remaining: "10" }]);
     const at = async (clock: string) =>
       (
         await rows<{ state: string }>(
