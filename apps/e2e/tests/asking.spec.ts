@@ -198,6 +198,7 @@ test("shares a completed transaction without changing the permanent Google code"
         scheduled_at: "2027-01-01T15:00:00Z",
         remaining: 0,
         owner_notice: true,
+        waiting: [],
       },
     }),
   );
