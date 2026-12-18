@@ -406,6 +406,27 @@ async function asWorker(table: string, row: unknown, method = "POST"): Promise<v
   if (!response.ok) throw new Error(`Could not write to ${table}: status ${response.status}.`);
 }
 
+/** A successful sample verification on the local stack, with no readable contact. */
+export async function reserveSampleReview(account: Account, loc: string) {
+  const transaction_id = crypto.randomUUID();
+  const { token } = await api<{ token: string }>(
+    account,
+    "POST",
+    `/locations/${loc}/review-links`,
+    { transaction_id, completed: true },
+  );
+  await asWorker("rpc/sample_review_place", {
+    link_token: token,
+    change: {
+      step: "reserve",
+      receipt: crypto.randomUUID(),
+      requested_at: new Date().toISOString(),
+      address_key: crypto.randomUUID().replaceAll("-", "").repeat(2),
+      consent_version: "2026-12-18",
+    },
+  });
+}
+
 /** Reads rows as the worker does, with the secret key. Local stack only. */
 async function readAsWorker<T>(query: string): Promise<T[]> {
   if (process.env.E2E_APP_URL) throw new Error("Tests do not read a deployment's database.");

@@ -325,12 +325,29 @@ export const ReviewLinkInputSchema = z.strictObject({
 });
 export const ReviewLinkSchema = z.object({ token: Id });
 export const ReviewCapacitySchema = z.object({
+  waiting: z.array(
+    z.object({
+      scheduled_at: z.iso.datetime({ offset: true }),
+      remaining: z.number().int().nonnegative(),
+    }),
+  ),
   scheduled_at: z.iso.datetime({ offset: true }),
   month: z.iso.date(),
   remaining: z.number().int().nonnegative(),
   owner_notice: z.boolean(),
 });
 export type ReviewCapacity = z.infer<typeof ReviewCapacitySchema>;
+export const ReviewApprovalSchema = z.strictObject({});
+export const ReviewApprovalResultSchema = z.strictObject({
+  approved: z.number().int().nonnegative(),
+});
+export const REVIEW_EXCLUSIONS = [
+  "Cancelled transaction",
+  "Refund",
+  "Duplicate",
+  "Incorrect recipient",
+] as const;
+export const ReviewExclusionSchema = z.enum(REVIEW_EXCLUSIONS);
 export const ReviewPlaceSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.literal("available") }),
   z.strictObject({

@@ -4,8 +4,9 @@ import {
   type KindPermission,
   type LocationActions,
   NOTICE_HOLD_HOURS,
+  REVIEW_EXCLUSIONS,
 } from "@nearcited/shared";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   actionState,
@@ -15,6 +16,7 @@ import {
   END_ASK,
   editable,
   giveAsk,
+  isInvitation,
   isMarkup,
   isPage,
   kindTag,
@@ -74,12 +76,16 @@ export function Actions({ actions, organizationId, onChanged, readOnly }: Action
             </p>
           </div>
           {actions.waiting.length === 0 && <p className="muted">Nothing is waiting.</p>}
-          {!readOnly && (
-            <ApproveAll requests={approvableTogether(actions.waiting)} onChanged={onChanged} />
-          )}
-          {actions.waiting.map((action) => (
-            <Proposal key={action.id} action={action} onChanged={onChanged} readOnly={readOnly} />
-          ))}
+          <ApproveAll
+            requests={approvableTogether(actions.waiting)}
+            onChanged={onChanged}
+            readOnly={readOnly}
+          />
+          {actions.waiting
+            .filter((action) => !isInvitation(action))
+            .map((action) => (
+              <Proposal key={action.id} action={action} onChanged={onChanged} readOnly={readOnly} />
+            ))}
         </section>
 
         {shown.length > 0 && (
@@ -333,32 +339,93 @@ function Proposal({
   );
 }
 
-/**
- * Approves every review request listed at once: one yes recorded for each, as if each had been
- * approved on its own. Shown where two or more wait.
- */
-function ApproveAll({ requests, onChanged }: { requests: Action[]; onChanged: () => void }) {
-  const approve = useMutation({
-    mutationFn: async () => {
-      for (const request of requests) await api.approveAction(request.id);
-    },
-    onSettled: onChanged,
+/** Only the server chooses the set. Serialize exclusions with approval while the list refreshes. */
+function ApproveAll({
+  requests,
+  onChanged,
+  readOnly,
+}: {
+  requests: Action[];
+  onChanged: () => void;
+  readOnly?: boolean;
+}) {
+  const id = requests[0]?.location_id ?? "";
+  const client = useQueryClient();
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const { data: capacity } = useQuery({
+    queryKey: ["review-capacity", id],
+    queryFn: () => api.reviewCapacity(id),
+    enabled: !!id && !readOnly,
+    refetchInterval: 30000,
   });
-  if (requests.length === 0) return null;
+  const decision = useMutation({
+    mutationFn: async (exclude: string | null) => {
+      if (exclude) await api.declineAction(exclude, reasons[exclude]);
+      else await api.approveReviewRequests(id);
+    },
+    onSettled: async () => {
+      onChanged();
+      await client.invalidateQueries({ queryKey: ["review-capacity", id] });
+    },
+  });
+  if (!id) return null;
   return (
-    <div className="acts-ready">
-      <div className="acts-ready-text">
-        <strong>{readyLine(requests.length)}</strong>
-        <span className="small muted">
-          Each is sent at 10:00 in this location's time zone the morning after the job, or the next
-          morning if that has passed.
-        </span>
+    <>
+      <div className="acts-ready">
+        <div className="acts-ready-text">
+          <strong>{readyLine(requests.length)}</strong>
+          <span className="small muted">
+            Simulation only. No email will be sent. Approval covers every eligible request waiting
+            here and still requires customer consent. Exclude only for a documented reason,
+            regardless of the review you expect.
+          </span>
+          {capacity?.waiting.map((slot) => (
+            <span key={slot.scheduled_at}>
+              {slot.remaining} places left across the organization for{" "}
+              {new Date(slot.scheduled_at).toUTCString()}
+            </span>
+          ))}
+        </div>
+        {!readOnly && (
+          <button type="button" disabled={decision.isPending} onClick={() => decision.mutate(null)}>
+            {approveAllLabel}
+          </button>
+        )}
+        <ErrorNote error={decision.error} />
       </div>
-      <button type="button" disabled={approve.isPending} onClick={() => approve.mutate()}>
-        {approve.isPending ? "Approving" : approveAllLabel(requests.length)}
-      </button>
-      <ErrorNote error={approve.error} />
-    </div>
+      {requests.map((action) => (
+        <article key={action.id} className="card act">
+          <h3 className="act-name">{action.summary}</h3>
+          <p>
+            Approve before 10 a.m. local time the day after the transaction (
+            {new Date(action.lapses_at).toUTCString()}).
+          </p>
+          {!readOnly && (
+            <div className="button-row">
+              <select
+                aria-label="Exclusion reason"
+                disabled={decision.isPending}
+                value={reasons[action.id] ?? ""}
+                onChange={(e) => setReasons({ ...reasons, [action.id]: e.target.value })}
+              >
+                <option value="">Choose an exclusion reason</option>
+                {REVIEW_EXCLUSIONS.map((reason) => (
+                  <option key={reason}>{reason}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="secondary"
+                disabled={decision.isPending || !reasons[action.id]}
+                onClick={() => decision.mutate(action.id)}
+              >
+                Exclude request
+              </button>
+            </div>
+          )}
+        </article>
+      ))}
+    </>
   );
 }
 
@@ -421,7 +488,7 @@ function Recorded({
         )}
         <ErrorNote error={retry.error ?? takeBack.error} />
       </div>
-      {failed && !readOnly && (
+      {failed && !readOnly && !isInvitation(action) && (
         <button
           type="button"
           className="secondary"

@@ -65,7 +65,8 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   `Referer` (the page is served with `Referrer-Policy: no-referrer`). Getting the product to
   connect a site on a forged return is a report.
 - Answering an action as anyone but a member of its location's organization: calling
-  `approve_action()`, `decline_action()`, `retry_action()` or `take_back_action()` for a location
+  `approve_action()`, `approve_review_requests()`, `decline_action()`, `retry_action()` or
+  `take_back_action()` for a location
   the caller is not a member of, the operator included, or writing `actions` directly.
 - Proposing or carrying out an action as anyone but the worker: calling `propose_action()`,
   `claim_action()`, `finish_action()`, `lapse_actions()` or `drop_expired_seen()`, or getting a

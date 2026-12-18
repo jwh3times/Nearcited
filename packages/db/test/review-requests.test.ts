@@ -379,6 +379,168 @@ describe("review requests", () => {
       expect(await place("expire")).toEqual([{ ok: false }]);
     });
     expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
+    const approveAll = () => rows("select public.approve_review_requests($1) approved", [loc]);
+    const pending = () =>
+      rows<{ id: string }>(
+        "select id from public.actions where location_id=$1 and kind='review_request' and status='proposed'",
+        [loc],
+      );
+    const [initialAction] = await as("authenticated", member, pending);
+    expect(initialAction?.id).toBeTruthy();
+    for (const user of [stranger, operator]) {
+      expect(await as("authenticated", user, approveAll)).toEqual([{ approved: null }]);
+    }
+    const exclude = (reason: string) =>
+      rows("select 1 from public.decline_action($1,$2)", [initialAction?.id, reason]);
+    await expect(
+      as("authenticated", member, () =>
+        rows("select 1 from public.approve_action($1)", [initialAction?.id]),
+      ),
+    ).rejects.toThrow(/together/);
+    await expect(as("authenticated", member, () => exclude("Unhappy"))).rejects.toThrow(
+      /objective/,
+    );
+    const reserveAnother = async () => {
+      const [extra] = await as("authenticated", member, () =>
+        rows<{ token: string }>("select public.issue_review_link($1,$2) token", [
+          loc,
+          crypto.randomUUID(),
+        ]),
+      );
+      await as("service_role", null, async () => {
+        expect(
+          await rows("select public.sample_review_place($1,$2) ok", [
+            extra?.token,
+            JSON.stringify({ ...proof, step: "reserve", receipt: crypto.randomUUID() }),
+          ]),
+        ).toEqual([{ ok: true }]);
+      });
+      return extra?.token;
+    };
+    const duplicate = await reserveAnother();
+    const other = await reserveAnother();
+    expect(await pending()).toHaveLength(3);
+    const [duplicateAction] = await rows<{ action_id: string }>(
+      "select action_id from public.review_links where token=$1",
+      [duplicate],
+    );
+    await as("authenticated", member, () =>
+      rows("select 1 from public.decline_action($1,$2)", [duplicateAction?.action_id, "Duplicate"]),
+    );
+    expect(await capacity(owner)).toEqual([{ remaining: "8" }]);
+    expect(
+      await as("authenticated", member, () =>
+        rows("select public.review_capacity($1)->'waiting'->0->>'remaining' as places", [loc]),
+      ),
+    ).toEqual([{ places: "8" }]);
+    expect(
+      await rows("select decline_reason,declined_by from public.actions where id=$1", [
+        duplicateAction?.action_id,
+      ]),
+    ).toEqual([{ decline_reason: "Duplicate", declined_by: member }]);
+    expect(await as("authenticated", member, approveAll)).toEqual([{ approved: 2 }]);
+    expect(await as("authenticated", member, approveAll)).toEqual([{ approved: 0 }]);
+    expect(
+      await rows(
+        "select status,due_at=reserved_for as on_time from public.actions join public.review_links on action_id=id where token=$1",
+        [other],
+      ),
+    ).toEqual([{ status: "approved", on_time: true }]);
+    await as("service_role", null, () =>
+      rows("select public.sample_review_place($1,$2)", [other, JSON.stringify({ step: "fail" })]),
+    );
+    expect(
+      await rows(
+        "select status from public.actions join public.review_links on action_id=id where token=$1",
+        [other],
+      ),
+    ).toEqual([{ status: "lapsed" }]);
+    // A claim must never charge a reserved place or enter the receipt sender.
+    await db.exec("begin");
+    try {
+      await db.query("update public.actions set not_before=now() where id=$1", [initialAction?.id]);
+      const claim = () =>
+        as("service_role", null, () =>
+          rows("select public.claim_action($1) attempts", [initialAction?.id]),
+        );
+      expect(await claim()).toEqual([{ attempts: 0 }]);
+      await db.query(
+        "update public.actions set not_before=now()-interval '15 minutes' where id=$1",
+        [initialAction?.id],
+      );
+      await as("service_role", null, () => rows("select public.lapse_actions()"));
+      expect(
+        await rows("select release_reason from public.review_links where action_id=$1", [
+          initialAction?.id,
+        ]),
+      ).toEqual([{ release_reason: "expire" }]);
+    } finally {
+      await db.exec("rollback");
+    }
+    await db.exec("begin");
+    try {
+      await db.query("update public.actions set not_before=now() where id=$1", [initialAction?.id]);
+      await db.query("update public.locations set paused_by_plan=true where id=$1", [loc]);
+      expect(
+        await as("service_role", null, () =>
+          rows("select public.claim_action($1) attempts", [initialAction?.id]),
+        ),
+      ).toEqual([{ attempts: 0 }]);
+      expect(
+        await rows("select status from public.actions where id=$1", [initialAction?.id]),
+      ).toEqual([{ status: "lapsed" }]);
+    } finally {
+      await db.exec("rollback");
+    }
+    await db.query(
+      "update public.organizations set allowances=allowances || '{\"standing_permission\":true}' where id=$1",
+      [merchant],
+    );
+    const give = (user: string) =>
+      as("authenticated", user, () =>
+        rows("select id from public.give_standing_permission($1,'review_request')", [merchant]),
+      );
+    await expect(give(owner)).rejects.toThrow(/three/);
+    await db.exec("begin");
+    try {
+      await db.query(
+        `insert into public.actions(location_id,kind,subject,basis,summary,written_by,status,approved_by,approved_at,done_at)
+        select $1,'review_request',i::text,'fixture','Sample request','rule','done',$2,now(),now()
+        from generate_series(1,3) i`,
+        [loc, member],
+      );
+      expect(await give(member)).toEqual([]);
+      expect(await give(operator)).toEqual([]);
+      expect(await give(owner)).toHaveLength(1);
+      const automatic = await reserveAnother();
+      const automaticState = () =>
+        rows(
+          "select status,approved_under is not null as standing,lapses_at=reserved_for as cutoff from public.actions join public.review_links on action_id=id where token=$1",
+          [automatic],
+        );
+      expect(await automaticState()).toEqual([
+        { status: "approved", standing: true, cutoff: true },
+      ]);
+      await as("authenticated", owner, () =>
+        rows("select 1 from public.end_standing_permission($1,'review_request')", [merchant]),
+      );
+      expect(await automaticState()).toEqual([
+        { status: "proposed", standing: false, cutoff: true },
+      ]);
+      await db.query("update public.review_links set reserved_for=now() where token=$1", [
+        automatic,
+      ]);
+      expect(await as("authenticated", member, approveAll)).toEqual([{ approved: 0 }]);
+      expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
+      const stale = await reserveAnother();
+      await db.query("update public.locations set paused_by_plan=true where id=$1", [loc]);
+      expect(await as("authenticated", member, approveAll)).toEqual([{ approved: 0 }]);
+      expect(
+        await rows("select release_reason from public.review_links where token=$1", [stale]),
+      ).toEqual([{ release_reason: "fail" }]);
+    } finally {
+      await db.exec("rollback");
+    }
     const lookup = (key = proof.address_key) =>
       rows("select public.review_consent($1,$2) evidence", [link?.token, key]);
     const direct = () => rows("select * from public.review_consents");

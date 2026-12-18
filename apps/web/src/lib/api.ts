@@ -62,6 +62,7 @@ import {
   ReceiptSenderSchema,
   RecommendationSchema,
   type RecommendationStatus,
+  ReviewApprovalResultSchema,
   ReviewCapacitySchema,
   ReviewLinkSchema,
   ReviewRequestSettingsSchema,
@@ -202,6 +203,8 @@ export const api = {
   /** What is waiting for a yes at a location, and the record of what was done. */
   locationActions: (locationId: string) =>
     json(LocationActionsSchema, "GET", `/locations/${locationId}/actions`),
+  approveReviewRequests: (id: string) =>
+    json(ReviewApprovalResultSchema, "POST", `/locations/${id}/review-approvals`, {}),
   /** How many actions wait for a yes, by location. */
   waitingActions: (organizationId: string) =>
     json(WaitingActionsSchema, "GET", `/organizations/${organizationId}/actions/waiting`),

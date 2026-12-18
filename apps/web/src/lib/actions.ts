@@ -58,6 +58,8 @@ export const writtenBy = (action: Action): string =>
  * when. `day` writes a date the way the page does.
  */
 export function actionState(action: Action, day: (iso: string) => string): string {
+  if (isInvitation(action) && action.status === "lapsed")
+    return "The request expired or was no longer eligible. Nothing was sent.";
   const approver = action.approved_by_email ?? "someone who has left";
   const approved = action.takes_back
     ? `Asked for by ${approver}.`
@@ -69,7 +71,9 @@ export function actionState(action: Action, day: (iso: string) => string): strin
     } gave${action.approved_under_at ? ` on ${day(action.approved_under_at)}` : ""}.`;
     return action.status === "done"
       ? `Done${action.done_at ? ` on ${day(action.done_at)}` : ""} ${under}`
-      : `Being carried out ${under}`;
+      : isInvitation(action)
+        ? `Approved ${under} Simulation only. Nothing will be sent.`
+        : `Being carried out ${under}`;
   }
   switch (action.status) {
     case "proposed":
@@ -79,6 +83,7 @@ export function actionState(action: Action, day: (iso: string) => string): strin
           : ""
       }`;
     case "approved":
+      if (isInvitation(action)) return `${approved} Simulation only. Nothing will be sent.`;
       // One sent at a set time says when: a review request goes at 10:00 on the location's clock.
       return action.due_at
         ? `${approved} Goes on ${day(action.due_at)}, at 10:00 in this location's time zone.`
@@ -145,11 +150,11 @@ const KIND_TAGS: Record<ActionKind, string> = {
 export const kindTag = (kind: ActionKind): string => KIND_TAGS[kind];
 
 /** The line above the button that approves every listed review request at once. */
-export const readyLine = (count: number): string => `${count} review requests are ready`;
+export const readyLine = (count: number): string =>
+  count === 1 ? "1 review request is ready" : `${count} review requests are ready`;
 
 /** The button that approves every listed review request at once. */
-export const approveAllLabel = (count: number): string =>
-  `Approve all ${count} review requests listed`;
+export const approveAllLabel = "Approve all eligible requests";
 
 /** What the record calls what was there: what it replaced once done, what was there otherwise. */
 export const replacedLabel = (action: Pick<Action, "status">): string =>
@@ -170,13 +175,12 @@ export const isMarkup = (action: Pick<Action, "kind">): boolean =>
 export const mayTakeBack = (action: Pick<Action, "kind" | "status">, takenBack: boolean) =>
   action.status === "done" && !takenBack && !KINDS_NOT_TAKEN_BACK.includes(action.kind);
 
-/**
- * The waiting review requests a member may approve all at once, one yes recorded for each: offered
- * where two or more are listed. Nothing of another kind goes with them.
- */
+/** Verified invitations have no receipt message. Older receipt simulations carry their copy. */
+export const isInvitation = (action: Action) =>
+  action.kind === "review_request" && action.proposed_text === null;
+
 export function approvableTogether(waiting: readonly Action[]): Action[] {
-  const requests = waiting.filter((action) => action.kind === "review_request");
-  return requests.length >= 2 ? requests : [];
+  return waiting.filter(isInvitation);
 }
 
 /**

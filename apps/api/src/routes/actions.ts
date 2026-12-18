@@ -6,6 +6,8 @@ import {
   EDITABLE_ACTION_KINDS,
   type LocationActions,
   type Organization,
+  ReviewApprovalResultSchema,
+  ReviewApprovalSchema,
   StandingPermissionAskSchema,
 } from "@nearcited/shared";
 import type { Context } from "hono";
@@ -140,6 +142,19 @@ actionRoutes.post("/actions/:actionId/approve", async (c) => {
   if (!action) throw notFound("Action");
   await queueCarryOut(c.env.SCAN_QUEUE, action);
   return c.json(action);
+});
+
+// One location, no caller-chosen list. The schedule checks authorization again.
+actionRoutes.post("/locations/:locationId/review-approvals", async (c) => {
+  const loc = uuidParam(c, "locationId", "Location");
+  await parseJson(c, ReviewApprovalSchema);
+  const store = c.get("store");
+  const location = await store.getLocation(loc);
+  if (!location) throw notFound("Location");
+  requireNoticeFor(c, await store.getOrganization(location.organization_id));
+  const approved = await store.approveReviewRequests(loc);
+  if (approved === null) throw notFound("Location");
+  return c.json(ReviewApprovalResultSchema.parse({ approved }));
 });
 
 /** A member's no to one action, with a reason or without. */
