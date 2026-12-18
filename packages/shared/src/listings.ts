@@ -36,6 +36,13 @@ export const LISTING_URL_MAX = 500;
  */
 const GIVES_ITS_LINK = "google.com";
 
+/** Public invitations accept direct form addresses only. Mirrors issue_review_link. */
+export function isGoogleReviewForm(url: string): boolean {
+  return /^https:\/\/(g\.page\/r\/[A-Za-z0-9_-]+\/review\/?|search\.google\.com\/local\/writereview\?placeid=[A-Za-z0-9_-]+)$/.test(
+    url,
+  );
+}
+
 /** True when what `site` is asked for is the link it gives a business to ask for reviews with. */
 export function asksForReviewLink(site: string): boolean {
   return site === GIVES_ITS_LINK;

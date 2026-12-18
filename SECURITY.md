@@ -224,6 +224,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   stale approval after expiry, identity or ownership changes, a renewal that clears a
   restriction or opt-out, or a match that discloses another
   account's records. A restriction may survive closure only under explicit retention authority.
+- Transaction invitations. Report a nonmember or operator issuing a link, access to a list
+  of tokens, redirection away from the saved Google form, or an invitation that collects
+  customer details, grants consent or schedules delivery.
 - Automated review requests. Report any delivery attempt, any proposal for a real contact,
   or a real contact marked as sent, including after a retry or a change to sample mode.
   Also report proposals by anyone but the worker, or calling `review_contacts_to_ask()`,

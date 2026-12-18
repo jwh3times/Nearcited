@@ -46,6 +46,7 @@ import {
   type ReceiptDrop,
   ReceiptSenderSchema,
   RecommendationSchema,
+  ReviewChoiceSchema,
   ScanResultSchema,
   ScanSchema,
   SiteCheckSchema,
@@ -1482,6 +1483,16 @@ export function createSupabaseStore(
       return data ? BillingStateSchema.parse(data) : null;
     },
 
+    async issueReviewLink(loc, transaction_key) {
+      const { data, error } = await db.rpc("issue_review_link", { loc, transaction_key });
+      if (error) fail("Issue review link", error);
+      return z.uuid().nullable().parse(data);
+    },
+    async openReviewLink(link_token) {
+      const { data, error } = await db.rpc("open_review_link", { link_token });
+      if (error) fail("Open review link", error);
+      return ReviewChoiceSchema.nullable().parse(data);
+    },
     async merchantRenewal(loc) {
       const { data, error } = await db.rpc("merchant_renewal", { loc });
       if (error) fail("Check merchant renewal", error);

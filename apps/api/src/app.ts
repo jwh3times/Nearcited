@@ -2,6 +2,7 @@ import {
   assistantOf,
   type DraftKind,
   hostOf,
+  isGoogleReviewForm,
   type OptOutAnswer,
   type PlanAssistant,
   type Rates,
@@ -20,7 +21,7 @@ import { DeliveryReportSignatureError, readDeliveryReport } from "./email/delive
 import { type Email, sendEmail } from "./email/report";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
-import { foundRoutes } from "./found";
+import { foundRoutes, reviewChoicePage } from "./found";
 import { actionRoutes } from "./routes/actions";
 import { alertRoutes } from "./routes/alerts";
 import { billingRoutes } from "./routes/billing";
@@ -42,6 +43,7 @@ import { visitRoutes } from "./routes/visits";
 import { wordpressRoutes } from "./routes/wordpress";
 import { createAdminClient, createAnonClient, createSupabaseStore } from "./store/supabase";
 import { type Store, StoreError } from "./store/types";
+import { uuidParam } from "./validation";
 
 export type AppEnv = {
   Bindings: Env;
@@ -138,6 +140,14 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     deps.publicStore ?? ((env: Env) => createSupabaseStore(createAnonClient(env)));
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  app.get("/review-links/:token", async (c) => {
+    const token = uuidParam(c, "token", "Review link");
+    const choice = await publicStoreFor(c.env).openReviewLink(token);
+    if (!choice || !isGoogleReviewForm(choice.form))
+      throw new ApiError(404, "not_found", "This review link is unavailable.");
+    return reviewChoicePage(choice);
+  });
 
   // A shareable audit. No sign-in: holding the link is the permission, and the database function
   // behind it answers only for a token that is neither revoked nor expired.

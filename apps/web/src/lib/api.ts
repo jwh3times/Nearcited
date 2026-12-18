@@ -62,6 +62,7 @@ import {
   ReceiptSenderSchema,
   RecommendationSchema,
   type RecommendationStatus,
+  ReviewLinkSchema,
   ReviewRequestSettingsSchema,
   type ReviewRequestsInput,
   ScanSchema,
@@ -284,6 +285,11 @@ export const api = {
   /** Makes a location's answer subdomain from the one word in front of its domain. */
   makeAnswerSubdomain: (locationId: string, label: string) =>
     json(AnswerSubdomainSchema, "POST", `/locations/${locationId}/hosted-pages`, { label }),
+  issueReviewLink: (id: string, transaction_id: string) =>
+    json(ReviewLinkSchema, "POST", `/locations/${id}/review-links`, {
+      transaction_id,
+      completed: true,
+    }),
   merchantRenewal: (id: string) =>
     json(MerchantRenewalSchema.nullable(), "GET", `/locations/${id}/merchant-renewal`),
   merchantSetup: (id: string) =>

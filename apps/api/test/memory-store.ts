@@ -55,6 +55,7 @@ import {
   hostOf,
   INVITATION_DAYS,
   isConfidentialCategory,
+  isGoogleReviewForm,
   LONGEST_PATH,
   MERCHANT_SAMPLE_CODE,
   MERCHANT_VERSION,
@@ -228,6 +229,14 @@ export interface MemoryDb {
   })[];
   /** Every listing: one for a location on a site. */
   listings: Listing[];
+  reviewLinks: {
+    id: string;
+    key: string;
+    token: string;
+    form: string;
+    zone: string | null;
+    day: string | null;
+  }[];
   /** Where each page task's page is, with the location it belongs to. */
   promptPages: (PromptPage & { location_id: string })[];
   /** Every location's line: the key its site carries, and the last day it answered a check. */
@@ -416,6 +425,7 @@ export function createMemoryDb(): MemoryDb {
     joinedAt: new Map(),
     drafts: [],
     listings: [],
+    reviewLinks: [],
     promptPages: [],
     visitLines: new Map(),
     visits: [],
@@ -1062,6 +1072,44 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       };
     },
 
+    async issueReviewLink(id, key) {
+      const l = readableLocation(id);
+      if (!l || !userId || isOperator) return null;
+      const form = db.listings.find((s) => s.location_id === id && s.site === "google.com")?.url;
+      if (!form || !isGoogleReviewForm(form)) return null;
+      const existing = db.reviewLinks.find((r) => r.id === id && r.key === key);
+      if (existing) return existing.form === form ? existing.token : null;
+      const zone = l.time_zone;
+      const token = crypto.randomUUID();
+      db.reviewLinks.push({
+        id,
+        key,
+        token,
+        form,
+        zone,
+        day: zone
+          ? new Date(db.now ?? Date.now()).toLocaleDateString("en-US", { timeZone: zone })
+          : null,
+      });
+      return token;
+    },
+    async openReviewLink(token) {
+      const row = db.reviewLinks.find((r) => r.token === token);
+      if (
+        !row ||
+        !db.listings.some(
+          (s) => s.location_id === row.id && s.site === "google.com" && s.url === row.form,
+        )
+      )
+        return null;
+      return {
+        form: row.form,
+        expired:
+          !row.zone ||
+          row.day !==
+            new Date(db.now ?? Date.now()).toLocaleDateString("en-US", { timeZone: row.zone }),
+      };
+    },
     async merchantRenewal(id) {
       const l = readableLocation(id);
       if (!l || isOperator || (userId && !ownsOrg(l.organization_id))) return null;

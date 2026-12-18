@@ -2775,8 +2775,19 @@ No renewal changes a privacy choice.
 
 `merchantPrerequisitesCurrent` checks before proposing a simulated request and again
 before carrying it out. A later approval cannot validate an older proposal. Only legacy
-simulations with no business review history can skip setup. There is no live invitation
-issuer or dispatch permission. The check alone never authorizes either.
+simulations with no business review history can skip setup. There is no dispatch permission.
+
+**Transaction invitations.** A member declares a completed transaction on the Google
+review task. `issue_review_link` binds a random transaction ID to one independent token per
+location. It records a current business review only when setup qualifies. The direct path
+needs no automation approval. Only a g.page review form or a Google Search write-review
+link qualifies. The permanent print code still goes to the form itself.
+
+The anonymous `open_review_link` function returns only the unchanged form and whether
+the original local day has ended. Without a zone the email window is closed. Copies and
+retries never refresh that window. The public page has no script, tracking, input or
+send action. Email stays unavailable even before midnight. Removing the listing or
+closing the account disables the invitation. Deleting the location deletes the records.
 
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
@@ -2916,6 +2927,7 @@ separately before publication.
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see the status. Owners also see the review date and renewal state, and during setup the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
+| Review link token, transaction ID, location, form, local day, zone, creation time and optional review ID | Members can issue. Anyone with a token sees only the current form and email expiry. No direct table access | Deleted with the location | Retry the same declaration, use a copy after midnight and replace the form |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
