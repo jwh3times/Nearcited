@@ -424,6 +424,15 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       next_scan_at: null,
     });
     expect(await aliceStore.listLocations(organization.id)).toEqual([location]);
+    expect(await aliceStore.businessReview(location.id)).toEqual({ status: "needs_review" });
+    expect(await bobStore.businessReview(location.id)).toBeNull();
+    expect(
+      await aliceStore.businessReview(location.id, {
+        outcome: "deny",
+        revision: "untrusted",
+        business_ref: "NC-1234",
+      }),
+    ).toBeNull();
 
     // Matching a location to what a connected account reaches is the owner's, from what the
     // worker's sync found. It is read with the location and goes when the account is removed.

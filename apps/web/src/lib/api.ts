@@ -7,6 +7,8 @@ import {
   type AssistantChoice,
   type AuditFormValues,
   BillingRedirectSchema,
+  type BusinessDecision,
+  BusinessReviewSchema,
   type CheckoutInput,
   type ConnectionInput,
   ConnectionMatchSchema,
@@ -279,6 +281,10 @@ export const api = {
   /** Makes a location's answer subdomain from the one word in front of its domain. */
   makeAnswerSubdomain: (locationId: string, label: string) =>
     json(AnswerSubdomainSchema, "POST", `/locations/${locationId}/hosted-pages`, { label }),
+  businessReview: (id: string) =>
+    json(BusinessReviewSchema, "GET", `/locations/${id}/business-review`),
+  decideBusiness: (id: string, input: BusinessDecision) =>
+    json(BusinessReviewSchema, "PUT", `/operator/locations/${id}/business-review`, input),
   /** A location's review requests: whether they are on, and what can be chosen. */
   reviewRequests: (locationId: string) =>
     json(LocationReviewRequestsSchema, "GET", `/locations/${locationId}/review-requests`),

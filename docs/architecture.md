@@ -2725,7 +2725,30 @@ It shows each organization's newest scan across its locations, even a failure ol
 total or appear as failed scans in Needs attention. Other items can stay on that list for longer.
 One of them, `action_untold`, is a line for each organization held
 (see "Actions"). Reading through a customer's account (`/operator/o/:organizationId/...`)
-reuses the Locations and location pages with every control that changes something hidden.
+reuses the Locations and location pages with customer editing controls hidden.
+
+**Business verification** ([ADR 0038](adr/0038-review-request-eligibility-follows-the-business.md)).
+Location Settings shows the review status even without a review allowance. Only the
+operator sees the decision form. The operator checks independent evidence and supplies
+the same issuing registry and registration number across accounts. A new account starts
+without approval. A matching restriction prevents approval, and a current match at another
+organization requires manual review. No match grants access to the other account.
+
+`business_review()` checks the caller, serializes decisions on the location and business
+reference and compares the submitted revision with the current facts and previous decision.
+It admits only recognized ordinary categories. Missing or unfamiliar categories need review,
+and sensitive categories are ineligible. Changes to owners, location details, listings or
+the reply mailbox invalidate the decision. Members receive only the status. An operator
+decision records the reviewer and evidence in `business_reviews`, outside the account export.
+`operator_actions` records the decision ID and result without the submitted identity details.
+Verification never activates real intake or sending, and leaves direct review links available.
+
+The organization owns the evidence and closing deletes it. Before closure, only a separately
+authorized service operation may copy a restricted business key into `business_holds` with
+the approved basis and finite expiry. No approval is assumed. An expired hold stops matching
+immediately and the existing daily `drop_spent_contacts()` call removes it. The synthetic
+policy tests cover isolation, expiry and returning accounts. The operator browser test
+checks that an owner can read the result without seeing the form.
 
 **The operator changes limits through one function.** `PUT /api/operator/organizations/:organizationId/limits`
 calls `operator_set_limits()`, a security-definer function that returns a row only while

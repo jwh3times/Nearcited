@@ -1,6 +1,7 @@
 import {
   ATTENTION_WINDOW_MS,
   AuditInputSchema,
+  BusinessDecisionSchema,
   buildAccounts,
   buildOperatorOverview,
   buildOperatorPlans,
@@ -38,8 +39,7 @@ import { parseJson, uuidParam } from "../validation";
  * The operator's view: every organization, read through the same store as any request. The
  * database lets the operator read every row and write none of a customer's
  * (docs/adr/0004-the-operator-reads-through-policies.md), so nothing here uses the secret key.
- * The one thing the operator changes is an organization's limits, through a database function
- * that answers nobody else (docs/adr/0005-the-operator-changes-limits-through-one-function.md).
+ * Each operator change uses a bounded, audited function (ADR 0005).
  */
 export const operatorRoutes = new Hono<AppEnv>();
 
@@ -51,6 +51,19 @@ operatorRoutes.use("/operator/*", async (c, next) => {
   const role = await c.get("store").getPlatformRole(c.get("user").id);
   if (role !== "operator") throw new ApiError(404, "not_found", "Not found");
   await next();
+});
+
+operatorRoutes.put("/operator/locations/:locationId/business-review", async (c) => {
+  const loc = uuidParam(c, "locationId", "Location");
+  const decision = await parseJson(c, BusinessDecisionSchema);
+  const saved = await c.get("store").businessReview(loc, decision);
+  if (!saved)
+    throw new ApiError(
+      409,
+      "review_changed",
+      "Check the latest business details, category and proof of control before reviewing again.",
+    );
+  return c.json(saved);
 });
 
 /** How far back scans are read. The missed-scan check looks no further than the attention window. */

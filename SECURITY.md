@@ -219,6 +219,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   anyone but an owner or admin of its organization, the operator included; writing
   `receipt_senders`, `customer_contacts` or `receipt_drops` directly; and reading another
   organization's senders, contacts or dropped receipts.
+- Business verification. Report any non-operator decision, evidence visible to a member,
+  stale approval after identity or ownership changes, or a match that discloses another
+  account's records. A restriction may survive closure only under explicit retention authority.
 - Automated review requests. Report any delivery attempt, any proposal for a real contact,
   or a real contact marked as sent, including after a retry or a change to sample mode.
   Also report proposals by anyone but the worker, or calling `review_contacts_to_ask()`,

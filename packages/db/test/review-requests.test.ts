@@ -119,6 +119,166 @@ describe("review requests", () => {
     await db.close();
   });
 
+  it("keeps business review evidence restricted and invalidates stale or changed approvals", async () => {
+    const read = (user: string, decision?: object) =>
+      as(
+        "authenticated",
+        user,
+        async () =>
+          (
+            await rows<{ review: { status: string; revision?: string } | null }>(
+              "select public.business_review($1,$2) review",
+              [joes, decision ? JSON.stringify(decision) : null],
+            )
+          )[0]?.review,
+      );
+    expect(await read(stranger)).toBeNull();
+    expect(await read(member)).toEqual({ status: "needs_review" });
+    const decision = {
+      revision: (await read(operator))?.revision,
+      outcome: "verify",
+      business_ref: "NC-12345",
+      legal_name: "Example Pizza LLC",
+      postal_address: "1 Example St, Raleigh NC 27601",
+      business_email: "office@example.com",
+      reply_email: "reply@example.com",
+      control: "listing",
+      authority_confirmed: true,
+      address_authorized: true,
+      mailboxes_confirmed: true,
+      identity_confirmed: true,
+    };
+    expect(await read(owner, decision)).toBeNull();
+    expect(await read(operator, { ...decision, authority_confirmed: false })).toBeNull();
+    expect(await read(operator, decision)).toMatchObject({ status: "verified" });
+    expect(await read(operator, decision)).toBeNull();
+    expect(await read(member)).toEqual({ status: "verified" });
+    for (const user of [stranger, owner, member]) {
+      expect(
+        await as("authenticated", user, () => rows("select * from public.business_reviews")),
+      ).toEqual([]);
+    }
+    expect(
+      await as("authenticated", operator, () =>
+        rows(
+          "select evidence->>'legal_name' legal_name from public.business_reviews where location_id=$1",
+          [joes],
+        ),
+      ),
+    ).toEqual([{ legal_name: decision.legal_name }]);
+    expect(
+      await rows(
+        "select actor_id, detail->>'status' as status from public.operator_actions where action='business_review' and organization_id=$1",
+        [org],
+      ),
+    ).toEqual([{ actor_id: operator, status: "verified" }]);
+    await db.query("update public.locations set primary_category='Dental clinic' where id=$1", [
+      joes,
+    ]);
+    expect(await read(member)).toEqual({ status: "denied" });
+    await db.query("update public.locations set primary_category='Pizza restaurant' where id=$1", [
+      joes,
+    ]);
+    expect(await read(owner)).toEqual({ status: "needs_review" });
+    expect(
+      await read(operator, { ...decision, revision: (await read(operator))?.revision }),
+    ).toMatchObject({ status: "verified" });
+    await db.query(
+      "update public.memberships set role='owner' where organization_id=$1 and user_id=$2",
+      [org, admin],
+    );
+    expect(await read(owner)).toEqual({ status: "needs_review" });
+    await db.query(
+      "update public.memberships set role='admin' where organization_id=$1 and user_id=$2",
+      [org, admin],
+    );
+  });
+
+  it("carries a business review restriction across accounts and only authorized holds across closure", async () => {
+    const review = async (loc: string, user: string, decision?: object) =>
+      as(
+        "authenticated",
+        user,
+        async () =>
+          (
+            await rows<{ r: { revision: string; status: string } | null }>(
+              "select public.business_review($1,$2) r",
+              [loc, decision ? JSON.stringify(decision) : null],
+            )
+          )[0]?.r,
+      );
+    const decide = async (loc: string, outcome: string, business_ref = "NC-65432") =>
+      review(loc, operator, {
+        revision: (await review(loc, operator))?.revision,
+        business_ref,
+        outcome,
+        legal_name: "New Shop",
+        postal_address: "1 Example Road",
+        business_email: "a@example.com",
+        reply_email: "b@example.com",
+        control: "listing",
+        identity_confirmed: true,
+        mailboxes_confirmed: true,
+        address_authorized: true,
+        authority_confirmed: true,
+      });
+    const first = await organizationOf("First shop", stranger);
+    const old = await locationOf(first);
+    const replacement = await locationOf(org);
+    expect(await decide(old, "deny")).toMatchObject({ status: "denied" });
+    expect(await review(replacement, owner)).toEqual({ status: "needs_review" });
+    expect(await decide(replacement, "verify", "nc-65432")).toMatchObject({ status: "denied" });
+    expect(await review(replacement, member)).toEqual({ status: "denied" });
+    await db.query("delete from public.organizations where id=$1", [first]);
+    expect(
+      await rows("select id from public.business_reviews where organization_id=$1", [first]),
+    ).toEqual([]);
+    expect(await rows("select * from public.business_holds")).toEqual([]);
+    const other = await organizationOf("Other shop", stranger);
+    const next = await locationOf(other);
+    await decide(next, "deny", "NC-98765");
+    await as("service_role", null, () =>
+      db.query(
+        `insert into public.business_holds(business_key,authority,expires_at)
+      select business_key,'approved synthetic decision',now()+interval '1 day' from public.business_reviews where location_id=$1`,
+        [next],
+      ),
+    );
+    await db.query("delete from public.organizations where id=$1", [other]);
+    for (const user of [stranger, owner, operator])
+      await expect(
+        as("authenticated", user, () => rows("select * from public.business_holds")),
+      ).rejects.toThrow(/permission denied/);
+    expect(await decide(replacement, "verify", "NC-98765")).toMatchObject({ status: "denied" });
+    await db.exec("update public.business_holds set expires_at=now()-interval '1 second'");
+    await as("service_role", null, () => db.query("select public.drop_spent_contacts()"));
+    expect(await rows("select * from public.business_holds")).toEqual([]);
+    expect(await decide(replacement, "verify", "NC-98765")).toMatchObject({ status: "verified" });
+    for (const category of [
+      null,
+      "Unfamiliar",
+      "Cafe or retail",
+      "Veterinary clinic",
+      "Childcare",
+      "Insurance",
+      "Tax",
+      "Funeral",
+      "Shelter",
+      "Substance-use treatment",
+      "Financial advice",
+    ]) {
+      await db.query("update public.locations set primary_category=$1 where id=$2", [
+        category,
+        replacement,
+      ]);
+      expect(await decide(replacement, "verify")).toBeNull();
+      expect((await review(replacement, owner))?.status).toBe(
+        [null, "Unfamiliar", "Cafe or retail"].includes(category) ? "needs_review" : "denied",
+      );
+    }
+    await db.query("delete from public.locations where id=$1", [replacement]);
+  });
+
   it("are a counted allowance that no plan includes, and a kind of connection that needs it", async () => {
     expect(
       await rows("select counted from public.allowance_kinds where key = 'review_requests'"),

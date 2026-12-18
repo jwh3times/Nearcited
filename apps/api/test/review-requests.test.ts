@@ -152,6 +152,44 @@ beforeEach(() => {
   } as unknown as Env;
 });
 
+it("lets only the operator verify a business without enabling live requests", async () => {
+  const { location } = await withLocation();
+  const path = `/locations/${location.id}/business-review`;
+  const read = async (user: string) =>
+    (await call(user, "GET", path)).json() as Promise<{ status: string; revision: string }>;
+  expect((await call(carol, "GET", path)).status).toBe(404);
+  expect(await read(bob)).toEqual({ status: "needs_review" });
+  const submit = (user: string, body: object) => call(user, "PUT", `/operator${path}`, body);
+  const proof = {
+    revision: (await read(erin)).revision,
+    outcome: "verify",
+    business_ref: "NC-12345",
+    legal_name: "Example LLC",
+    postal_address: "1 Example Road",
+    business_email: "office@example.com",
+    reply_email: "reply@example.com",
+    control: "listing",
+    identity_confirmed: true,
+    authority_confirmed: true,
+    address_authorized: true,
+    mailboxes_confirmed: true,
+  };
+  for (const user of [alice, bob, carol, dave])
+    expect((await submit(user, proof)).status).toBe(404);
+  expect((await submit(erin, { ...proof, address_authorized: false })).status).toBe(422);
+  expect((await submit(erin, proof)).status).toBe(200);
+  expect(await read(alice)).toEqual({ status: "verified" });
+  expect((await submit(erin, proof)).status).toBe(409);
+  env.PROVIDER_MODE = "live";
+  expect(
+    await (await call(alice, "GET", `/locations/${location.id}/review-requests`)).json(),
+  ).toMatchObject({ barred: "disabled" });
+  expect((await call(alice, "POST", `/locations/${location.id}/review-requests`, {})).status).toBe(
+    422,
+  );
+  expect(db.reviewRequests).toHaveLength(0);
+});
+
 describe("turning review requests on", () => {
   it("keeps live receipt routing disabled even with an allowance and existing settings", async () => {
     const { location } = await withLocation();
