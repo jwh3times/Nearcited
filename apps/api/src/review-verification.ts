@@ -103,9 +103,12 @@ export class SampleVerification {
     const expected = this.challenges.get(network);
     this.challenges.delete(network);
     if (expected && expected.answer === answer) return { volume };
-    const [a = 0, b = 0] = crypto.getRandomValues(new Uint8Array(2));
-    this.challenges.set(network, { answer: String(a + b), until: now + 2 * MINUTE });
-    return { volume, puzzle: `What is ${a} plus ${b}?` };
+    const pair = new Uint8Array(2);
+    do {
+      crypto.getRandomValues(pair);
+    } while (pair[0] === pair[1]);
+    this.challenges.set(network, { answer: String(Math.max(...pair)), until: now + 2 * MINUTE });
+    return { volume, puzzle: `Enter the larger number: ${pair[0]} or ${pair[1]}.` };
   }
   async respond(request: Request, token: string, form: string, offer?: SampleOffer) {
     const today = () =>

@@ -2808,8 +2808,8 @@ works after the offer closes at midnight. A new exercise starts with empty recor
 Codes expire after ten minutes or at local midnight. Each invitation allows five mistakes,
 three sends at least a minute apart and one success. Over a rolling fifteen minutes the
 simulation allows three sends per mailbox, twelve per location and eight per source IP.
-After four sends from one IP it also asks an arithmetic question. These simulation limits
-and the challenge have no effect on deployed traffic.
+After four sends from one IP it asks the customer to enter the larger of two distinct
+numbers. These simulation limits and the challenge have no effect on deployed traffic.
 
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with

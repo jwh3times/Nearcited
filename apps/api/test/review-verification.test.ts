@@ -109,23 +109,27 @@ it("throttles across invitations by mailbox, network and location and challenges
   for (let i = 0; i < 4; i++) await ask("order" + i, "A@example.test", "192.0.2." + i, "store" + i);
   expect(sent).toHaveLength(3);
   const burst = exercise();
+  const comparison = (html: string) => {
+    const match = html.match(/Enter the larger number: (\d+) or (\d+)\./);
+    if (!match) throw new Error("Missing comparison challenge");
+    const a = Number(match[1]);
+    const b = Number(match[2]);
+    expect(a).not.toBe(b);
+    return { smaller: String(Math.min(a, b)), larger: String(Math.max(a, b)) };
+  };
   for (let i = 0; i < 4; i++) await burst.ask("order" + i, i + "@example.test");
   for (let i = 4; i <= 8; i++) {
     const token = "burst" + i;
     const address = i + "@example.test";
     const next = await burst.ask(token, address);
     expect(burst.sent).toHaveLength(i);
-    const puzzle = next.html.match(/What is (\d+) plus (\d+)\?/);
-    if (i === 8) expect(puzzle).toBeNull();
+    if (i === 8) expect(next.html).not.toContain('name="challenge"');
     else {
-      expect(puzzle).toBeTruthy();
-      await burst.ask(
-        token,
-        address,
-        undefined,
-        undefined,
-        String(Number(puzzle?.[1]) + Number(puzzle?.[2])),
-      );
+      const wrong = comparison(next.html).smaller;
+      const retry = await burst.ask(token, address, undefined, undefined, wrong);
+      expect(burst.sent).toHaveLength(i);
+      await burst.ask(token, address, undefined, undefined, comparison(retry.html).larger);
+      expect(burst.sent).toHaveLength(i + 1);
     }
   }
   expect(burst.sent).toHaveLength(8);
