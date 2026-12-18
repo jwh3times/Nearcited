@@ -798,7 +798,7 @@ The migrations in `supabase/migrations/` define everything. An organization bein
 
 | Table | Holds |
 | --- | --- |
-| `organizations` | The tenant. Every other row belongs to one. Holds its usage limits (locations, active prompts per location, manual scans a calendar month) and its plan settings (which plan it is on, whether a report is emailed, how many days apart it is scanned, on which surfaces, which of them on a stronger model (`stronger_surfaces`), and its allowances). |
+| `organizations` | The tenant. Holds its usage limits (locations, active prompts per location, manual scans a calendar month) and its plan settings (which plan it is on, whether a report is emailed, how many days apart it is scanned, on which surfaces, which of them on a stronger model (`stronger_surfaces`), and its allowances). |
 | `terms_acceptances` | Each owner’s accepted versions and timestamps. Account settings links to the dated terms. |
 | `platform_roles` | What an account is to the product as a whole (`operator` or `test`). A user reads only their own row, the operator reads all; rows are written with the secret key. An organization made by a `test` account is flagged `is_test` and scans on generated data. |
 | `memberships` | Which users belong to an organization, as `owner`, `admin` or `member`. No API role writes it: it changes only through the invitation functions, which keep the organization an owner. |

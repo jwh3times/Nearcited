@@ -39,8 +39,8 @@ Everything below is the main one.
   connection that is due (`enqueueDueSyncs`). It also lapses the proposals that waited fourteen
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
   (`drop_expired_seen()`), deletes the customer contacts held seven days with nobody confirming
-  their sender (`drop_expired_held_contacts()`) and those no longer needed
-  (`drop_spent_contacts()`; see "Connections"), and tells each organization's
+  their sender (`drop_expired_held_contacts()`), removes spent contacts and expired business
+  holds (`drop_spent_contacts()`, see "Connections"), and tells each organization's
   owners what was done and what is newly waiting (`sendActionNotices`; see "Actions"). It also starts the removal of each connection that
   has been paused for thirty days, an answer subdomain for 120 (`expirePausedConnections`) and reminds, once, the owners and
   admins of each they were told a week ago had broken and that still is
@@ -2882,6 +2882,8 @@ separately before publication.
 | Request routing, diagnostics and abuse prevention | Cloudflare and authorized operators can see request metadata, including URLs, IP and time | Log and failed queue expiry require review | Compare both Workers’ observability settings and redacted request traces with retention settings |
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
+| Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see only the status | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
+| Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
