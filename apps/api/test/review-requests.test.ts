@@ -211,6 +211,8 @@ it("resumes owner setup without enabling delivery or exposing verification evide
         control: "listing",
         identity_confirmed: true,
         authority_confirmed: true,
+        // Match the operator UI so the legacy authority check cannot mask a missing owner check.
+        all_owners_confirmed: true,
         address_authorized: true,
         mailboxes_confirmed: true,
       })
