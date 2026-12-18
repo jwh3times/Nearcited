@@ -57,6 +57,7 @@ import {
   isConfidentialCategory,
   LONGEST_PATH,
   MERCHANT_SAMPLE_CODE,
+  type MerchantRenewal,
   type MerchantSetup,
   MOST_INVITATIONS_LISTED,
   MOST_INVITATIONS_WAITING,
@@ -118,7 +119,13 @@ export interface MemoryDb {
   verifiedContacts: Map<string, Extract<BusinessDecision, { outcome: "verify" }>>;
   businessReviews: Map<
     string,
-    { facts: string; revision: string; key: string; status: BusinessReview["status"] }
+    {
+      facts: string;
+      revision: string;
+      key: string;
+      status: BusinessReview["status"];
+      reviewed_at: string;
+    }
   >;
   locations: StoredLocation[];
   queries: TrackedQuery[];
@@ -1054,6 +1061,60 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       };
     },
 
+    async merchantRenewal(id) {
+      const l = readableLocation(id);
+      if (!l || isOperator || (userId && !ownsOrg(l.organization_id))) return null;
+      const review = db.businessReviews.get(id);
+      const result: MerchantRenewal = {
+        state: "unstarted",
+        reviewed_at: null,
+        accepted_at: null,
+        tested_at: null,
+        due_at: null,
+        notice: false,
+      };
+      if (!review) return result;
+      result.reviewed_at = review.reviewed_at;
+      const status = (await this.businessReview(id))?.status;
+      const owners = db.memberships.filter(
+        (m) => m.organization_id === l.organization_id && m.role === "owner",
+      );
+      if (status === "denied") return { ...result, state: "restricted", notice: true };
+      if (
+        status !== "verified" ||
+        !owners.length ||
+        (owners.length > 1 && !db.verifiedContacts.get(review.revision)?.all_owners_confirmed)
+      )
+        return { ...result, state: "review", notice: true };
+      const setups = owners
+        .filter((m) => !userId || userId === m.user_id)
+        .map((m) => db.merchantSetups.get(review.revision + m.user_id));
+      const setup = setups.find((s) => s?.tested_at) ?? setups.find(Boolean);
+      result.accepted_at = setup?.accepted_at ?? null;
+      result.tested_at = setup?.tested_at ?? null;
+      const due = new Date(
+        Math.min(
+          Date.parse(review.reviewed_at),
+          Date.parse(result.accepted_at ?? review.reviewed_at),
+        ),
+      );
+      const month = due.getUTCMonth();
+      due.setUTCFullYear(due.getUTCFullYear() + 1);
+      if (due.getUTCMonth() !== month) due.setUTCDate(0);
+      result.due_at = due.toISOString();
+      const remaining = due.getTime() - Date.parse(nowIso());
+      result.state =
+        remaining <= 0
+          ? "expired"
+          : setup && setup.version !== "2026-12-17"
+            ? "agreement"
+            : result.tested_at && result.accepted_at
+              ? "current"
+              : "setup";
+      result.notice = remaining <= 30 * 86400000 || result.state === "agreement";
+      return result;
+    },
+
     async merchantSetup(id, change) {
       const l = readableLocation(id);
       const review = db.businessReviews.get(id);
@@ -1090,6 +1151,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         accepted_at: null,
         tested_at: null,
       };
+      if ((await this.merchantRenewal(id))?.state === "expired")
+        return change ? null : { ...setup, step: "renew" };
       if (!change) return setup;
       if (
         change.review_id !== setup.review_id ||
@@ -1113,7 +1176,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           setup.step = "agreement";
           break;
         case "agreement":
-          setup.accepted_at = new Date().toISOString();
+          setup.accepted_at = nowIso();
           setup.step = "preview";
           break;
         case "preview":
@@ -1121,7 +1184,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           break;
         case "test":
           if (change.code !== MERCHANT_SAMPLE_CODE) return null;
-          setup.tested_at = new Date().toISOString();
+          setup.tested_at = nowIso();
           setup.step = "pending";
       }
       db.merchantSetups.set(key, setup);
@@ -1194,7 +1257,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               : "verified";
         const token = crypto.randomUUID();
         if (decision.outcome === "verify") db.verifiedContacts.set(token, decision);
-        db.businessReviews.set(id, { facts, revision: token, key, status });
+        db.businessReviews.set(id, { facts, revision: token, key, status, reviewed_at: nowIso() });
         revision = revision.slice(0, 64) + token;
       }
       return isOperator ? { status, category, revision } : { status };

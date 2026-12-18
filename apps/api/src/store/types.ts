@@ -43,6 +43,7 @@ import type {
   Member,
   MemberRole,
   MerchantChange,
+  MerchantRenewal,
   MerchantSetup,
   MyInvitation,
   OperatorAudit,
@@ -556,6 +557,8 @@ export interface Store {
   ownerTerms(id: string, acceptVersion?: string): Promise<OwnerTerms | null>;
   /** Verified owners only. No step enables delivery. */
   merchantSetup(locationId: string, change?: MerchantChange): Promise<MerchantSetup | null>;
+  /** The caller's own renewal, or the location's prerequisites for the worker. */
+  merchantRenewal(locationId: string): Promise<MerchantRenewal | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**

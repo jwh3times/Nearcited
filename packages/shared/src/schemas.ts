@@ -318,6 +318,17 @@ export const MerchantSetupSchema = merchantBase.extend({
 });
 export type MerchantSetup = z.infer<typeof MerchantSetupSchema>;
 
+/** Currency of review prerequisites only. Never an authorization to send. */
+export const MerchantRenewalSchema = z.object({
+  state: z.enum(["unstarted", "review", "restricted", "expired", "agreement", "setup", "current"]),
+  reviewed_at: z.string().nullable(),
+  accepted_at: z.string().nullable(),
+  tested_at: z.string().nullable(),
+  due_at: z.string().nullable(),
+  notice: z.boolean(),
+});
+export type MerchantRenewal = z.infer<typeof MerchantRenewalSchema>;
+
 export const TrackedQuerySchema = z.object({
   id: Id,
   location_id: Id,

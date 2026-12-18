@@ -187,6 +187,71 @@ afterEach(() => {
 });
 
 describe("a review request", () => {
+  it("checks renewal before proposing and again at dispatch without losing opt-outs", async () => {
+    const { location, settings, organization } = await joes();
+    const id = location.id;
+    const operator = crypto.randomUUID();
+    db.operators.add(operator);
+    const desk = memoryStore(db, operator);
+    const merchant = memoryStore(db, alice);
+    const deps = { store: worker(), asking: await asking() };
+    const contacts = {
+      reply_email: "owner@joespizza.com",
+      postal_address: "1 Sample St, Raleigh NC 27601",
+    };
+    const verify = async () => {
+      const revision = (await desk.businessReview(id))?.revision ?? "";
+      await desk.businessReview(id, {
+        revision,
+        outcome: "verify",
+        business_ref: "NC-11234",
+        legal_name: "Example LLC",
+        control: "listing",
+        identity_confirmed: true,
+        authority_confirmed: true,
+        address_authorized: true,
+        mailboxes_confirmed: true,
+        business_email: "info@example.com",
+        ...contacts,
+      });
+      const setup = await merchant.merchantSetup(id);
+      if (!setup) throw new Error("Expected an owner setup");
+      const base = { review_id: setup.review_id, version: setup.version };
+      await merchant.merchantSetup(id, { ...base, step: "contacts", ...contacts });
+      await merchant.merchantSetup(id, {
+        ...base,
+        step: "destination",
+        url: "https://g.page/r/joes-pizza/review",
+      });
+      await merchant.merchantSetup(id, { ...base, step: "agreement", accepted: true });
+      await merchant.merchantSetup(id, { ...base, step: "preview", approved: true });
+      expect(
+        await merchant.merchantSetup(id, { ...base, step: "test", code: "482615" }),
+      ).toMatchObject({ step: "pending" });
+    };
+    db.now = "2025-11-04T15:00:00.000Z";
+    await verify();
+    db.now = "2026-11-04T03:31:00.000Z";
+    await receipt(settings.receipt_address, id, "Jane Doe <jane@example.org>");
+    expect(await proposeReviewRequests(deps)).toBe(1);
+    const proposal = (await actionsOf(id)).waiting[0]?.id ?? "";
+    expect((await call(bob, "POST", `/actions/${proposal}/approve`, {})).status).toBe(200);
+    db.now = "2026-11-04T15:00:00.000Z";
+    expect(await carryOutAction(proposal, { ...deps, key: null, now: new Date(db.now) })).toBe(
+      "failed",
+    );
+    expect(sent).toHaveLength(0);
+    await receipt(settings.receipt_address, id, "Pat <pat@example.org>");
+    expect(await proposeReviewRequests(deps)).toBe(0);
+    const fingerprint = await deps.asking.keys.fingerprint("jane@example.org");
+    await deps.store.optOutAddress(organization.id, fingerprint);
+    await verify();
+    expect(await deps.store.getAskingRecord(organization.id, fingerprint)).toMatchObject({
+      opted_out: true,
+    });
+    expect(await proposeReviewRequests(deps)).toBe(1);
+  });
+
   it("is proposed for each ready customer, in the wording the owner approved", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "Jane Doe <jane@example.org>");

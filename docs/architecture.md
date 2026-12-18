@@ -2762,6 +2762,19 @@ Annual re-verification, a new decision or a changed time zone requires fresh app
 For material agreement or preview changes, bump the version in the shared schema and a
 new migration together. Earlier receipts remain with the review until organization deletion.
 
+**Renewal.** `GET /api/locations/:locationId/merchant-renewal` reads the owner's
+`merchant_renewal()` result. Location tabs show an in-app notice starting 30 days before
+the earlier UTC anniversary of verification or acceptance. At that instant setup pauses
+until a fresh decision covers identity, category, reply mailbox and postal address, and
+the owner repeats setup. An outdated agreement version requires fresh acceptance.
+The database supplies the clock and actor. The worker checks completed setup by a current
+owner. A restriction takes precedence over renewal. No renewal changes a privacy choice.
+
+`merchantPrerequisitesCurrent` checks before proposing a simulated request and again
+before carrying it out. A later approval cannot validate an older proposal. Only legacy
+simulations with no business review history can skip setup. There is no live invitation
+issuer or dispatch permission. The check alone never authorizes either.
+
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
 the approved basis and finite expiry. No approval is assumed. An expired hold stops matching

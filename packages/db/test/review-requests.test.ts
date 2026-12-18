@@ -217,8 +217,58 @@ describe("review requests", () => {
       step: "pending",
       tested_at: expect.any(String),
     });
+    const renewal = (user: string | null) =>
+      as(
+        user ? "authenticated" : "service_role",
+        user,
+        async () =>
+          (
+            await rows<{ value: { state: string; due_at: string } | null }>(
+              "select public.merchant_renewal($1) value",
+              [loc],
+            )
+          )[0]?.value,
+      );
+    for (const user of [stranger, member, admin, operator]) expect(await renewal(user)).toBeNull();
+    expect(await renewal(owner)).toMatchObject({ state: "current", notice: false });
+    expect(await renewal(null)).toMatchObject({ state: "current" });
+    const at = async (clock: string) =>
+      (
+        await rows<{ state: string }>(
+          "select public.merchant_renewal_at($1,$2,$3)->>'state' as state",
+          [loc, owner, clock],
+        )
+      )[0]?.state;
+    const due = (await renewal(owner))?.due_at ?? "";
+    expect(await at(new Date(Date.parse(due) - 1).toISOString())).toBe("current");
+    expect(await at(due)).toBe("expired");
+    await expect(as("authenticated", owner, () => at(due))).rejects.toThrow(/permission denied/);
+    await db.query(
+      "update public.merchant_setups set accepted_at=now()-interval '1 year' where review_id=$1",
+      [base.review_id],
+    );
+    expect(await renewal(null)).toMatchObject({ state: "expired", notice: true });
+    expect(await setup(owner)).toMatchObject({ step: "renew" });
+    await db.query(
+      "update public.merchant_setups set accepted_at=now(), version='previous' where review_id=$1",
+      [base.review_id],
+    );
+    expect(await renewal(owner)).toMatchObject({ state: "agreement", notice: true });
+    await db.query("update public.merchant_setups set version=$2 where review_id=$1", [
+      base.review_id,
+      base.version,
+    ]);
+    await db.query(
+      "insert into public.business_holds select business_key,'separate hold',now()+interval '1 day' from public.business_reviews where id=$1",
+      [base.review_id],
+    );
+    expect(await renewal(owner)).toMatchObject({ state: "restricted" });
+    expect(await renewal(null)).toMatchObject({ state: "restricted" });
+    await db.query("delete from public.business_holds where authority='separate hold'");
+
     await db.query("update public.locations set time_zone='America/Chicago' where id=$1", [loc]);
     await db.query("update public.locations set time_zone='America/New_York' where id=$1", [loc]);
+    expect(await renewal(owner)).toMatchObject({ state: "review", notice: true });
     expect(await setup(owner)).toBeNull();
     await db.query(
       "update public.memberships set role='owner' where organization_id=$1 and user_id=$2",
@@ -240,6 +290,12 @@ describe("review requests", () => {
       tested_at: null,
     });
     expect(await setup(owner, contacts)).toBeNull();
+    expect(await renewal(owner)).toMatchObject({ state: "setup" });
+    expect(
+      await rows("select accepted_at from public.merchant_setups where review_id=$1", [
+        base.review_id,
+      ]),
+    ).toHaveLength(1);
     await db.query(
       "update public.business_reviews set reviewed_at=now()-interval '1 year' where location_id=$1",
       [loc],

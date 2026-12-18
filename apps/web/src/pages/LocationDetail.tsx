@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "react-router";
 import { Actions } from "../components/Actions";
 import { AnswersTab } from "../components/AnswersTab";
 import { LocationHeader, LocationTabs } from "../components/LocationHeader";
+import { RenewalNotice } from "../components/MerchantOnboarding";
 import { OverviewTab } from "../components/OverviewTab";
 import { PromptsTab } from "../components/PromptsTab";
 import { SettingsTab } from "../components/SettingsTab";
@@ -115,6 +116,12 @@ export function LocationDetail() {
         readOnly={readOnly}
         onScanStarted={refresh}
       />
+      {!readOnly && (
+        <RenewalNotice
+          id={location.id}
+          onSettings={tab === "settings" ? undefined : openSettings}
+        />
+      )}
       <LocationTabs
         ref={tabbar}
         tabs={tabs}
