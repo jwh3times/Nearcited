@@ -182,9 +182,10 @@ names; the companion's name or locator, and any reference to a private issue; ke
 
 ## Drift probes
 
-- Routes: `grep -rE '\b(app|[a-z][A-Za-z]*Routes)\.(get|post|patch|put|delete)\('` over
+- Routes: `grep -rE '\b(app|[a-z][A-Za-z]*Routes)\.(get|post|patch|put|delete|on)\('` over
   `apps/api/src/app.ts`, `apps/api/src/found.ts`, `apps/api/src/routes/` and any other file a
-  `.route(` line in `app.ts` mounts — one README API-table row per match and one match per row.
+  `.route(` line in `app.ts` mounts — one README API-table row per method and path, counting
+  each method in an `.on(...)` call separately.
   It matches the call, so a route whose path is on the next line counts. A router mounted under
   a name the pattern misses adds its name to the pattern
 - Environment: the `Env` interface in `apps/api/src/env.ts` against README Configuration and

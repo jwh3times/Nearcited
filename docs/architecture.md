@@ -2791,8 +2791,9 @@ link qualifies. The permanent print code still goes to the form itself.
 
 The anonymous `open_review_link` function returns the unchanged form and whether
 the original local day has ended. For a current, eligible test business it also returns
-the name, location ID, zone and transaction day for a simulation. Without a zone the email window is closed. Copies and
-retries never refresh that window. The public page has no script, tracking, input or
+the name, location ID, zone and transaction day for a simulation. Without a zone the
+email window is closed. Copies and retries never refresh that window. The deployed
+page has no script, tracking, input or
 send action. Email stays unavailable even before midnight. Removing the listing or
 closing the account disables the invitation. Deleting the location deletes the records.
 
@@ -2801,7 +2802,8 @@ rejects POST before parsing the form. In a simulation the customer declares elig
 and requests one email, then proves control of an @example.test mailbox through a fake
 outbox. The simulation discards the readable address immediately. It keeps keyed hashes
 and consent and cancellation records in memory for one exercise. No code schedules delivery
-or reserves capacity. A new exercise starts with empty records.
+or reserves capacity. Verification issues a separate cancellation receipt that still
+works after the offer closes at midnight. A new exercise starts with empty records.
 
 Codes expire after ten minutes or at local midnight. Each invitation allows five mistakes,
 three sends at least a minute apart and one success. Over a rolling fifteen minutes the
