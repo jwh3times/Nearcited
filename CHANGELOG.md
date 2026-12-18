@@ -14,6 +14,17 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [2.1.0] - 2026-12-17
+
+### Added
+
+- Members can see the business verification status in each location's Settings. Only the
+  operator can review identity evidence and record a decision. Verification leaves automated
+  review requests disabled. Permitted direct review links remain available.
+- Changes to ownership, business details, listings or the reply mailbox require a fresh review.
+  A conflicting claim to the same business pauses approval. Opening another account cannot
+  bypass a recorded restriction or reveal the previous account's evidence.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added
@@ -1585,7 +1596,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...v2.0.0
 [1.8.0]: https://github.com/jwh3times/Nearcited/compare/v1.7.123...v1.8.0
 [1.7.123]: https://github.com/jwh3times/Nearcited/compare/v1.7.122...v1.7.123
