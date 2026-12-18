@@ -244,6 +244,7 @@ it("resumes owner setup without enabling delivery or exposing verification evide
   const renewal = async (user: string) =>
     (await call(user, "GET", `/locations/${location.id}/merchant-renewal`)).json();
   expect(await renewal(bob)).toBeNull();
+  expect((await call(carol, "GET", `/locations/${location.id}/merchant-renewal`)).status).toBe(404);
   expect(await renewal(alice)).toMatchObject({
     state: "current",
     notice: false,

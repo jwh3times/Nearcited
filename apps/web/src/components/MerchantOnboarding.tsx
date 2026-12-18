@@ -41,7 +41,9 @@ export function RenewalNotice({
           ? "Annual verification expired"
           : data.state === "review"
             ? "Business details need review"
-            : "Annual verification due soon";
+            : data.state === "setup"
+              ? "Finish automated review setup"
+              : "Annual verification due soon";
   return (
     <section className="card set-card" aria-label="Review request renewal">
       <h2 className="set-title" role="alert">
@@ -51,6 +53,10 @@ export function RenewalNotice({
         <p>Contact support about the restriction. Repeating setup cannot lift it.</p>
       ) : data.state === "agreement" ? (
         <p>Review the updated terms and accept the new version in Settings.</p>
+      ) : data.state === "setup" ? (
+        <p>
+          Resume setup in Settings to complete the remaining contact, agreement and preview checks.
+        </p>
       ) : (
         <p>
           Ask for a new review of your business identity, category, reply mailbox and postal

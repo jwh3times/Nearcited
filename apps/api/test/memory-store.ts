@@ -57,6 +57,7 @@ import {
   isConfidentialCategory,
   LONGEST_PATH,
   MERCHANT_SAMPLE_CODE,
+  MERCHANT_VERSION,
   type MerchantRenewal,
   type MerchantSetup,
   MOST_INVITATIONS_LISTED,
@@ -1089,7 +1090,11 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const setups = owners
         .filter((m) => !userId || userId === m.user_id)
         .map((m) => db.merchantSetups.get(review.revision + m.user_id));
-      const setup = setups.find((s) => s?.tested_at) ?? setups.find(Boolean);
+      const setup =
+        setups
+          .filter((s) => s?.tested_at && s.version === MERCHANT_VERSION)
+          .sort((a, b) => (a?.tested_at ?? "").localeCompare(b?.tested_at ?? ""))[0] ??
+        setups.find(Boolean);
       result.accepted_at = setup?.accepted_at ?? null;
       result.tested_at = setup?.tested_at ?? null;
       const due = new Date(
@@ -1106,12 +1111,15 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       result.state =
         remaining <= 0
           ? "expired"
-          : setup && setup.version !== "2026-12-17"
+          : setup && setup.version !== MERCHANT_VERSION
             ? "agreement"
             : result.tested_at && result.accepted_at
               ? "current"
               : "setup";
-      result.notice = remaining <= 30 * 86400000 || result.state === "agreement";
+      result.notice =
+        remaining <= 30 * 86400000 ||
+        result.state === "agreement" ||
+        (userId !== null && result.state === "setup");
       return result;
     },
 
@@ -1140,7 +1148,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const key = review.revision + userId;
       const setup: MerchantSetup = db.merchantSetups.get(key) ?? {
         review_id: review.revision,
-        version: "2026-12-17",
+        version: MERCHANT_VERSION,
         step: "contacts",
         business: l.name,
         zone: l.time_zone,

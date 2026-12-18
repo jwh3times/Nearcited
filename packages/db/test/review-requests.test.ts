@@ -279,6 +279,19 @@ describe("review requests", () => {
     expect(await setup(owner)).toBeNull();
     await verify(true);
     expect(await setup(admin)).toMatchObject({ step: "contacts" });
+    expect(await renewal(owner)).toMatchObject({ state: "setup", notice: true });
+    for (const user of [owner, admin]) {
+      const review_id = (await setup(user))?.review_id;
+      await setup(user, { ...contacts, review_id });
+      expect(await renewal(user)).toMatchObject({ state: "setup", notice: true });
+      await setup(user, { ...destination, review_id });
+      await setup(user, { ...agreement, review_id });
+      await setup(user, { ...base, review_id, step: "preview", approved: true });
+      await setup(user, { ...base, review_id, step: "test", code: "482615" });
+      expect(await renewal(user)).toMatchObject({ state: "current", notice: false });
+    }
+    const first = await renewal(owner);
+    expect(await renewal(null)).toEqual(first);
     await db.query(
       "update public.memberships set role='admin' where organization_id=$1 and user_id=$2",
       [merchant, admin],

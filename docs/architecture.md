@@ -2760,7 +2760,8 @@ Activation stays pending even after a successful test.
 `merchant_setups` records step timestamps by business review, owner and version.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
 For material agreement or preview changes, bump the version in the shared schema and a
-new migration together. Earlier receipts remain with the review until organization deletion.
+new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
+Earlier receipts remain with the review until organization deletion.
 
 **Renewal.** `GET /api/locations/:locationId/merchant-renewal` reads the owner's
 `merchant_renewal()` result. Location tabs show an in-app notice starting 30 days before
@@ -2768,7 +2769,9 @@ the earlier UTC anniversary of verification or acceptance. At that instant setup
 until a fresh decision covers identity, category, reply mailbox and postal address, and
 the owner repeats setup. An outdated agreement version requires fresh acceptance.
 The database supplies the clock and actor. The worker checks completed setup by a current
-owner. A restriction takes precedence over renewal. No renewal changes a privacy choice.
+owner and uses the earliest still-current approval if several owners finish. The notice
+stays visible until setup is complete. A restriction takes precedence over renewal.
+No renewal changes a privacy choice.
 
 `merchantPrerequisitesCurrent` checks before proposing a simulated request and again
 before carrying it out. A later approval cannot validate an older proposal. Only legacy

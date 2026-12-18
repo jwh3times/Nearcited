@@ -291,7 +291,8 @@ export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
 
 // Change this and the database version together for material agreement or preview edits.
 export const MERCHANT_SAMPLE_CODE = "482615";
-const merchantBase = z.object({ review_id: z.uuid(), version: z.literal("2026-12-17") });
+export const MERCHANT_VERSION = "2026-12-17";
+const merchantBase = z.object({ review_id: z.uuid(), version: z.literal(MERCHANT_VERSION) });
 export const MerchantChangeSchema = z.discriminatedUnion("step", [
   merchantBase
     .extend({
