@@ -137,6 +137,14 @@ describe("review requests", () => {
     const missing = await locationOf(org, { google: false });
     expect(await issue(owner, key, missing)).toBeNull();
     await db.query("delete from public.locations where id=$1", [missing]);
+    const noZone = await locationOf(org, { zone: null as unknown as string });
+    const direct = "https://search.google.com/local/writereview?placeid=ChIJ123";
+    await db.query("update public.listings set url=$1 where location_id=$2", [direct, noZone]);
+    const noClock = await issue(member, key, noZone);
+    expect(
+      await as("anon", null, () => rows("select public.open_review_link($1) as link", [noClock])),
+    ).toEqual([{ link: { form: direct, expired: false } }]);
+    await db.query("delete from public.locations where id=$1", [noZone]);
     const token = await issue(member, key);
     expect(token).toBeTruthy();
     expect(token).not.toBe(key);
@@ -288,6 +296,16 @@ describe("review requests", () => {
     for (const user of [stranger, member, admin, operator]) expect(await renewal(user)).toBeNull();
     expect(await renewal(owner)).toMatchObject({ state: "current", notice: false });
     expect(await renewal(null)).toMatchObject({ state: "current" });
+    const binding = async () => {
+      const [result] = await as("authenticated", member, () =>
+        rows<{ issued: string }>("select public.issue_review_link($1,$2) issued", [
+          loc,
+          crypto.randomUUID(),
+        ]),
+      );
+      return rows("select review_id from public.review_links where token=$1", [result?.issued]);
+    };
+    expect(await binding()).toEqual([{ review_id: base.review_id }]);
     const at = async (clock: string) =>
       (
         await rows<{ state: string }>(
@@ -304,6 +322,7 @@ describe("review requests", () => {
       [base.review_id],
     );
     expect(await renewal(null)).toMatchObject({ state: "expired", notice: true });
+    expect(await binding()).toEqual([{ review_id: null }]);
     expect(await setup(owner)).toMatchObject({ step: "renew" });
     await db.query(
       "update public.merchant_setups set accepted_at=now(), version='previous' where review_id=$1",

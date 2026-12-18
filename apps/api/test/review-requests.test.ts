@@ -92,6 +92,23 @@ it("keeps copied review links direct-only across local midnight without consent 
   expect(db.reviewRequests).toHaveLength(0);
 });
 
+it("withdraws direct invitations on deletion or closure and handles unknown local time", async () => {
+  const { location, organization } = await withLocation({ details: { time_zone: null } });
+  const staff = memoryStore(db, bob);
+  const token = await staff.issueReviewLink(location.id, crypto.randomUUID());
+  const path = `/review-links/${token}`;
+  expect(await (await call(null, "GET", path)).text()).toContain("Email is unavailable");
+  const owner = memoryStore(db, alice);
+  const another = await owner.createLocation(organization.id, { ...location, name: "Another" });
+  await owner.setListing(another.id, "google.com", GOOGLE);
+  const second = await staff.issueReviewLink(another.id, crypto.randomUUID());
+  expect(second).toBeTruthy();
+  await owner.deleteLocation(another.id);
+  expect((await call(null, "GET", `/review-links/${second}`)).status).toBe(404);
+  await owner.requestClosing(organization.id, organization.name);
+  expect((await call(null, "GET", path)).status).toBe(404);
+});
+
 const worker = () => memoryStore(db, null);
 
 /**

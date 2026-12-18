@@ -716,7 +716,9 @@ from counts the product holds; nothing a model wrote is in one.
   there. The table holds to the same form (https, 500 characters, a site name in lower case) and to at most 50
   listings for a location (`NC015`, a `limit` error, so 409 `limit_reached`), since the site is
   whatever the caller names. The product never looks for a listing, so a member who gives a wrong
-  address, or a link that is not Google's review link but is on one of its names, is believed.
+  address can still save it. For Google, `isGoogleReviewForm` narrows what the task can
+  turn into a request, permanent code or transaction invitation to the two direct form
+  formats listed in the README. It cannot verify which business a form belongs to.
 - **Who reads and writes.** `listings` has a `select` policy for whoever can read the location and
   one for the operator, and no write grant for any API role. A request writes only through
   `set_listing()` and `remove_listing()`, security-definer functions that answer a member of the

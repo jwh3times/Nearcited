@@ -1,4 +1,4 @@
-import { isGoogleReviewForm, type Location, requestToSend, type Task } from "@nearcited/shared";
+import { type Location, requestToSend, type Task } from "@nearcited/shared";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -29,7 +29,7 @@ export function TaskAsking({ task, location }: TaskAskingProps) {
 
   return (
     <>
-      {!readOnly && given.site === "google.com" && isGoogleReviewForm(given.link) && (
+      {!readOnly && given.site === "google.com" && (
         <TransactionLink key={location.id + given.link} id={location.id} />
       )}
       <div className="paste-block">

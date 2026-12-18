@@ -132,6 +132,9 @@ Copy), with a link to the page of Google's help that has them. What is pasted is
 and is what a customer is sent; nothing is built from the place ID a location holds. It must be an
 address on `g.page` or on `google.com`, not a front page, not a Google search address and not a page
 only the business's owner can open, and the refusal says where the link is.
+The task offers a request, invitation and printable code only for direct Google forms
+of the shape `https://g.page/r/…/review` or `https://search.google.com/local/writereview?placeid=…`.
+For other saved Google addresses, replace the link with a direct form to see those controls.
 
 Once the task holds the link to send, it also shows a **request to send**: a short message to copy
 that thanks a customer for choosing the business, asks them to review it on the site by its name

@@ -1,4 +1,10 @@
-import { type Asking, type Location, siteName, type Task } from "@nearcited/shared";
+import {
+  type Asking,
+  isGoogleReviewForm,
+  type Location,
+  siteName,
+  type Task,
+} from "@nearcited/shared";
 import { sentLink } from "./listings";
 
 /**
@@ -12,6 +18,7 @@ export function asking(
 ): Asking | null {
   if (!task.listing) return null;
   const link = sentLink(task.listing);
+  if (link && task.listing.site === "google.com" && !isGoogleReviewForm(link)) return null;
   return link === null ? null : { business: location.name, site: task.listing.site, link };
 }
 

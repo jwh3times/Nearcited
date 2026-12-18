@@ -102,6 +102,15 @@ describe("what the card for a site is made from", () => {
     });
   });
 
+  it("prints only direct Google review forms", () => {
+    const card = (url: string) =>
+      cardFor([{ listing: { site: "google.com", url, review_url: null } }], location, "google.com");
+    expect(card("https://www.google.com/url?q=other")).toBeNull();
+    expect(card("https://g.page.example.org/r/joes/review")).toBeNull();
+    const direct = "https://search.google.com/local/writereview?placeid=ChIJ123";
+    expect(card(direct)?.link).toBe(direct);
+  });
+
   it("is nothing for a site whose task holds no link yet", () => {
     expect(cardFor(tasks, location, "bbb.org")).toBeNull();
   });
