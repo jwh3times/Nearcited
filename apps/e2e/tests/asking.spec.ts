@@ -188,6 +188,37 @@ test("draws a code that still reads for the longest address a listing may have",
   expect(await readCode(context, await codeOn(card, longest).screenshot())).toBe(longest);
 });
 
+test("shares a completed transaction without changing the permanent Google code", async ({
+  page,
+}) => {
+  await keep("google.com", FROM_GOOGLE);
+  await signIn(page, account, `/locations/${locationId}`);
+  const task = taskFor(page, "Ask your customers for reviews on google.com");
+  await task.getByRole("button", { name: "Create link for a completed transaction" }).click();
+  const link = task.getByRole("link", { name: "Open invitation" });
+  await expect(link).toHaveAttribute("href", /\/api\/review-links\//);
+  const url = (await link.getAttribute("href")) ?? "";
+  await expect(codeOn(task, url)).toBeVisible();
+  await expect(codeOn(task, FROM_GOOGLE)).toBeVisible();
+  await task.getByRole("button", { name: "Next transaction" }).click();
+  await task.getByRole("button", { name: "Create link for a completed transaction" }).click();
+  await expect(link).toBeVisible();
+  await expect(link).not.toHaveAttribute("href", url);
+  await page.goto(url);
+  await expect(
+    page.getByRole("heading", { name: "Would you like to leave a review?" }),
+  ).toBeVisible();
+  await expect(page.getByText(/positive or negative, is optional and has no effect/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Leave a review now" })).toHaveAttribute(
+    "href",
+    FROM_GOOGLE,
+  );
+  await expect(
+    page.getByRole("button", { name: "Email me a review link tomorrow" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+});
+
 test("opens a card to print, which is the card alone on paper", async ({ page, context }) => {
   await keep("google.com", FROM_GOOGLE);
   await signIn(page, account, `/locations/${locationId}`);

@@ -119,6 +119,70 @@ describe("review requests", () => {
     await db.close();
   });
 
+  it("issues one opaque review link per completed transaction and keeps its local day", async () => {
+    const key = crypto.randomUUID();
+    const issue = (user: string, transaction: string, loc = joes) =>
+      as(
+        "authenticated",
+        user,
+        async () =>
+          (
+            await rows<{ token: string | null }>("select public.issue_review_link($1,$2) token", [
+              loc,
+              transaction,
+            ])
+          )[0]?.token,
+      );
+    for (const user of [stranger, operator]) expect(await issue(user, key)).toBeNull();
+    const missing = await locationOf(org, { google: false });
+    expect(await issue(owner, key, missing)).toBeNull();
+    await db.query("delete from public.locations where id=$1", [missing]);
+    const noZone = await locationOf(org, { zone: null as unknown as string });
+    const direct = "https://search.google.com/local/writereview?placeid=ChIJ123";
+    await db.query("update public.listings set url=$1 where location_id=$2", [direct, noZone]);
+    const noClock = await issue(member, key, noZone);
+    expect(
+      await as("anon", null, () => rows("select public.open_review_link($1) as link", [noClock])),
+    ).toEqual([{ link: { form: direct, expired: false } }]);
+    await db.query("delete from public.locations where id=$1", [noZone]);
+    const token = await issue(member, key);
+    expect(token).toBeTruthy();
+    expect(token).not.toBe(key);
+    expect(await issue(owner, key)).toBe(token);
+    expect(await issue(member, crypto.randomUUID())).not.toBe(token);
+    for (const role of ["anon", "authenticated"] as const) {
+      await expect(
+        as(role, stranger, () => rows("select * from public.review_links")),
+      ).rejects.toThrow(/permission denied/);
+    }
+    const open = () =>
+      as("anon", null, () => rows("select public.open_review_link($1) as link", [token]));
+    expect(await open()).toEqual([
+      { link: { form: "https://g.page/r/joes/review", expired: false } },
+    ]);
+    await db.query(
+      "update public.review_links set transaction_day=transaction_day-1 where token=$1",
+      [token],
+    );
+    expect(await issue(member, key)).toBe(token);
+    expect(await open()).toEqual([
+      { link: { form: "https://g.page/r/joes/review", expired: true } },
+    ]);
+    expect(
+      await as("anon", null, () => rows("select public.open_review_link($1) as link", [key])),
+    ).toEqual([{ link: null }]);
+    await db.query(
+      "update public.listings set url='https://www.google.com/url?q=other' where location_id=$1 and site='google.com'",
+      [joes],
+    );
+    expect(await open()).toEqual([{ link: null }]);
+    expect(await issue(member, crypto.randomUUID())).toBeNull();
+    await db.query(
+      "update public.listings set url='https://g.page/r/joes/review' where location_id=$1 and site='google.com'",
+      [joes],
+    );
+  });
+
   const review = (loc: string, user: string, decision?: object) =>
     as(
       "authenticated",
@@ -232,6 +296,16 @@ describe("review requests", () => {
     for (const user of [stranger, member, admin, operator]) expect(await renewal(user)).toBeNull();
     expect(await renewal(owner)).toMatchObject({ state: "current", notice: false });
     expect(await renewal(null)).toMatchObject({ state: "current" });
+    const binding = async () => {
+      const [result] = await as("authenticated", member, () =>
+        rows<{ issued: string }>("select public.issue_review_link($1,$2) issued", [
+          loc,
+          crypto.randomUUID(),
+        ]),
+      );
+      return rows("select review_id from public.review_links where token=$1", [result?.issued]);
+    };
+    expect(await binding()).toEqual([{ review_id: base.review_id }]);
     const at = async (clock: string) =>
       (
         await rows<{ state: string }>(
@@ -248,6 +322,7 @@ describe("review requests", () => {
       [base.review_id],
     );
     expect(await renewal(null)).toMatchObject({ state: "expired", notice: true });
+    expect(await binding()).toEqual([{ review_id: null }]);
     expect(await setup(owner)).toMatchObject({ step: "renew" });
     await db.query(
       "update public.merchant_setups set accepted_at=now(), version='previous' where review_id=$1",

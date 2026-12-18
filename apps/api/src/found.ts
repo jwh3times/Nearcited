@@ -6,6 +6,7 @@ import {
   type FoundMessage,
   FoundMessageSchema,
   type FoundOutcome,
+  type ReviewChoice,
   readTap,
   tapValue,
 } from "@nearcited/shared";
@@ -48,8 +49,9 @@ const STYLE = `
 body{margin:0;font:17px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;color:#1c1c1c}
 main{max-width:30rem;margin:0 auto;padding:2rem 1rem}
 h1{font-size:1.5rem;line-height:1.25;margin:0 0 1.25rem}
-form{display:grid;gap:.6rem}
-button{font:inherit;width:100%;padding:.8rem 1rem;border:1px solid #9a9a9a;border-radius:.5rem;background:#fff;color:inherit;text-align:left;cursor:pointer}
+form,.choices{display:grid;gap:.6rem}
+button,.choices a{box-sizing:border-box;font:inherit;width:100%;padding:.8rem 1rem;border:1px solid #9a9a9a;border-radius:.5rem;background:#fff;color:inherit;text-align:left;cursor:pointer;text-decoration:none}
+.choices button:disabled{cursor:not-allowed;opacity:1}
 .which{display:flex;flex-wrap:wrap;gap:.4rem;margin:-.2rem 0 .3rem 1rem;align-items:center;font-size:.9rem}
 .which button{width:auto;padding:.35rem .7rem;font-size:.9rem}
 .note{margin-top:1.5rem;font-size:.85rem;color:#555}
@@ -73,6 +75,24 @@ ${body}
 </body>
 </html>
 `;
+
+/** Direct invitations never post an answer or count a visit. */
+export function reviewChoicePage({ form, expired }: ReviewChoice) {
+  const question = "Would you like to leave a review?";
+  return new Response(
+    page(
+      question,
+      `<h1>${question}</h1>
+<p>Honest feedback on Google, positive or negative, is optional and has no effect on your service.</p>
+<div class="choices">
+<a rel="noreferrer" href="${escaped(form)}">Leave a review now</a>
+<button type="button" aria-describedby="availability" disabled>Email me a review link tomorrow</button>
+</div>
+<p id="availability">${expired ? "Email expired at local midnight." : "Email is unavailable."} You can still review on Google without sharing an email address with Nearcited.</p>`,
+    ),
+    { headers: PAGE_HEADERS },
+  );
+}
 
 const button = (value: string, label: string) =>
   `<button type="submit" name="answer" value="${escaped(value)}">${escaped(label)}</button>`;

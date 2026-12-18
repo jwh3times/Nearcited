@@ -55,6 +55,7 @@ import {
   hostOf,
   INVITATION_DAYS,
   isConfidentialCategory,
+  isGoogleReviewForm,
   LONGEST_PATH,
   MERCHANT_SAMPLE_CODE,
   MERCHANT_VERSION,
@@ -228,6 +229,14 @@ export interface MemoryDb {
   })[];
   /** Every listing: one for a location on a site. */
   listings: Listing[];
+  reviewLinks: {
+    locationId: string;
+    transactionId: string;
+    token: string;
+    form: string;
+    zone: string | null;
+    day: string | null;
+  }[];
   /** Where each page task's page is, with the location it belongs to. */
   promptPages: (PromptPage & { location_id: string })[];
   /** Every location's line: the key its site carries, and the last day it answered a check. */
@@ -416,6 +425,7 @@ export function createMemoryDb(): MemoryDb {
     joinedAt: new Map(),
     drafts: [],
     listings: [],
+    reviewLinks: [],
     promptPages: [],
     visitLines: new Map(),
     visits: [],
@@ -623,6 +633,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
   const stopped = (fingerprint: string) =>
     db.stoppedAddresses.some((kept) => kept.fingerprint === fingerprint);
   const nowIso = () => db.now ?? new Date().toISOString();
+  const invitationDay = (timeZone: string) =>
+    new Date(nowIso()).toLocaleDateString("sv-SE", { timeZone });
   const inDays = (from: string, days: number) =>
     new Date(Date.parse(from) + days * 86_400_000).toISOString();
   /** Mirrors has_org_role(org, owner): an owner, of an organization not being closed. */
@@ -1062,6 +1074,46 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       };
     },
 
+    async issueReviewLink(locationId, transactionId) {
+      const l = readableLocation(locationId);
+      if (!l || !userId || isOperator || closing(l.organization_id)) return null;
+      const form = db.listings.find(
+        (s) => s.location_id === locationId && s.site === "google.com",
+      )?.url;
+      if (!form || !isGoogleReviewForm(form)) return null;
+      const existing = db.reviewLinks.find(
+        (r) => r.locationId === locationId && r.transactionId === transactionId,
+      );
+      if (existing) return existing.form === form ? existing.token : null;
+      const zone = l.time_zone;
+      const token = crypto.randomUUID();
+      db.reviewLinks.push({
+        locationId,
+        transactionId,
+        token,
+        form,
+        zone,
+        day: zone ? invitationDay(zone) : null,
+      });
+      return token;
+    },
+    async openReviewLink(token) {
+      const row = db.reviewLinks.find((r) => r.token === token);
+      const location = db.locations.find((l) => l.id === row?.locationId);
+      if (
+        !row ||
+        !location ||
+        closing(location.organization_id) ||
+        !db.listings.some(
+          (s) => s.location_id === row.locationId && s.site === "google.com" && s.url === row.form,
+        )
+      )
+        return null;
+      return {
+        form: row.form,
+        expired: row.zone !== null && row.day !== null && invitationDay(row.zone) > row.day,
+      };
+    },
     async merchantRenewal(id) {
       const l = readableLocation(id);
       if (!l || isOperator || (userId && !ownsOrg(l.organization_id))) return null;
@@ -1463,6 +1515,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       );
       db.drafts = db.drafts.filter((draft) => !at.has(draft.location_id));
       db.listings = db.listings.filter((listing) => !at.has(listing.location_id));
+      db.reviewLinks = db.reviewLinks.filter((link) => !at.has(link.locationId));
       db.promptPages = db.promptPages.filter((page) => !at.has(page.location_id));
       db.visits = db.visits.filter((visit) => !at.has(visit.location_id));
       db.hostedPages = db.hostedPages.filter((page) => !at.has(page.location_id));
@@ -4443,6 +4496,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async deleteLocation(id) {
       if (!seesLocation(id)) return false;
       db.locations = db.locations.filter((location) => location.id !== id);
+      db.reviewLinks = db.reviewLinks.filter((link) => link.locationId !== id);
       db.visitLines.delete(id);
       db.visits = db.visits.filter((counted) => counted.location_id !== id);
       // Mirrors the triggers on locations: its answer subdomain and its review requests are

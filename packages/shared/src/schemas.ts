@@ -319,6 +319,14 @@ export const MerchantSetupSchema = merchantBase.extend({
 });
 export type MerchantSetup = z.infer<typeof MerchantSetupSchema>;
 
+export const ReviewLinkInputSchema = z.strictObject({
+  transaction_id: Id,
+  completed: z.literal(true),
+});
+export const ReviewLinkSchema = z.object({ token: Id });
+export const ReviewChoiceSchema = z.object({ form: z.string(), expired: z.boolean() });
+export type ReviewChoice = z.infer<typeof ReviewChoiceSchema>;
+
 /** Currency of review prerequisites only. Never an authorization to send. */
 export const MerchantRenewalSchema = z.object({
   state: z.enum(["unstarted", "review", "restricted", "expired", "agreement", "setup", "current"]),

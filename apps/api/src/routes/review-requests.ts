@@ -7,6 +7,7 @@ import {
   type Organization,
   qualifyingSites,
   REVIEW_REQUESTS_ALLOWANCE,
+  ReviewLinkInputSchema,
   type ReviewRequestSettings,
   type ReviewRequestsBar,
   ReviewRequestsInputSchema,
@@ -30,6 +31,14 @@ import { requireLocation } from "./locations";
  * turns them off, as any connection is removed. Nothing is received or sent yet.
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
+
+reviewRequestRoutes.post("/locations/:locationId/review-links", async (c) => {
+  const id = uuidParam(c, "locationId", "Location");
+  const declaration = await parseJson(c, ReviewLinkInputSchema);
+  const token = await c.get("store").issueReviewLink(id, declaration.transaction_id);
+  if (!token) throw notFound("Location or Google review form");
+  return c.json({ token });
+});
 
 reviewRequestRoutes.get("/locations/:locationId/merchant-renewal", async (c) => {
   const store = c.get("store");

@@ -54,6 +54,61 @@ function call(user: string | null, method: string, path: string, body?: unknown)
 const errorOf = async (response: Response) =>
   ((await response.json()) as { error: { code: string; message: string } }).error;
 
+it("keeps copied review links direct-only across local midnight without consent or work", async () => {
+  const { location } = await withLocation({ allowed: false });
+  const path = `/locations/${location.id}/review-links`;
+  const declaration = { transaction_id: crypto.randomUUID(), completed: true };
+  expect((await call(carol, "POST", path, declaration)).status).toBe(404);
+  expect((await call(erin, "POST", path, declaration)).status).toBe(404);
+  expect((await call(bob, "POST", path, { ...declaration, completed: false })).status).toBe(422);
+  expect((await call(bob, "POST", path, { ...declaration, email: "a@example.org" })).status).toBe(
+    422,
+  );
+  db.now = "2026-03-09T03:59:59.999Z";
+  const issue = async () =>
+    (await call(bob, "POST", path, declaration)).json() as Promise<{ token: string }>;
+  const { token } = await issue();
+  expect(token).toBeTruthy();
+  const link = `/review-links/${token}`;
+  const open = async () => {
+    const response = await call(null, "GET", link);
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    const page = await response.text();
+    expect(page).toContain(`href="${GOOGLE}"`);
+    expect(page).toContain("Leave a review now");
+    expect(page).toMatch(/disabled[^>]*>Email me a review link tomorrow/);
+    expect(page).not.toMatch(/<input|<form|<script/);
+    return page;
+  };
+  const first = await open();
+  expect(first).toContain("Email is unavailable");
+  expect(await open()).toBe(first);
+  db.now = "2026-03-09T04:00:00.000Z";
+  expect(await issue()).toEqual({ token });
+  expect(await open()).toContain("Email expired at local midnight");
+  expect((await call(null, "GET", `/review-links/${declaration.transaction_id}`)).status).toBe(404);
+  expect(db.actions).toHaveLength(0);
+  expect(db.customerContacts).toHaveLength(0);
+  expect(db.reviewRequests).toHaveLength(0);
+});
+
+it("withdraws direct invitations on deletion or closure and handles unknown local time", async () => {
+  const { location, organization } = await withLocation({ details: { time_zone: null } });
+  const staff = memoryStore(db, bob);
+  const token = await staff.issueReviewLink(location.id, crypto.randomUUID());
+  const path = `/review-links/${token}`;
+  expect(await (await call(null, "GET", path)).text()).toContain("Email is unavailable");
+  const owner = memoryStore(db, alice);
+  const another = await owner.createLocation(organization.id, { ...location, name: "Another" });
+  await owner.setListing(another.id, "google.com", GOOGLE);
+  const second = await staff.issueReviewLink(another.id, crypto.randomUUID());
+  expect(second).toBeTruthy();
+  await owner.deleteLocation(another.id);
+  expect((await call(null, "GET", `/review-links/${second}`)).status).toBe(404);
+  await owner.requestClosing(organization.id, organization.name);
+  expect((await call(null, "GET", path)).status).toBe(404);
+});
+
 const worker = () => memoryStore(db, null);
 
 /**

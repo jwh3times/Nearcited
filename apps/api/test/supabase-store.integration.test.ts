@@ -1674,6 +1674,14 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       time_zone: "America/New_York",
     });
     await aliceStore.setListing(asking.id, "google.com", "https://g.page/r/asking-pizza/review");
+    const transaction = crypto.randomUUID();
+    expect(await bobStore.issueReviewLink(asking.id, transaction)).toBeNull();
+    const reviewToken = await aliceStore.issueReviewLink(asking.id, transaction);
+    expect(reviewToken).toBeTruthy();
+    expect(await visitor.openReviewLink(reviewToken ?? "")).toEqual({
+      form: "https://g.page/r/asking-pizza/review",
+      expired: false,
+    });
     const requests = {
       id: crypto.randomUUID(),
       location_id: asking.id,

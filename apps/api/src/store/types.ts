@@ -63,6 +63,7 @@ import type {
   ReceiptSender,
   Recommendation,
   RecommendationStatus,
+  ReviewChoice,
   Scan,
   ScanResult,
   ScanTrigger,
@@ -559,6 +560,8 @@ export interface Store {
   merchantSetup(locationId: string, change?: MerchantChange): Promise<MerchantSetup | null>;
   /** The caller's own renewal, or the location's prerequisites for the worker. */
   merchantRenewal(locationId: string): Promise<MerchantRenewal | null>;
+  issueReviewLink(locationId: string, transactionId: string): Promise<string | null>;
+  openReviewLink(token: string): Promise<ReviewChoice | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**
