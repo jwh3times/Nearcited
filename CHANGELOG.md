@@ -14,6 +14,19 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [2.3.0] - 2026-12-17
+
+### Added
+
+- Location tabs remind owners to finish automated review setup and give 30 days’ notice
+  before annual verification or agreement renewal. Settings shows what remains to do.
+
+### Changed
+
+- Simulated review requests check eligibility before proposal and again before dispatch.
+  Expired or changed approvals pause work. Renewal preserves opt-outs and separate
+  restrictions. Automated delivery stays disabled.
+
 ## [2.2.0] - 2026-12-17
 
 ### Added
@@ -1607,7 +1620,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/jwh3times/Nearcited/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/jwh3times/Nearcited/compare/v1.8.0...v2.0.0
