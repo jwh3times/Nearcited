@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  allowReviewRequests,
   api,
   createAccount,
   grantRole,
@@ -76,6 +77,58 @@ test("shows the operator every organization, and lets them read a customer's acc
   await expect(page.getByRole("button", { name: /All locations/ })).toContainText(
     "The operator's own",
   );
+});
+
+test("reviews business evidence in the operator view and shows only status to the owner", async ({
+  page,
+}) => {
+  const customer = await createAccount();
+  const { organization, location } = await withScannedLocation(customer);
+  await allowReviewRequests(organization.id, location.id);
+  await api(customer, "PUT", `/locations/${location.id}/listings/google.com`, {
+    url: "https://g.page/r/joes-pizza/review",
+  });
+  const operator = await createAccount();
+  await api(operator, "POST", "/organizations", { name: "Review desk" });
+  await grantRole(operator, "operator");
+  await signIn(page, operator, `/operator/o/${organization.id}/locations/${location.id}`);
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const panel = page.getByRole("region", { name: "Business verification" });
+  await expect(panel).toContainText("Needs manual review");
+  const business_ref = `NC-${crypto.randomUUID()}`;
+  await panel.getByLabel("Business reference").fill(business_ref);
+  await panel.getByLabel("Decision").selectOption("verify");
+  await panel.getByLabel("Legal name", { exact: true }).fill("Example Pizza LLC");
+  await panel.getByLabel("Authorized postal address").fill("1 Example Road, Raleigh NC 27601");
+  await panel.getByLabel("Business email").fill("office@example.com");
+  await panel.getByLabel("Reply email").fill("reply@example.com");
+  await panel.getByLabel("Proof of control").selectOption("listing");
+  for (const box of await panel.getByRole("checkbox").all()) await box.check();
+  await panel.getByRole("button", { name: "Review decision" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Record decision" }).click();
+  await expect(panel.getByRole("status")).toHaveText("Verified");
+  const ownerPage = await page.context().newPage();
+  await signIn(ownerPage, customer, `/locations/${location.id}`);
+  await ownerPage.getByRole("tab", { name: "Settings" }).click();
+  const ownerPanel = ownerPage.getByRole("region", { name: "Business verification" });
+  await expect(ownerPanel.getByRole("status")).toHaveText("Verified");
+  await expect(ownerPanel.getByLabel("Business reference")).toHaveCount(0);
+  await expect(ownerPanel).toContainText("Delivery remains disabled");
+  const requests = ownerPage.getByRole("region", { name: "Review requests", exact: true });
+  await requests.getByRole("checkbox").check();
+  await requests.getByRole("button", { name: "Approve the wording and turn on" }).click();
+  await expect(ownerPanel.getByRole("status")).toHaveText("Needs manual review");
+  const path = `/locations/${location.id}/business-review`;
+  const { revision } = await api<{ revision: string }>(operator, "GET", path);
+  const hold = () =>
+    api(operator, "PUT", `/operator${path}`, {
+      outcome: "hold",
+      revision,
+      business_ref,
+    });
+  const results = await Promise.allSettled([hold(), hold()]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(String(results.find((r) => r.status === "rejected")?.reason)).toContain("409");
 });
 
 test("lets the operator change a customer's limits, which the customer then has", async ({

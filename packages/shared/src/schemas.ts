@@ -254,6 +254,40 @@ export const LocationSchema = z.object({
 });
 export type Location = z.infer<typeof LocationSchema>;
 
+/** Only an operator receives the revision used to submit a manual decision. */
+export const BusinessReviewSchema = z.object({
+  status: z.enum(["needs_review", "verified", "denied"]),
+  revision: z.string().optional(),
+  category: z.enum(["allowed", "uncertain", "sensitive"]).optional(),
+});
+export type BusinessReview = z.infer<typeof BusinessReviewSchema>;
+
+const decisionBase = z.object({
+  revision: z.string().min(1).max(128),
+  business_ref: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{3,79}$/),
+});
+export const BusinessDecisionSchema = z.discriminatedUnion("outcome", [
+  decisionBase.extend({ outcome: z.enum(["deny", "hold"]) }).strict(),
+  decisionBase
+    .extend({
+      outcome: z.literal("verify"),
+      legal_name: z.string().trim().min(2).max(160),
+      postal_address: z.string().trim().min(8).max(300),
+      business_email: z.email().max(254),
+      reply_email: z.email().max(254),
+      control: z.enum(["website", "listing"]),
+      identity_confirmed: z.literal(true),
+      authority_confirmed: z.literal(true),
+      address_authorized: z.literal(true),
+      mailboxes_confirmed: z.literal(true),
+    })
+    .strict(),
+]);
+export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
+
 export const TrackedQuerySchema = z.object({
   id: Id,
   location_id: Id,

@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../lib/api";
 import { DELETE_LOCATION_SUB, deleteLocationAsk } from "../lib/location";
 import { reviewRequestsKey } from "../lib/review-requests";
+import { BusinessVerification } from "./BusinessVerification";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { LocationEditor } from "./LocationEditor";
@@ -57,6 +58,7 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
             await queryClient.invalidateQueries({ queryKey: reviewRequestsKey(location.id) });
           }}
         />
+        <BusinessVerification location={location} operatorView={readOnly} />
         <ReviewRequests
           location={location}
           allowances={organization?.allowances}

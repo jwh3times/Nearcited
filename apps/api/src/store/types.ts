@@ -13,6 +13,8 @@ import type {
   AuditInput,
   AuditJob,
   AuditPart,
+  BusinessDecision,
+  BusinessReview,
   CitedPage,
   Connection,
   ConnectionChoice,
@@ -550,6 +552,8 @@ export interface Store {
   renameOrganization(id: string, name: string): Promise<Organization | null>;
   /** Read the caller's history, optionally accepting exactly the version shown. Owner only. */
   ownerTerms(id: string, acceptVersion?: string): Promise<OwnerTerms | null>;
+  /** Members see only status. Only an operator may submit a decision for this revision. */
+  businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**
    * How many scans by hand count against the organization's plan this calendar month (UTC).
    * Null for an organization the caller cannot read.

@@ -30,6 +30,12 @@ import { requireLocation } from "./locations";
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
 
+reviewRequestRoutes.get("/locations/:locationId/business-review", async (c) => {
+  const review = await c.get("store").businessReview(uuidParam(c, "locationId", "Location"));
+  if (!review) throw notFound("Location");
+  return c.json(review);
+});
+
 function simulation(c: Context<AppEnv>, organization: Organization): boolean {
   return usesSampleData(c.env) || organization.is_test;
 }

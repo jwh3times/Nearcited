@@ -44,6 +44,7 @@ import {
   addDays,
   allowanceErrors,
   allowedEachMonth,
+  type BusinessReview,
   boundedFetches,
   CITING_SURFACES,
   CONNECTION_KIND_ALLOWANCES,
@@ -110,6 +111,10 @@ export interface MemoryDb {
   organizations: Organization[];
   memberships: { organization_id: string; user_id: string; role: "owner" | "admin" | "member" }[];
   terms: Map<string, OwnerTerms["history"]>;
+  businessReviews: Map<
+    string,
+    { facts: string; revision: string; key: string; status: BusinessReview["status"] }
+  >;
   locations: StoredLocation[];
   queries: TrackedQuery[];
   scans: Scan[];
@@ -373,6 +378,7 @@ export function createMemoryDb(): MemoryDb {
     organizations: [],
     memberships: [],
     terms: new Map(),
+    businessReviews: new Map(),
     locations: [],
     queries: [],
     scans: [],
@@ -1039,6 +1045,76 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         stripe_subscription_id: kept?.stripe_subscription_id ?? null,
         status: kept?.status ?? null,
       };
+    },
+
+    async businessReview(id, decision) {
+      const l = readableLocation(id);
+      if (!l || (decision && !isOperator)) return null;
+      const owners = db.memberships.filter(
+        (m) => m.organization_id === l.organization_id && m.role === "owner",
+      );
+      const sites = db.listings.filter((s) => s.location_id === id);
+      const mailbox = db.reviewRequests.find((r) => r.location_id === id)?.reply_to;
+      const facts = JSON.stringify([
+        l.name,
+        l.primary_category,
+        l.website,
+        l.address_line,
+        l.city,
+        l.region,
+        l.postal_code,
+        l.country_code,
+        l.google_place_id,
+        l.phone,
+        l.what_we_do,
+        owners,
+        sites,
+        mailbox,
+      ]);
+      const last = db.businessReviews.get(id);
+      const kind = l.primary_category?.trim().toLowerCase() ?? "";
+      const category =
+        isConfidentialCategory(kind) ||
+        /insurance|veterinar|funeral|childcare|shelter|bereavement|minor|substance.use|financial advice|tax/.test(
+          kind,
+        )
+          ? "sensitive"
+          : /^(plumb(er|ing)|electric(al|ian)|hvac( contractor)?|landscap(er|ing)|cleaning( service)?|auto repair( shop)?|(auto|car) detailing|(pizza )?restaurant|caf[eé]|(general )?home maintenance|ordinary retail|retail store)$/.test(
+                kind,
+              )
+            ? "allowed"
+            : "uncertain";
+      let status: BusinessReview["status"] =
+        category === "sensitive" ? "denied" : last?.facts === facts ? last.status : "needs_review";
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(facts));
+      let revision =
+        Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, "0")).join("") +
+        (last?.revision ?? "");
+      if (decision) {
+        if (decision.revision !== revision) return null;
+        if (
+          decision.outcome === "verify" &&
+          (category !== "allowed" ||
+            !owners.length ||
+            (mailbox && mailbox.toLowerCase() !== decision.reply_email.toLowerCase()) ||
+            (decision.control === "website" ? !l.website : !sites.length && !l.google_place_id))
+        )
+          return null;
+        const key = decision.business_ref.toUpperCase().replaceAll("-", "");
+        const restricted = [...db.businessReviews.values()].some(
+          (r) => r.key === key && r.status === "denied",
+        );
+        status =
+          restricted || decision.outcome === "deny" || category === "sensitive"
+            ? "denied"
+            : decision.outcome === "hold"
+              ? "needs_review"
+              : "verified";
+        const token = crypto.randomUUID();
+        db.businessReviews.set(id, { facts, revision: token, key, status });
+        revision = revision.slice(0, 64) + token;
+      }
+      return isOperator ? { status, category, revision } : { status };
     },
 
     async ownerTerms(org, version) {

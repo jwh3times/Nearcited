@@ -39,8 +39,8 @@ Everything below is the main one.
   connection that is due (`enqueueDueSyncs`). It also lapses the proposals that waited fourteen
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
   (`drop_expired_seen()`), deletes the customer contacts held seven days with nobody confirming
-  their sender (`drop_expired_held_contacts()`) and those no longer needed
-  (`drop_spent_contacts()`; see "Connections"), and tells each organization's
+  their sender (`drop_expired_held_contacts()`), removes spent contacts and expired business
+  holds (`drop_spent_contacts()`, see "Connections"), and tells each organization's
   owners what was done and what is newly waiting (`sendActionNotices`; see "Actions"). It also starts the removal of each connection that
   has been paused for thirty days, an answer subdomain for 120 (`expirePausedConnections`) and reminds, once, the owners and
   admins of each they were told a week ago had broken and that still is
@@ -2725,7 +2725,32 @@ It shows each organization's newest scan across its locations, even a failure ol
 total or appear as failed scans in Needs attention. Other items can stay on that list for longer.
 One of them, `action_untold`, is a line for each organization held
 (see "Actions"). Reading through a customer's account (`/operator/o/:organizationId/...`)
-reuses the Locations and location pages with every control that changes something hidden.
+reuses the Locations and location pages with customer editing controls hidden.
+
+**Business verification** ([ADR 0038](adr/0038-review-request-eligibility-follows-the-business.md)).
+Location Settings shows the review status even without a review allowance. Only the
+operator sees the decision form. The operator checks independent evidence and supplies
+the same issuing registry and registration number across accounts. A new account starts
+without approval. A matching restriction prevents approval, and a current match at another
+organization requires manual review. A conflict retires the prior account's approval.
+Editing the other location cannot revive it. The operator must check the rightful
+claimant again before verifying it. No match grants access to the other account.
+
+`business_review()` checks the caller, serializes decisions on the location and business
+reference and compares the submitted revision with the current facts and previous decision.
+It admits only recognized ordinary categories. Missing or unfamiliar categories need review,
+and sensitive categories are ineligible. Changes to owners, location details, listings or
+the reply mailbox invalidate the decision. Members receive only the status. An operator
+decision records the reviewer and evidence in `business_reviews`, outside the account export.
+`operator_actions` records the decision ID and result without the submitted identity details.
+Verification never activates real intake or sending, and leaves direct review links available.
+
+The organization owns the evidence and closing deletes it. Before closure, only a separately
+authorized service operation may copy a restricted business key into `business_holds` with
+the approved basis and finite expiry. No approval is assumed. An expired hold stops matching
+immediately and the existing daily `drop_spent_contacts()` call removes it. The synthetic
+policy tests cover isolation, expiry and returning accounts. The operator browser test
+checks that an owner can read the result without seeing the form.
 
 **The operator changes limits through one function.** `PUT /api/operator/organizations/:organizationId/limits`
 calls `operator_set_limits()`, a security-definer function that returns a row only while
@@ -2857,6 +2882,8 @@ separately before publication.
 | Request routing, diagnostics and abuse prevention | Cloudflare and authorized operators can see request metadata, including URLs, IP and time | Log and failed queue expiry require review | Compare both Workers’ observability settings and redacted request traces with retention settings |
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
+| Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see only the status | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
+| Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |

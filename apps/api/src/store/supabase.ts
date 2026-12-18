@@ -8,6 +8,7 @@ import {
   AllowanceUseSchema,
   ANSWER_RECORDS,
   AuditJobSchema,
+  BusinessReviewSchema,
   CITING_SURFACES,
   CitedPageSchema,
   ConnectionMatchSchema,
@@ -1477,6 +1478,12 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("billing_state", { org: organizationId }).maybeSingle();
       if (error) fail("Get billing state", error);
       return data ? BillingStateSchema.parse(data) : null;
+    },
+
+    async businessReview(loc, decision) {
+      const { data, error } = await db.rpc("business_review", { loc, decision: decision ?? null });
+      if (error) fail("Review business eligibility", error);
+      return data ? BusinessReviewSchema.parse(data) : null;
     },
 
     async ownerTerms(org, acceptVersion) {
