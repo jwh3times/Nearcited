@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [3.1.1] - 2026-12-18
+
+### Added
+
+- In simulations, the Worker can check what a customer agreed to and whether they
+  cancelled a review request without storing a readable email address. The record
+  stays out of account views and exports. It expires after three years unless a
+  documented hold applies. Live email delivery remains disabled.
+
 ## [3.1.0] - 2026-12-18
 
 ### Added
@@ -1651,7 +1660,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/jwh3times/Nearcited/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/jwh3times/Nearcited/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/jwh3times/Nearcited/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...v3.0.0
