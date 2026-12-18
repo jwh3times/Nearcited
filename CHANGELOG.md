@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [3.0.1] - 2026-12-18
+
+### Added
+
+- Tests can now simulate a customer requesting a Google review link for 10 a.m. the
+  next day, verifying a sample address and cancelling after midnight. Public invitations
+  still offer a direct link to Google without collecting an address or sending email.
+
 ## [3.0.0] - 2026-12-18
 
 ### Added
@@ -1634,7 +1642,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/jwh3times/Nearcited/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/jwh3times/Nearcited/compare/v2.1.0...v2.2.0
