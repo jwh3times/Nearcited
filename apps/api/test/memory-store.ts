@@ -230,6 +230,7 @@ export interface MemoryDb {
   /** Every listing: one for a location on a site. */
   listings: Listing[];
   reviewLinks: {
+    approval: string | null;
     locationId: string;
     transactionId: string;
     token: string;
@@ -1081,6 +1082,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (s) => s.location_id === locationId && s.site === "google.com",
       )?.url;
       if (!form || !isGoogleReviewForm(form)) return null;
+      const approval =
+        !l.paused_by_plan &&
+        l.time_zone &&
+        (await memoryStore(db, null).merchantRenewal(locationId))?.state === "current"
+          ? (db.businessReviews.get(locationId)?.revision ?? null)
+          : null;
       const existing = db.reviewLinks.find(
         (r) => r.locationId === locationId && r.transactionId === transactionId,
       );
@@ -1088,6 +1095,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const zone = l.time_zone;
       const token = crypto.randomUUID();
       db.reviewLinks.push({
+        approval,
         locationId,
         transactionId,
         token,
@@ -1109,7 +1117,28 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         )
       )
         return null;
+      const sample =
+        row.approval &&
+        row.approval === db.businessReviews.get(location.id)?.revision &&
+        db.organizations.some((org) => org.id === location.organization_id && org.is_test) &&
+        !location.paused_by_plan &&
+        location.country_code === "US" &&
+        location.region === "NC" &&
+        row.zone &&
+        location.time_zone === row.zone &&
+        row.day === invitationDay(row.zone) &&
+        (await memoryStore(db, null).merchantRenewal(location.id))?.state === "current";
       return {
+        ...(sample && row.zone && row.day
+          ? {
+              sample_offer: {
+                business: location.name,
+                location_id: location.id,
+                zone: row.zone,
+                transaction_day: row.day,
+              },
+            }
+          : {}),
         form: row.form,
         expired: row.zone !== null && row.day !== null && invitationDay(row.zone) > row.day,
       };

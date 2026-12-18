@@ -202,6 +202,7 @@ describe("review requests", () => {
       [merchant, member, admin],
     );
     const loc = await locationOf(merchant);
+    await db.query("update public.locations set region='NC',country_code='US' where id=$1", [loc]);
     const setup = (user: string, change?: object) =>
       as(
         "authenticated",
@@ -306,6 +307,27 @@ describe("review requests", () => {
       return rows("select review_id from public.review_links where token=$1", [result?.issued]);
     };
     expect(await binding()).toEqual([{ review_id: base.review_id }]);
+    const [link] = await as("authenticated", member, () =>
+      rows<{ token: string }>("select public.issue_review_link($1,$2) token", [
+        loc,
+        crypto.randomUUID(),
+      ]),
+    );
+    const offer = async () =>
+      as("anon", null, () =>
+        rows("select public.open_review_link($1)->'sample_offer' as offer", [link?.token]),
+      );
+    expect(await offer()).toEqual([{ offer: null }]);
+    await db.query("update public.organizations set is_test=true where id=$1", [merchant]);
+    expect(await offer()).toEqual([
+      {
+        offer: expect.objectContaining({
+          business: "Joe's Pizza",
+          zone: "America/New_York",
+          location_id: loc,
+        }),
+      },
+    ]);
     const at = async (clock: string) =>
       (
         await rows<{ state: string }>(
@@ -323,6 +345,7 @@ describe("review requests", () => {
     );
     expect(await renewal(null)).toMatchObject({ state: "expired", notice: true });
     expect(await binding()).toEqual([{ review_id: null }]);
+    expect(await offer()).toEqual([{ offer: null }]);
     expect(await setup(owner)).toMatchObject({ step: "renew" });
     await db.query(
       "update public.merchant_setups set accepted_at=now(), version='previous' where review_id=$1",

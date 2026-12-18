@@ -324,7 +324,30 @@ export const ReviewLinkInputSchema = z.strictObject({
   completed: z.literal(true),
 });
 export const ReviewLinkSchema = z.object({ token: Id });
-export const ReviewChoiceSchema = z.object({ form: z.string(), expired: z.boolean() });
+const SampleOfferSchema = z.object({
+  business: z.string().min(1),
+  location_id: Id,
+  zone: z.string(),
+  transaction_day: z.iso.date(),
+});
+export type SampleOffer = z.infer<typeof SampleOfferSchema>;
+export const ReviewChoiceSchema = z.object({
+  form: z.string(),
+  expired: z.boolean(),
+  sample_offer: SampleOfferSchema.optional(),
+});
+export const ReviewVerificationSchema = z.discriminatedUnion("step", [
+  z.strictObject({
+    step: z.literal("request"),
+    address: z.email().max(254).toLowerCase().endsWith("@example.test"),
+    consent: z.literal("yes"),
+    eligible: z.literal("yes"),
+    challenge: z.string().max(120).optional(),
+    previous: Id.optional(),
+  }),
+  z.strictObject({ step: z.literal("verify"), code: z.string().regex(/^\d{6}$/), attempt: Id }),
+  z.strictObject({ step: z.literal("cancel"), attempt: Id }),
+]);
 export type ReviewChoice = z.infer<typeof ReviewChoiceSchema>;
 
 /** Currency of review prerequisites only. Never an authorization to send. */
