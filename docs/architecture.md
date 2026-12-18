@@ -753,7 +753,7 @@ from counts the product holds; nothing a model wrote is in one.
   review link, with no listing beside it, since it was made from none. For every other site the field
   is still "Your listing on" and the site's name, and its hint says how to get the address: find the
   business on the site, open its page and copy the address from the top of the browser.
-- **A task that holds the link also hands over a request to send.** `TaskAsking`
+- **A task with a usable link also hands over a request to send.** `TaskAsking`
   (`apps/web/src/components/TaskAsking.tsx`) shows, under the link, a short message with a "Copy the
   request" button, which the owner sends to their customers themselves, by text or by email, from
   their own address or phone (the term is in `GLOSSARY.md`). `requestToSend`
@@ -782,7 +782,11 @@ from counts the product holds; nothing a model wrote is in one.
   drawn, and copying it does not mark the task done. It is not a draft (see "Drafts"): no worker
   writes it, no allowance is taken from, nothing is recorded for it, and a task about asking
   customers for reviews still has no `draft_kind`.
-- **The same task hands over a code to print.** `TaskAsking` shows, in a second block under the
+- **A transaction invitation has its own code.** For a direct Google review form,
+  `TaskAsking` also lets staff create an invitation above the request. Its QR code opens
+  the public choice page. Retrying keeps the transaction ID. “Next transaction” clears the
+  link and generates a new ID. The operator's read-only view omits this control.
+- **The same task hands over a code to print.** `TaskAsking` shows, in a block under the
   request, the link the task shows (`sentLink`) as a QR code, with "Print a card" and "Download the
   code" (the term is "code to print" in `GLOSSARY.md`; the screen says "QR code"). `ReviewCode` and
   `DownloadCode` (`apps/web/src/components/ReviewCode.tsx`) draw it in the browser with
