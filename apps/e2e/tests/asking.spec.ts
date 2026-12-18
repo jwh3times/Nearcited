@@ -245,6 +245,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
     {
       async sampleReviewPlace(_, change) {
         if (change.step === "available") return !held;
+        if (change.step === "reserve" && held) return false;
         held = change.step === "reserve";
         return true;
       },
@@ -252,7 +253,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   );
   const token = crypto.randomUUID();
   const path = "/api/review-links/" + token;
-  await page.context().route("**" + path, async (route) => {
+  await page.context().route("**/api/review-links/*", async (route) => {
     const incoming = route.request();
     const result = await simulation.respond(
       new Request(incoming.url(), {
@@ -263,7 +264,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
         },
         body: incoming.postData(),
       }),
-      token,
+      new URL(incoming.url()).pathname.split("/").pop() ?? "",
       FROM_GOOGLE,
       {
         business: "Joe's Pizza",
@@ -304,10 +305,21 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   await expect(code).toBeVisible();
   expect(messages).toHaveLength(1);
   await code.fill(messages[0]?.match(/\d{6}/)?.[0] ?? "");
+  const full = await page.context().newPage();
+  const secondPath = "/api/review-links/" + crypto.randomUUID();
+  await full.goto(secondPath);
+  await full.getByText("Email me a review link tomorrow").click();
+  await full.getByLabel(/Sample email address/).fill("another@example.test");
+  await full.getByLabel(/I request one email/).check();
+  await full.getByLabel(/I am at least 18/).check();
+  await full.getByRole("button", { name: "Request a verification code" }).click();
+  await expect(full.getByLabel("Enter your code")).toBeVisible();
+  await full.getByLabel("Enter your code").fill(messages[1]?.match(/\d{6}/)?.[0] ?? "");
   await page.getByRole("button", { name: "Verify code" }).click();
   await expect(page.getByText(/Email verified for this sample request/)).toContainText("March 8");
-  const full = await page.context().newPage();
-  await full.goto(path);
+  await full.getByRole("button", { name: "Verify code" }).click();
+  await expect(full.getByText("Email is unavailable.")).toBeVisible();
+  await full.goto(secondPath);
   await expect(full.getByRole("link", { name: "Leave a review now" })).toHaveAttribute(
     "href",
     FROM_GOOGLE,
@@ -316,7 +328,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   await full.close();
   await page.getByRole("button", { name: "Cancel request" }).click();
   await expect(page.getByText("Any matching request was cancelled.")).toBeVisible();
-  expect(messages).toHaveLength(1);
+  expect(messages).toHaveLength(2);
 });
 
 test("opens a card to print, which is the card alone on paper", async ({ page, context }) => {

@@ -2590,6 +2590,8 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     ]);
     expect(releases.filter(Boolean)).toHaveLength(1);
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
+    expect(await worker.sampleReviewPlace(winner.id, { step: "available" })).toBe(false);
+    expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(true);
     expect(await worker.sampleReviewPlace(winner.id, winner.proof)).toBe(false);
     expect(await worker.sampleReviewPlace(loser.id, loser.proof)).toBe(true);
     expect(await worker.sampleReviewPlace(loser.id, { step: "fail" })).toBe(true);

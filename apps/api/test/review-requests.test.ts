@@ -171,9 +171,9 @@ it("verifies a requested sample code once without collecting an address on deplo
     verification,
   });
   const address = "someone@example.test";
-  const post = async (data: Record<string, string>) => {
+  const post = async (data: Record<string, string>, invitation = path) => {
     const response = await simulated.request(
-      "/api" + path,
+      "/api" + invitation,
       {
         method: "POST",
         headers: { "CF-Connecting-IP": "192.0.2.1" },
@@ -226,6 +226,18 @@ it("verifies a requested sample code once without collecting an address on deplo
   const full = await (await simulated.request("/api" + path, {}, env)).text();
   expect(full).toContain(GOOGLE);
   expect(full).not.toContain('name="address"');
+  const another = await owner.issueReviewLink(location.id, crypto.randomUUID());
+  expect(another).toBeTruthy();
+  // A previously opened form cannot request another code after the pool fills.
+  const stale = await post(input, `/review-links/${another}`);
+  expect(stale).toContain(GOOGLE);
+  expect(stale).not.toContain("Enter your code");
+  expect(sent).toHaveLength(1);
+  db.allowanceUse.set(usage, 4);
+  const used = await (await simulated.request("/api" + path, {}, env)).text();
+  expect(used).toContain(GOOGLE);
+  expect(used).not.toContain('name="address"');
+  db.allowanceUse.set(usage, 5);
   await post(input);
   expect(sent).toHaveLength(1);
   expect(verification.cancelled(token ?? "")).toBe(false);

@@ -2816,7 +2816,8 @@ Members see the remaining places on the Google review task through `review_capac
 Owners see an in-app notice there when no places remain. Cancellation, decline, expiry
 or definitive failure releases a place once. Unsent holds stop counting at 10:15 a.m.
 local time even before expiry is recorded. A released link cannot reserve again.
-The direct Google link remains available when no places remain.
+The direct Google link remains available when no places remain. Used invitations
+offer only the direct link even if another place becomes available.
 
 Codes expire after ten minutes or at local midnight. Each invitation allows five mistakes,
 three sends at least a minute apart and one success. Over a rolling fifteen minutes the

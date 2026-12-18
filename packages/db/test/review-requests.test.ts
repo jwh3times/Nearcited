@@ -385,6 +385,7 @@ describe("review requests", () => {
     );
     await as("service_role", null, async () => {
       expect(await place("expire")).toEqual([{ ok: true }]);
+      expect(await place("available")).toEqual([{ ok: false }]);
       expect(await place("fail")).toEqual([{ ok: false }]);
       expect(await place("reserve", proof)).toEqual([{ ok: false }]);
     });

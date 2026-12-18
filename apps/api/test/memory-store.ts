@@ -642,6 +642,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
   const nowIso = () => db.now ?? new Date().toISOString();
   const invitationDay = (timeZone: string) =>
     new Date(nowIso()).toLocaleDateString("sv-SE", { timeZone });
+  const holdActive = (scheduledAt: string) =>
+    Date.parse(nowIso()) < Date.parse(scheduledAt) + 15 * 60_000;
   const reviewPool = (id: string) => {
     const loc = db.locations.find((l) => l.id === id);
     const org = db.organizations.find((o) => o.id === loc?.organization_id);
@@ -660,7 +662,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return slot &&
         !slot.released &&
         slot.scheduled_at.startsWith(month) &&
-        Date.parse(slot.scheduled_at) + 900000 > Date.parse(nowIso()) &&
+        holdActive(slot.scheduled_at) &&
         db.locations.some((l) => l.id === r.locationId && l.organization_id === org.id)
         ? [slot]
         : [];
@@ -1200,8 +1202,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           !slot ||
           slot.released ||
           (change.step === "cancel" && slot.receipt !== change.receipt) ||
-          (change.step === "expire" &&
-            Date.parse(nowIso()) < Date.parse(slot.scheduled_at) + 900000)
+          (change.step === "expire" && holdActive(slot.scheduled_at))
         )
           return false;
         slot.released = change.step;
@@ -1210,8 +1211,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!(await this.openReviewLink(token))?.sample_offer) return false;
       const capacity = reviewPool(row.locationId);
       if (!capacity?.remaining) return false;
-      if (change.step === "available") return true;
       if (row.reservation) return false;
+      if (change.step === "available") return true;
       row.reservation = { ...change, verified_at: nowIso(), scheduled_at: capacity.scheduled_at };
       return true;
     },
