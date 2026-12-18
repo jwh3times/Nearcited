@@ -56,6 +56,7 @@ import {
   INVITATION_DAYS,
   isConfidentialCategory,
   LONGEST_PATH,
+  MERCHANT_SAMPLE_CODE,
   type MerchantSetup,
   MOST_INVITATIONS_LISTED,
   MOST_INVITATIONS_WAITING,
@@ -1067,6 +1068,14 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         return null;
       const proof = db.verifiedContacts.get(review.revision);
       if (!proof) return null;
+      if (
+        !proof.all_owners_confirmed &&
+        db.memberships.some(
+          (m) =>
+            m.organization_id === l.organization_id && m.role === "owner" && m.user_id !== userId,
+        )
+      )
+        return null;
       const key = review.revision + userId;
       const setup: MerchantSetup = db.merchantSetups.get(key) ?? {
         review_id: review.revision,
@@ -1111,7 +1120,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           setup.step = "test";
           break;
         case "test":
-          if (change.code !== "482615") return null;
+          if (change.code !== MERCHANT_SAMPLE_CODE) return null;
           setup.tested_at = new Date().toISOString();
           setup.step = "pending";
       }
@@ -1129,6 +1138,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const mailbox = db.reviewRequests.find((r) => r.location_id === id)?.reply_to;
       const facts = JSON.stringify([
         l.name,
+        l.time_zone,
         l.primary_category,
         l.website,
         l.address_line,

@@ -2748,6 +2748,8 @@ Verification never activates real intake or sending, and leaves direct review li
 **Automated review setup.** Settings reads and advances `merchant_setup()` through
 `GET` and `PUT /api/locations/:locationId/merchant-setup`. The function checks the current
 business decision and ownership, excludes the operator and serializes writes on the location.
+When there are multiple owners, the operator must explicitly verify every current owner's
+authority. A prior decision confirming only one unnamed owner cannot start setup.
 The owner re-enters the manually verified reply mailbox and authorized display address.
 Both must match before the function returns them. The owner confirms the saved Google
 review link, accepts the versioned merchant agreement, approves the sample consent page

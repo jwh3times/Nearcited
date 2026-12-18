@@ -281,6 +281,7 @@ export const BusinessDecisionSchema = z.discriminatedUnion("outcome", [
       control: z.enum(["website", "listing"]),
       identity_confirmed: z.literal(true),
       authority_confirmed: z.literal(true),
+      all_owners_confirmed: z.literal(true).optional(),
       address_authorized: z.literal(true),
       mailboxes_confirmed: z.literal(true),
     })
@@ -289,6 +290,7 @@ export const BusinessDecisionSchema = z.discriminatedUnion("outcome", [
 export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
 
 // Change this and the database version together for material agreement or preview edits.
+export const MERCHANT_SAMPLE_CODE = "482615";
 const merchantBase = z.object({ review_id: z.uuid(), version: z.literal("2026-12-17") });
 export const MerchantChangeSchema = z.discriminatedUnion("step", [
   merchantBase

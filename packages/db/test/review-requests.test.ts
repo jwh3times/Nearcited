@@ -151,11 +151,12 @@ describe("review requests", () => {
           )[0]?.value,
       );
     expect(await setup(owner)).toBeNull();
-    const verify = async () =>
+    const verify = async (allOwners = false) =>
       review(loc, operator, {
         revision: (await review(loc, operator))?.revision,
         outcome: "verify",
         business_ref: "NC-99812",
+        all_owners_confirmed: allOwners,
         legal_name: "Sample Pizza LLC",
         control: "listing",
         business_email: "office@example.com",
@@ -216,6 +217,22 @@ describe("review requests", () => {
       step: "pending",
       tested_at: expect.any(String),
     });
+    await db.query("update public.locations set time_zone='America/Chicago' where id=$1", [loc]);
+    await db.query("update public.locations set time_zone='America/New_York' where id=$1", [loc]);
+    expect(await setup(owner)).toBeNull();
+    await db.query(
+      "update public.memberships set role='owner' where organization_id=$1 and user_id=$2",
+      [merchant, admin],
+    );
+    await verify();
+    expect(await setup(admin)).toBeNull();
+    expect(await setup(owner)).toBeNull();
+    await verify(true);
+    expect(await setup(admin)).toMatchObject({ step: "contacts" });
+    await db.query(
+      "update public.memberships set role='admin' where organization_id=$1 and user_id=$2",
+      [merchant, admin],
+    );
     await verify();
     expect(await setup(owner)).toMatchObject({
       step: "contacts",

@@ -1,4 +1,4 @@
-import type { MerchantChange, MerchantSetup } from "@nearcited/shared";
+import { MERCHANT_SAMPLE_CODE, type MerchantChange, type MerchantSetup } from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
@@ -115,10 +115,12 @@ function SetupStep({
             Check that this Google review link belongs to {setup.business}. You do not need to
             submit a review.
           </p>
-          <p>
+          <p className="set-wording">
+            Check the address at{" "}
             <a href={destination} target="_blank" rel="noreferrer">
               {destination}
             </a>
+            .
           </p>
           <button
             type="button"
@@ -223,7 +225,7 @@ function SetupStep({
             Synthetic test completed {new Date(setup.tested_at ?? "").toLocaleString()}. Nothing was
             sent. Operator approval is still required.
           </p>
-          <details>
+          <details className="set-more">
             <summary>View the simulated inbox</summary>
             <ReviewEmail setup={setup} />
           </details>
@@ -239,8 +241,8 @@ function VerificationEmail() {
     <>
       <h4>Verification email</h4>
       <p>
-        Enter 482615 to verify your email address. The code expires in ten minutes. If you did not
-        request it, ignore this message.
+        Enter {MERCHANT_SAMPLE_CODE} to verify your email address. The code expires in ten minutes.
+        If you did not request it, ignore this message.
       </p>
     </>
   );
@@ -250,16 +252,22 @@ function ReviewEmail({ setup }: { setup: MerchantSetup }) {
   return (
     <>
       <h4>Review email</h4>
-      <p>
+      <p className="set-wording">
         From {setup.business} via Nearcited · Reply to {setup.reply_email}
       </p>
       <strong>Would you review {setup.business} on Google?</strong>
+      <p>You requested this email after your recent visit to {setup.business}.</p>
       <p>
-        You requested this one-time invitation after service. An honest review is optional. Positive
-        and negative feedback are equally welcome.
+        We welcome your honest feedback, positive or negative. Leaving a review is completely
+        optional.
       </p>
-      <p>Review on Google · {setup.destination}</p>
-      <p>Unsubscribe · Privacy · {setup.postal_address}</p>
+      <p className="set-wording">Leave a review · {setup.destination}</p>
+      <p>
+        Nearcited sent this review solicitation on behalf of {setup.business}. Replies go directly
+        to {setup.business}.
+      </p>
+      <p className="set-wording">{setup.postal_address}</p>
+      <p>Unsubscribe from review requests · Privacy</p>
     </>
   );
 }
@@ -271,22 +279,30 @@ function Previews({ setup }: { setup: MerchantSetup }) {
       <h4>Consent page</h4>
       <strong>Would you like to leave a review?</strong>
       <p>
-        Honest feedback about {setup.business} on Google is optional. Positive or negative, it will
-        not affect your service.
+        Your feedback is optional. We welcome honest reviews, positive or negative. Your choice will
+        not affect your purchase or service.
+      </p>
+      <p>
+        {setup.business} · Google · {setup.zone}
       </p>
       <ul>
         <li>Leave a review now</li>
         <li>Email me a review link tomorrow</li>
       </ul>
       <p>
-        Review now without sharing an email. For email, Nearcited verifies your address by code for{" "}
-        {setup.business}. Cancel through the privacy center. Unverified addresses are deleted within
-        15 minutes of the last attempt or by midnight, whichever comes first. Verified addresses are
-        deleted on cancellation or expiry or within 24 hours of provider acceptance. Limited consent
-        and opt-out records remain. Privacy notice
+        ☐ I agree to receive one review request from {setup.business} through Nearcited tomorrow
+        morning at 10 a.m. local time. I can cancel before it is sent.
       </p>
-      <p>☐ Send me one email tomorrow at 10 a.m. ({setup.zone}).</p>
-      <p>☐ I am at least 18 and live in North Carolina.</p>
+      <p>☐ I am at least 18 years old and live in North Carolina.</p>
+      <p>We will email you a verification code first.</p>
+      <p>Privacy</p>
+      <p>
+        Nearcited processes your email address on behalf of {setup.business} to verify your address
+        and send the review request you choose. We delete your readable address within 24 hours
+        after our email provider accepts the review request for sending. We retain limited records
+        of your permission and communication preferences. You can cancel or manage your privacy
+        choices at any time.
+      </p>
       <p>Email address · Request a code</p>
       <VerificationEmail />
       <ReviewEmail setup={setup} />

@@ -126,10 +126,14 @@ test("reviews business evidence in the operator view and shows only status to th
   await setup.getByRole("button", { name: "Review acceptance" }).click();
   await ownerPage.getByRole("dialog").getByRole("button", { name: "Accept agreement" }).click();
   await expect(setup).toContainText("Consent page");
+  await expect(setup).toContainText("I can cancel before it is sent.");
+  await expect(setup).toContainText("Nearcited sent this review solicitation");
+  await expect(setup).toContainText("Unsubscribe from review requests");
   await expect(setup).toContainText("Verification email");
   await expect(setup).toContainText("Would you review");
   await expect(setup).toContainText("reply@example.com");
   await setup.getByRole("button", { name: "Approve previews" }).click();
+  await expect(setup).toContainText("Enter 482615");
   await setup.getByLabel("Sample code").fill("482615");
   await setup.getByRole("button", { name: "Run synthetic test" }).click();
   await expect(setup).toContainText("Activation pending");

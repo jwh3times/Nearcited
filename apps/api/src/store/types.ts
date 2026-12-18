@@ -554,8 +554,9 @@ export interface Store {
   renameOrganization(id: string, name: string): Promise<Organization | null>;
   /** Read the caller's history, optionally accepting exactly the version shown. Owner only. */
   ownerTerms(id: string, acceptVersion?: string): Promise<OwnerTerms | null>;
-  /** Members see only status. Only an operator may submit a decision for this revision. */
+  /** Verified owners only. No step enables delivery. */
   merchantSetup(locationId: string, change?: MerchantChange): Promise<MerchantSetup | null>;
+  /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**
    * How many scans by hand count against the organization's plan this calendar month (UTC).
