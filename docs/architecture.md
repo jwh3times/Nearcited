@@ -2812,8 +2812,9 @@ The UTC month is the month containing 10 a.m. local time the next morning. The s
 also caps places at ten per UTC day and one hundred per UTC month. Existing usage and holds
 reduce availability. Verification never charges usage.
 
-Members see the remaining places on the Google review task through `review_capacity`.
-Owners see an in-app notice there when no places remain. Cancellation, decline, expiry
+For test organizations with a location time zone, the Google review task reads
+`review_capacity` and refreshes the balance every 30 seconds while the tab is active.
+Members see the remaining places and owners see a notice when none remain. Cancellation, decline, expiry
 or definitive failure releases a place once. Unsent holds stop counting at 10:15 a.m.
 local time even before expiry is recorded. A released link cannot reserve again.
 The direct Google link remains available when no places remain. Used invitations
