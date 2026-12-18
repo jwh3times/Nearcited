@@ -44,6 +44,7 @@ import {
   addDays,
   allowanceErrors,
   allowedEachMonth,
+  type BusinessDecision,
   type BusinessReview,
   boundedFetches,
   CITING_SURFACES,
@@ -55,6 +56,8 @@ import {
   INVITATION_DAYS,
   isConfidentialCategory,
   LONGEST_PATH,
+  MERCHANT_SAMPLE_CODE,
+  type MerchantSetup,
   MOST_INVITATIONS_LISTED,
   MOST_INVITATIONS_WAITING,
   MOST_PAGES_A_DAY,
@@ -111,6 +114,8 @@ export interface MemoryDb {
   organizations: Organization[];
   memberships: { organization_id: string; user_id: string; role: "owner" | "admin" | "member" }[];
   terms: Map<string, OwnerTerms["history"]>;
+  merchantSetups: Map<string, MerchantSetup>;
+  verifiedContacts: Map<string, Extract<BusinessDecision, { outcome: "verify" }>>;
   businessReviews: Map<
     string,
     { facts: string; revision: string; key: string; status: BusinessReview["status"] }
@@ -378,6 +383,8 @@ export function createMemoryDb(): MemoryDb {
     organizations: [],
     memberships: [],
     terms: new Map(),
+    merchantSetups: new Map(),
+    verifiedContacts: new Map(),
     businessReviews: new Map(),
     locations: [],
     queries: [],
@@ -1047,6 +1054,80 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       };
     },
 
+    async merchantSetup(id, change) {
+      const l = readableLocation(id);
+      const review = db.businessReviews.get(id);
+      if (
+        !l ||
+        !userId ||
+        isOperator ||
+        !ownsOrg(l.organization_id) ||
+        !review ||
+        (await this.businessReview(id))?.status !== "verified"
+      )
+        return null;
+      const proof = db.verifiedContacts.get(review.revision);
+      if (!proof) return null;
+      if (
+        !proof.all_owners_confirmed &&
+        db.memberships.some(
+          (m) =>
+            m.organization_id === l.organization_id && m.role === "owner" && m.user_id !== userId,
+        )
+      )
+        return null;
+      const key = review.revision + userId;
+      const setup: MerchantSetup = db.merchantSetups.get(key) ?? {
+        review_id: review.revision,
+        version: "2026-12-17",
+        step: "contacts",
+        business: l.name,
+        zone: l.time_zone,
+        destination:
+          db.listings.find((s) => s.location_id === id && s.site === "google.com")?.url ?? null,
+        reply_email: null,
+        postal_address: null,
+        accepted_at: null,
+        tested_at: null,
+      };
+      if (!change) return setup;
+      if (
+        change.review_id !== setup.review_id ||
+        change.version !== setup.version ||
+        change.step !== setup.step
+      )
+        return null;
+      switch (change.step) {
+        case "contacts":
+          if (
+            change.reply_email.toLowerCase() !== proof.reply_email.toLowerCase() ||
+            change.postal_address !== proof.postal_address
+          )
+            return null;
+          setup.reply_email = proof.reply_email;
+          setup.postal_address = proof.postal_address;
+          setup.step = "destination";
+          break;
+        case "destination":
+          if (!setup.zone || change.url !== setup.destination) return null;
+          setup.step = "agreement";
+          break;
+        case "agreement":
+          setup.accepted_at = new Date().toISOString();
+          setup.step = "preview";
+          break;
+        case "preview":
+          setup.step = "test";
+          break;
+        case "test":
+          if (change.code !== MERCHANT_SAMPLE_CODE) return null;
+          setup.tested_at = new Date().toISOString();
+          setup.step = "pending";
+      }
+      db.merchantSetups.set(key, setup);
+      return setup;
+    },
+
     async businessReview(id, decision) {
       const l = readableLocation(id);
       if (!l || (decision && !isOperator)) return null;
@@ -1057,6 +1138,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const mailbox = db.reviewRequests.find((r) => r.location_id === id)?.reply_to;
       const facts = JSON.stringify([
         l.name,
+        l.time_zone,
         l.primary_category,
         l.website,
         l.address_line,
@@ -1111,6 +1193,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               ? "needs_review"
               : "verified";
         const token = crypto.randomUUID();
+        if (decision.outcome === "verify") db.verifiedContacts.set(token, decision);
         db.businessReviews.set(id, { facts, revision: token, key, status });
         revision = revision.slice(0, 64) + token;
       }

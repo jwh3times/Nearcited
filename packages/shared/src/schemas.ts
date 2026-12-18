@@ -281,12 +281,42 @@ export const BusinessDecisionSchema = z.discriminatedUnion("outcome", [
       control: z.enum(["website", "listing"]),
       identity_confirmed: z.literal(true),
       authority_confirmed: z.literal(true),
+      all_owners_confirmed: z.literal(true).optional(),
       address_authorized: z.literal(true),
       mailboxes_confirmed: z.literal(true),
     })
     .strict(),
 ]);
 export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
+
+// Change this and the database version together for material agreement or preview edits.
+export const MERCHANT_SAMPLE_CODE = "482615";
+const merchantBase = z.object({ review_id: z.uuid(), version: z.literal("2026-12-17") });
+export const MerchantChangeSchema = z.discriminatedUnion("step", [
+  merchantBase
+    .extend({
+      step: z.literal("contacts"),
+      reply_email: z.email().max(254),
+      postal_address: z.string().trim().min(8).max(300),
+    })
+    .strict(),
+  merchantBase.extend({ step: z.literal("destination"), url: z.url().max(2048) }).strict(),
+  merchantBase.extend({ step: z.literal("agreement"), accepted: z.literal(true) }).strict(),
+  merchantBase.extend({ step: z.literal("preview"), approved: z.literal(true) }).strict(),
+  merchantBase.extend({ step: z.literal("test"), code: z.string().regex(/^\d{6}$/) }).strict(),
+]);
+export type MerchantChange = z.infer<typeof MerchantChangeSchema>;
+export const MerchantSetupSchema = merchantBase.extend({
+  step: z.enum(["renew", "contacts", "destination", "agreement", "preview", "test", "pending"]),
+  business: z.string(),
+  zone: z.string().nullable(),
+  reply_email: z.string().nullable(),
+  postal_address: z.string().nullable(),
+  destination: z.string().nullable(),
+  accepted_at: z.string().nullable(),
+  tested_at: z.string().nullable(),
+});
+export type MerchantSetup = z.infer<typeof MerchantSetupSchema>;
 
 export const TrackedQuerySchema = z.object({
   id: Id,

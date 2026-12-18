@@ -131,6 +131,129 @@ describe("review requests", () => {
           )
         )[0]?.review,
     );
+  it("binds ordered merchant setup to a current review, version and authorized owner", async () => {
+    const merchant = await organizationOf("Merchant setup", owner);
+    await db.query(
+      "insert into public.memberships (organization_id,user_id,role) values ($1,$2,'member'), ($1,$3,'admin')",
+      [merchant, member, admin],
+    );
+    const loc = await locationOf(merchant);
+    const setup = (user: string, change?: object) =>
+      as(
+        "authenticated",
+        user,
+        async () =>
+          (
+            await rows<{ value: Record<string, unknown> | null }>(
+              "select public.merchant_setup($1,$2) value",
+              [loc, change ? JSON.stringify(change) : null],
+            )
+          )[0]?.value,
+      );
+    expect(await setup(owner)).toBeNull();
+    const verify = async (allOwners = false) =>
+      review(loc, operator, {
+        revision: (await review(loc, operator))?.revision,
+        outcome: "verify",
+        business_ref: "NC-99812",
+        all_owners_confirmed: allOwners,
+        legal_name: "Sample Pizza LLC",
+        control: "listing",
+        business_email: "office@example.com",
+        reply_email: "reply@example.com",
+        postal_address: "1 Example Road, Raleigh NC 27601",
+        authority_confirmed: true,
+        address_authorized: true,
+        mailboxes_confirmed: true,
+        identity_confirmed: true,
+      });
+    await verify();
+    const start = await setup(owner);
+    expect(start).toMatchObject({
+      step: "contacts",
+      version: "2026-12-17",
+      reply_email: null,
+      postal_address: null,
+    });
+    const base = { review_id: start?.review_id, version: start?.version };
+    const contacts = {
+      ...base,
+      step: "contacts",
+      reply_email: "reply@example.com",
+      postal_address: "1 Example Road, Raleigh NC 27601",
+    };
+    const agreement = { ...base, step: "agreement", accepted: true };
+    expect(await setup(owner, { ...contacts, step: "agreement" })).toBeNull();
+    expect(await setup(owner, agreement)).toBeNull();
+    expect(await setup(owner, { ...contacts, reply_email: "other@example.com" })).toBeNull();
+    expect(await setup(owner, { ...contacts, postal_address: "wrong address" })).toBeNull();
+    expect(await setup(owner, contacts)).toMatchObject({ step: "destination" });
+    expect(await setup(owner)).toMatchObject({
+      step: "destination",
+      reply_email: "reply@example.com",
+    });
+    const destination = { ...base, step: "destination", url: "https://g.page/r/joes/review" };
+    expect(await setup(owner, { ...destination, url: "https://example.org" })).toBeNull();
+    expect(await setup(owner, destination)).toMatchObject({ step: "agreement" });
+    for (const user of [stranger, member, admin, operator]) {
+      expect(await setup(user)).toBeNull();
+      expect(await setup(user, agreement)).toBeNull();
+      await expect(
+        as("authenticated", user, () => rows("select * from public.merchant_setups")),
+      ).rejects.toThrow(/permission denied/);
+    }
+    expect(await setup(owner, { ...agreement, accepted: false })).toBeNull();
+    expect(await setup(owner, { ...agreement, version: "old" })).toBeNull();
+    expect(await setup(owner, agreement)).toMatchObject({
+      step: "preview",
+      accepted_at: expect.any(String),
+    });
+    expect(await setup(owner, { ...base, step: "test", code: "482615" })).toBeNull();
+    expect(await setup(owner, { ...base, step: "preview", approved: true })).toMatchObject({
+      step: "test",
+    });
+    expect(await setup(owner, { ...base, step: "test", code: "000000" })).toBeNull();
+    expect(await setup(owner, { ...base, step: "test", code: "482615" })).toMatchObject({
+      step: "pending",
+      tested_at: expect.any(String),
+    });
+    await db.query("update public.locations set time_zone='America/Chicago' where id=$1", [loc]);
+    await db.query("update public.locations set time_zone='America/New_York' where id=$1", [loc]);
+    expect(await setup(owner)).toBeNull();
+    await db.query(
+      "update public.memberships set role='owner' where organization_id=$1 and user_id=$2",
+      [merchant, admin],
+    );
+    await verify();
+    expect(await setup(admin)).toBeNull();
+    expect(await setup(owner)).toBeNull();
+    await verify(true);
+    expect(await setup(admin)).toMatchObject({ step: "contacts" });
+    await db.query(
+      "update public.memberships set role='admin' where organization_id=$1 and user_id=$2",
+      [merchant, admin],
+    );
+    await verify();
+    expect(await setup(owner)).toMatchObject({
+      step: "contacts",
+      accepted_at: null,
+      tested_at: null,
+    });
+    expect(await setup(owner, contacts)).toBeNull();
+    await db.query(
+      "update public.business_reviews set reviewed_at=now()-interval '1 year' where location_id=$1",
+      [loc],
+    );
+    expect(await setup(owner)).toMatchObject({ step: "renew" });
+    expect(
+      await setup(owner, { ...contacts, review_id: (await setup(owner))?.review_id }),
+    ).toBeNull();
+    await db.query("delete from public.organizations where id=$1", [merchant]);
+    expect(
+      await rows("select * from public.merchant_setups where review_id=$1", [base.review_id]),
+    ).toEqual([]);
+  });
+
   it("keeps business review evidence restricted and invalidates stale or changed approvals", async () => {
     const read = (user: string, decision?: object) => review(joes, user, decision);
     expect(await read(stranger)).toBeNull();

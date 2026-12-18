@@ -18,7 +18,10 @@ const checks = [
     "identity_confirmed",
     "I verified the legal name, business reference, category and control of the selected site or listing.",
   ],
-  ["authority_confirmed", "I verified the current owner's authority to represent this business."],
+  [
+    "authority_confirmed",
+    "I verified each current owner's authority to represent this business and accept the merchant agreement.",
+  ],
   ["address_authorized", "I verified the postal address and permission to display it."],
   ["mailboxes_confirmed", "I verified control of both mailboxes."],
 ] as const;
@@ -87,6 +90,7 @@ function DecisionForm({
         const parsed = BusinessDecisionSchema.safeParse({
           ...Object.fromEntries(data),
           ...proof,
+          ...(outcome === "verify" && { all_owners_confirmed: proof.authority_confirmed }),
           revision,
         });
         setInvalid(!parsed.success);

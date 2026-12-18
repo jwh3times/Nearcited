@@ -190,6 +190,60 @@ it("lets only the operator verify a business without enabling live requests", as
   expect(db.reviewRequests).toHaveLength(0);
 });
 
+it("resumes owner setup without enabling delivery or exposing verification evidence", async () => {
+  const { location } = await withLocation();
+  const path = `/locations/${location.id}/merchant-setup`;
+  const review = `/locations/${location.id}/business-review`;
+  const { revision } = (await (await call(erin, "GET", review)).json()) as { revision: string };
+  const contacts = {
+    reply_email: "reply@example.com",
+    postal_address: "1 Example Road, Raleigh NC 27601",
+  };
+  expect(
+    (
+      await call(erin, "PUT", `/operator${review}`, {
+        ...contacts,
+        revision,
+        outcome: "verify",
+        business_ref: "NC-54321",
+        legal_name: "Example LLC",
+        business_email: "office@example.com",
+        control: "listing",
+        identity_confirmed: true,
+        authority_confirmed: true,
+        // Match the operator UI so the legacy authority check cannot mask a missing owner check.
+        all_owners_confirmed: true,
+        address_authorized: true,
+        mailboxes_confirmed: true,
+      })
+    ).status,
+  ).toBe(200);
+  env.PROVIDER_MODE = "live";
+  const read = async (user: string) => (await call(user, "GET", path)).json();
+  const start = (await read(alice)) as { review_id: string; version: string };
+  expect(start).toMatchObject({ step: "contacts", reply_email: null, postal_address: null });
+  const save = (change: object, user = alice) =>
+    call(user, "PUT", path, { review_id: start.review_id, version: start.version, ...change });
+  for (const user of [bob, carol, dave, erin]) {
+    expect(await read(user)).toBeNull();
+    expect((await save({ step: "contacts", ...contacts }, user)).status).toBe(409);
+  }
+  expect((await save({ step: "contacts", ...contacts, reply_email: "invalid" })).status).toBe(422);
+  expect(
+    (await save({ step: "contacts", ...contacts, postal_address: "Wrong street" })).status,
+  ).toBe(409);
+  expect((await save({ step: "contacts", ...contacts })).status).toBe(200);
+  expect(await read(alice)).toMatchObject({ step: "destination", destination: GOOGLE });
+  expect((await save({ step: "destination", url: GOOGLE })).status).toBe(200);
+  expect((await save({ step: "agreement", accepted: true }, dave)).status).toBe(409);
+  expect((await save({ step: "agreement", accepted: true })).status).toBe(200);
+  expect((await save({ step: "preview", approved: true })).status).toBe(200);
+  expect((await save({ step: "test", code: "482615" })).status).toBe(200);
+  expect(await read(alice)).toMatchObject({ step: "pending", tested_at: expect.any(String) });
+  expect((await turnOn(alice, location.id)).status).toBe(422);
+  expect(db.reviewRequests).toHaveLength(0);
+});
+
 describe("turning review requests on", () => {
   it("keeps live receipt routing disabled even with an allowance and existing settings", async () => {
     const { location } = await withLocation();

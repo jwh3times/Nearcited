@@ -36,6 +36,8 @@ import {
   LocationVisitsSchema,
   type MemberRole,
   MembersSchema,
+  type MerchantChange,
+  MerchantSetupSchema,
   MeSchema,
   OperatorAccountsSchema,
   OperatorAuditSchema,
@@ -281,6 +283,10 @@ export const api = {
   /** Makes a location's answer subdomain from the one word in front of its domain. */
   makeAnswerSubdomain: (locationId: string, label: string) =>
     json(AnswerSubdomainSchema, "POST", `/locations/${locationId}/hosted-pages`, { label }),
+  merchantSetup: (id: string) =>
+    json(MerchantSetupSchema.nullable(), "GET", `/locations/${id}/merchant-setup`),
+  advanceMerchant: (id: string, change: MerchantChange) =>
+    json(MerchantSetupSchema, "PUT", `/locations/${id}/merchant-setup`, change),
   businessReview: (id: string) =>
     json(BusinessReviewSchema, "GET", `/locations/${id}/business-review`),
   decideBusiness: (id: string, input: BusinessDecision) =>
