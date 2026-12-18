@@ -150,9 +150,10 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     const choice = await publicStoreFor(c.env).openReviewLink(token);
     if (!choice || !isGoogleReviewForm(choice.form))
       throw new ApiError(404, "not_found", "This review link is unavailable.");
-    if (deps.verification && usesSampleData(c.env) && choice.sample_offer && !choice.expired) {
+    const offer = choice.expired ? undefined : choice.sample_offer;
+    if (deps.verification && usesSampleData(c.env) && (offer || c.req.method === "POST")) {
       try {
-        return await deps.verification.respond(c.req.raw, token, choice.form, choice.sample_offer);
+        return await deps.verification.respond(c.req.raw, token, choice.form, offer);
       } catch {
         // A provider error might include the submitted address. Never log or echo it.
         return reviewChoicePage(choice);

@@ -110,27 +110,18 @@ it("throttles across invitations by mailbox, network and location and challenges
   expect(sent).toHaveLength(3);
   const burst = exercise();
   for (let i = 0; i < 4; i++) await burst.ask("order" + i, i + "@example.test");
-  const prompt = await burst.ask("more", "more@example.test");
-  expect(burst.sent).toHaveLength(4);
-  const challenge = prompt.html.match(/What is (\d+) plus (\d+)\?/);
-  expect(challenge).toBeTruthy();
-  await burst.ask(
-    "more",
-    "more@example.test",
-    undefined,
-    undefined,
-    String(Number(challenge?.[1]) + Number(challenge?.[2])),
-  );
-  expect(burst.sent).toHaveLength(5);
-  for (let i = 5; i <= 8; i++) {
-    const next = await burst.ask("burst" + i, i + "@example.test");
+  for (let i = 4; i <= 8; i++) {
+    const token = "burst" + i;
+    const address = i + "@example.test";
+    const next = await burst.ask(token, address);
+    expect(burst.sent).toHaveLength(i);
     const puzzle = next.html.match(/What is (\d+) plus (\d+)\?/);
     if (i === 8) expect(puzzle).toBeNull();
     else {
       expect(puzzle).toBeTruthy();
       await burst.ask(
-        "burst" + i,
-        i + "@example.test",
+        token,
+        address,
         undefined,
         undefined,
         String(Number(puzzle?.[1]) + Number(puzzle?.[2])),

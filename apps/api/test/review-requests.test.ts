@@ -192,7 +192,12 @@ it("verifies a requested sample code once without collecting an address on deplo
   const verify = { step: "verify", attempt, code };
   const retry = await post({ ...input, previous: attempt });
   expect(retry).toContain(`name="attempt" value="${attempt}"`);
-  expect(await post({ ...input, address: "another@example.test" })).not.toContain(attempt);
+  const copy = await post({ ...input, address: "another@example.test" });
+  expect(copy).not.toContain(attempt);
+  const other = copy.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
+  const wrong = code === "000000" ? "111111" : "000000";
+  const refused = await post({ ...verify, attempt: other, code: wrong });
+  expect(refused.replaceAll(other, attempt)).toBe(await post({ ...verify, code: wrong }));
   expect(sent).toHaveLength(1);
   expect(await post({ ...verify, attempt: crypto.randomUUID() })).not.toContain("Email verified");
   const results = await Promise.all([post(verify), post(verify)]);
@@ -203,9 +208,15 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(sent).toHaveLength(1);
   expect(verification.cancelled(token ?? "")).toBe(false);
   await post({ step: "cancel", attempt });
-  expect(verification.cancelled(token ?? "")).toBe(true);
+  expect(verification.cancelled(token ?? "")).toBe(false);
   db.now = "2026-03-08T05:00:00Z";
   expect(await post(input)).not.toContain("Enter your code");
+  const receipt =
+    results
+      .find((html) => html.includes("Email verified"))
+      ?.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
+  await post({ step: "cancel", attempt: receipt });
+  expect(verification.cancelled(token ?? "")).toBe(true);
   expect(db.actions).toHaveLength(0);
 });
 

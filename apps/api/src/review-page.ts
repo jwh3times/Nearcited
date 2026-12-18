@@ -27,7 +27,7 @@ button,.choices a,.choices summary{box-sizing:border-box;font:inherit;width:100%
 .which{display:flex;flex-wrap:wrap;gap:.4rem;margin:-.2rem 0 .3rem 1rem;align-items:center;font-size:.9rem}
 .which button{width:auto;padding:.35rem .7rem;font-size:.9rem}
 .note{margin-top:1.5rem;font-size:.85rem;color:#555}
-@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}button{background:#151515;border-color:#777}.note{color:#aaa}}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}button,.choices a,.choices summary{background:#151515;border-color:#777}a{color:#acd5ff}.note{color:#aaa}}
 `;
 
 export const page = (title: string, body: string) =>

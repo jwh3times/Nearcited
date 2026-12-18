@@ -95,14 +95,25 @@ export class SampleVerification {
     const bytes = await crypto.subtle.sign("HMAC", await this.key, new TextEncoder().encode(text));
     return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
   }
-  async respond(request: Request, token: string, form: string, offer: SampleOffer) {
+  private challenge(network: string, answer: string | undefined, now: number) {
+    this.history = this.history.filter((event) => now - event.at < 15 * MINUTE);
+    for (const [key, value] of this.challenges) if (value.until <= now) this.challenges.delete(key);
+    const volume = this.history.filter((event) => event.network === network).length;
+    if (volume < 4 || volume >= 8) return { volume };
+    const expected = this.challenges.get(network);
+    this.challenges.delete(network);
+    if (expected && expected.answer === answer) return { volume };
+    const [a = 0, b = 0] = crypto.getRandomValues(new Uint8Array(2));
+    this.challenges.set(network, { answer: String(a + b), until: now + 2 * MINUTE });
+    return { volume, puzzle: `What is ${a} plus ${b}?` };
+  }
+  async respond(request: Request, token: string, form: string, offer?: SampleOffer) {
     const today = () =>
+      offer &&
       new Date(this.clock()).toLocaleDateString("sv-SE", { timeZone: offer.zone }) ===
-      offer.transaction_day;
+        offer.transaction_day;
     const closed = () => response(form, "<p>Email is unavailable.</p>");
-    if (!today()) return closed();
-    const start = entry(offer);
-    if (request.method === "GET") return response(form, start);
+    if (request.method === "GET") return offer && today() ? response(form, entry(offer)) : closed();
     if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
       return closed();
     const params = new URLSearchParams(await request.text());
@@ -114,46 +125,38 @@ export class SampleVerification {
     const parsed = ReviewVerificationSchema.safeParse(fields);
     if (!parsed.success) return closed();
     const input = parsed.data;
+    // Closing the offer at midnight must not revoke an existing cancellation receipt.
+    if (input.step === "cancel") {
+      const receipt = this.confirmed.get(token);
+      if (receipt?.attempt === input.attempt) receipt.cancelled = true;
+      return response(form, "<p>Any matching request was cancelled.</p>");
+    }
+    if (!offer || !today()) return closed();
+    const prompt = (id: string) => response(form, promptCode(id) + entry(offer, id));
     if (input.step === "request") {
       const source = request.headers.get("CF-Connecting-IP");
       if (!source) return closed();
       const network = await this.fingerprint("network:" + source);
-      const attempt = crypto.randomUUID();
+      const attempt = input.previous ?? crypto.randomUUID();
       const code = drawCode();
       const addressKey = await this.fingerprint("address:" + input.address);
       const codeKey = await this.fingerprint(attempt + code);
       const now = this.clock();
       const existing = this.pending.get(token);
       if (!today()) return closed();
-      this.history = this.history.filter((event) => now - event.at < 15 * MINUTE);
-      for (const [key, value] of this.challenges)
-        if (value.until <= now) this.challenges.delete(key);
-      const volume = this.history.filter((event) => event.network === network).length;
-      if (volume >= 4 && volume < 8) {
-        const expected = this.challenges.get(network);
-        this.challenges.delete(network);
-        if (!expected || expected.answer !== input.challenge) {
-          const [a = 0, b = 0] = crypto.getRandomValues(new Uint8Array(2));
-          this.challenges.set(network, { answer: String(a + b), until: now + 2 * MINUTE });
-          return response(
-            form,
-            entry(
-              offer,
-              input.previous,
-              `<label>What is ${a} plus ${b}?<input name="challenge" required></label>`,
-            ),
-          );
-        }
-      }
+      const { volume, puzzle } = this.challenge(network, input.challenge, now);
+      if (puzzle)
+        return response(
+          form,
+          entry(offer, input.previous, `<label>${puzzle}<input name="challenge" required></label>`),
+        );
       const location = offer.location_id;
-      // A refused resend can reuse only a handle the caller already knows.
-      const prompt = (id: string) => response(form, promptCode(id) + entry(offer, id));
       if (
         volume >= 8 ||
         this.history.filter((event) => event.addressKey === addressKey).length >= 3 ||
         this.history.filter((event) => event.location === location).length >= 12
       )
-        return prompt(input.previous ?? attempt);
+        return prompt(attempt);
       if (
         !this.confirmed.has(token) &&
         (!existing ||
@@ -175,39 +178,34 @@ export class SampleVerification {
           input.address,
           `Your Nearcited verification code is ${code}. It expires in ten minutes or at local midnight, whichever comes first. If you didn't request it, ignore this message.`,
         );
-        return prompt(attempt);
       }
-      return prompt(input.previous ?? attempt);
-    }
-    if (input.step === "cancel") {
-      const receipt = this.confirmed.get(token);
-      if (receipt?.attempt === input.attempt) receipt.cancelled = true;
-      return response(form, "<p>Any matching request was cancelled.</p>");
+      return prompt(attempt);
     }
     const codeKey = await this.fingerprint(input.attempt + input.code);
     // Re-read after the last await. Checking and consuming the attempt is synchronous.
     const row = this.pending.get(token);
     const now = this.clock();
+    if (!today()) return closed();
     if (
-      !today() ||
       !row ||
       row.attempt !== input.attempt ||
       row.failures >= 5 ||
       now - row.requested >= 10 * MINUTE
     )
-      return closed();
+      return prompt(input.attempt);
     if (row.codeKey !== codeKey) {
       row.failures++;
-      return response(form, promptCode(row.attempt) + entry(offer, row.attempt));
+      return prompt(input.attempt);
     }
     this.pending.delete(token);
     // Increment the local calendar date, never add 24 hours to the request instant.
     const tomorrow = new Date(offer.transaction_day);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const date = tomorrow.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
+    const receiptId = crypto.randomUUID();
     this.confirmed.set(token, {
       addressKey: row.addressKey,
-      attempt: row.attempt,
+      attempt: receiptId,
       requested: row.requested,
       verified: now,
       cancelled: false,
@@ -218,7 +216,7 @@ export class SampleVerification {
     return response(
       form,
       `<p>Email verified for this sample request for ${date} at 10 a.m. (${escaped(offer.zone)}). No message is scheduled.</p>` +
-        cancel(row.attempt),
+        cancel(receiptId),
     );
   }
 }
