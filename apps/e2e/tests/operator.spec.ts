@@ -143,6 +143,12 @@ test("reviews business evidence in the operator view and shows only status to th
   await requests.getByRole("button", { name: "Approve the wording and turn on" }).click();
   await expect(ownerPanel.getByRole("status")).toHaveText("Needs manual review");
   await expect(setup).toHaveCount(0);
+  await ownerPage.getByRole("tab", { name: "Overview" }).click();
+  const notice = ownerPage.getByRole("region", { name: "Review request renewal" });
+  await expect(notice).toContainText("Business details need review");
+  await expect(notice).toContainText("reply mailbox");
+  await notice.getByRole("button", { name: "Open renewal settings" }).click();
+  await expect(ownerPanel).toBeVisible();
   const path = `/locations/${location.id}/business-review`;
   const { revision } = await api<{ revision: string }>(operator, "GET", path);
   const hold = () =>

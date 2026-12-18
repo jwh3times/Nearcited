@@ -16,13 +16,77 @@ const steps = {
   pending: "Activation pending",
 };
 
+const renewalKey = (id: string) => [...reviewRequestsKey(id), "merchant-renewal"];
+
+export function RenewalNotice({
+  id,
+  onSettings,
+}: {
+  id: string;
+  onSettings?: (() => void) | undefined;
+}) {
+  const { data } = useQuery({
+    queryKey: renewalKey(id),
+    queryFn: () => api.merchantRenewal(id),
+    refetchInterval: 60_000,
+  });
+  if (!data?.notice) return null;
+  const due = data.due_at && new Date(data.due_at).toLocaleString();
+  const title =
+    data.state === "restricted"
+      ? "Automated requests are restricted"
+      : data.state === "agreement"
+        ? "New merchant agreement required"
+        : data.state === "expired"
+          ? "Annual verification expired"
+          : data.state === "review"
+            ? "Business details need review"
+            : data.state === "setup"
+              ? "Finish automated review setup"
+              : "Annual verification due soon";
+  return (
+    <section className="card set-card" aria-label="Review request renewal">
+      <h2 className="set-title" role="alert">
+        {title}
+      </h2>
+      {data.state === "restricted" ? (
+        <p>Contact support about the restriction. Repeating setup cannot lift it.</p>
+      ) : data.state === "agreement" ? (
+        <p>Review the updated terms and accept the new version in Settings.</p>
+      ) : data.state === "setup" ? (
+        <p>
+          Resume setup in Settings to complete the remaining contact, agreement and preview checks.
+        </p>
+      ) : (
+        <p>
+          Ask for a new review of your business identity, category, reply mailbox and postal
+          address. Then confirm the Google link, accept the agreement again and repeat the previews
+          and test.
+        </p>
+      )}
+      {due && <p>Renewal deadline · {due}</p>}
+      <p className="set-sub">
+        Automated delivery remains disabled. Privacy choices are still available.
+      </p>
+      {onSettings && (
+        <button type="button" onClick={onSettings}>
+          Open renewal settings
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function MerchantOnboarding({ id }: { id: string }) {
   const client = useQueryClient();
   const queryKey = [...reviewRequestsKey(id), "merchant-setup"];
   const { data, error } = useQuery({ queryKey, queryFn: () => api.merchantSetup(id) });
   const save = useMutation({
     mutationFn: (change: MerchantChange) => api.advanceMerchant(id, change),
-    onSuccess: (value) => client.setQueryData(queryKey, value),
+    onSuccess: (value) => {
+      client.setQueryData(queryKey, value);
+      return client.invalidateQueries({ queryKey: renewalKey(id) });
+    },
     onError: () => client.invalidateQueries({ queryKey: reviewRequestsKey(id) }),
   });
   if (!data) return <ErrorNote error={error} />;

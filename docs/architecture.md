@@ -2760,7 +2760,23 @@ Activation stays pending even after a successful test.
 `merchant_setups` records step timestamps by business review, owner and version.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
 For material agreement or preview changes, bump the version in the shared schema and a
-new migration together. Earlier receipts remain with the review until organization deletion.
+new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
+Earlier receipts remain with the review until organization deletion.
+
+**Renewal.** `GET /api/locations/:locationId/merchant-renewal` reads the owner's
+`merchant_renewal()` result. Location tabs show an in-app notice starting 30 days before
+the earlier UTC anniversary of verification or acceptance. At that instant setup pauses
+until a fresh decision covers identity, category, reply mailbox and postal address, and
+the owner repeats setup. An outdated agreement version requires fresh acceptance.
+The database supplies the clock and actor. The worker checks completed setup by a current
+owner and uses the earliest still-current approval if several owners finish. The notice
+stays visible until setup is complete. A restriction takes precedence over renewal.
+No renewal changes a privacy choice.
+
+`merchantPrerequisitesCurrent` checks before proposing a simulated request and again
+before carrying it out. A later approval cannot validate an older proposal. Only legacy
+simulations with no business review history can skip setup. There is no live invitation
+issuer or dispatch permission. The check alone never authorizes either.
 
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
@@ -2899,8 +2915,8 @@ separately before publication.
 | Request routing, diagnostics and abuse prevention | Cloudflare and authorized operators can see request metadata, including URLs, IP and time | Log and failed queue expiry require review | Compare both Workers’ observability settings and redacted request traces with retention settings |
 | Session, theme, plan selection, setup state and completed tasks | Local browser, session credentials sent for authentication | Clear site data, sign out for session, tab storage ends with the tab | Inspect storage during sign-in and connection setup |
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
-| Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see only the status. During setup, an owner can also see the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
-| Merchant setup, owner ID, version and step timestamps | Current owner through the setup function, service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
+| Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see the status. Owners also see the review date and renewal state, and during setup the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
+| Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |

@@ -35,7 +35,7 @@ import {
   writePageContent,
 } from "../connections/wordpress";
 import type { NewAction, Store } from "../store/types";
-import { type Asking, currentWording } from "./review-requests";
+import { type Asking, currentWording, merchantPrerequisitesCurrent } from "./review-requests";
 
 /**
  * Actions: what the product does outside itself for a location, once a member said yes
@@ -320,6 +320,14 @@ const reviewRequest: ActionHandler = {
     // A change of deployment mode or organization must never mark a real request as sent.
     if (!customer.sample_data && !asking.outbox) {
       throw new CannotBeDone("Automated review requests are disabled.");
+    }
+    if (
+      !(await merchantPrerequisitesCurrent(target.store, target.location.id, {
+        legacySimulation: true,
+        proposedAt: target.action.proposed_at,
+      }))
+    ) {
+      throw new CannotBeDone("Business verification or the merchant agreement needs renewal.");
     }
     const nothingLeaves = asking.sampleData || customer.sample_data || organization?.is_test;
     if (!nothingLeaves && asking.outbox) {

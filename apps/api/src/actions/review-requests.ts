@@ -212,6 +212,19 @@ export async function currentWording(
   return settings && email ? { settings, email } : null;
 }
 
+/** Never grants activation. Only legacy simulations without a business review may skip setup. */
+export async function merchantPrerequisitesCurrent(
+  store: Store,
+  locationId: string,
+  options: { legacySimulation?: boolean; proposedAt?: string } = {},
+) {
+  const renewal = await store.merchantRenewal(locationId);
+  if (renewal?.state === "unstarted") return options.legacySimulation === true;
+  if (renewal?.state !== "current" || !renewal.tested_at) return false;
+  // A later renewal cannot authorize work queued under a different approval.
+  return !options.proposedAt || Date.parse(renewal.tested_at) <= Date.parse(options.proposedAt);
+}
+
 /**
  * Proposes asking each ready customer contact no request was proposed for yet, in the wording its
  * location's owner approved. A location with no review form left on the site chosen proposes
@@ -240,7 +253,8 @@ export async function proposeReviewRequests({
   let proposed = 0;
   for (const contact of await store.listContactsToAsk()) {
     const now =
-      contact.sample_data || asking.outbox
+      (contact.sample_data || asking.outbox) &&
+      (await merchantPrerequisitesCurrent(store, contact.location_id, { legacySimulation: true }))
         ? await wordingOf(contact.location_id, contact.organization_id)
         : null;
     // With no wording the contact is still checked, so one whose week is over is not kept.

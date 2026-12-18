@@ -191,6 +191,7 @@ it("lets only the operator verify a business without enabling live requests", as
 });
 
 it("resumes owner setup without enabling delivery or exposing verification evidence", async () => {
+  db.now = "2028-02-29T12:00:00.000Z";
   const { location } = await withLocation();
   const path = `/locations/${location.id}/merchant-setup`;
   const review = `/locations/${location.id}/business-review`;
@@ -240,6 +241,21 @@ it("resumes owner setup without enabling delivery or exposing verification evide
   expect((await save({ step: "preview", approved: true })).status).toBe(200);
   expect((await save({ step: "test", code: "482615" })).status).toBe(200);
   expect(await read(alice)).toMatchObject({ step: "pending", tested_at: expect.any(String) });
+  const renewal = async (user: string) =>
+    (await call(user, "GET", `/locations/${location.id}/merchant-renewal`)).json();
+  expect(await renewal(bob)).toBeNull();
+  expect((await call(carol, "GET", `/locations/${location.id}/merchant-renewal`)).status).toBe(404);
+  expect(await renewal(alice)).toMatchObject({
+    state: "current",
+    notice: false,
+    due_at: "2029-02-28T12:00:00.000Z",
+  });
+  db.now = "2029-01-29T12:00:00.000Z";
+  expect(await renewal(alice)).toMatchObject({ state: "current", notice: true });
+  db.now = "2029-02-28T12:00:00.000Z";
+  expect(await renewal(alice)).toMatchObject({ state: "expired", notice: true });
+  expect(await read(alice)).toMatchObject({ step: "renew" });
+  expect((await save({ step: "agreement", accepted: true })).status).toBe(409);
   expect((await turnOn(alice, location.id)).status).toBe(422);
   expect(db.reviewRequests).toHaveLength(0);
 });

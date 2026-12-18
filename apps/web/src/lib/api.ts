@@ -37,6 +37,7 @@ import {
   type MemberRole,
   MembersSchema,
   type MerchantChange,
+  MerchantRenewalSchema,
   MerchantSetupSchema,
   MeSchema,
   OperatorAccountsSchema,
@@ -283,6 +284,8 @@ export const api = {
   /** Makes a location's answer subdomain from the one word in front of its domain. */
   makeAnswerSubdomain: (locationId: string, label: string) =>
     json(AnswerSubdomainSchema, "POST", `/locations/${locationId}/hosted-pages`, { label }),
+  merchantRenewal: (id: string) =>
+    json(MerchantRenewalSchema.nullable(), "GET", `/locations/${id}/merchant-renewal`),
   merchantSetup: (id: string) =>
     json(MerchantSetupSchema.nullable(), "GET", `/locations/${id}/merchant-setup`),
   advanceMerchant: (id: string, change: MerchantChange) =>

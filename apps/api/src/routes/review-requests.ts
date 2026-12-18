@@ -31,6 +31,14 @@ import { requireLocation } from "./locations";
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
 
+reviewRequestRoutes.get("/locations/:locationId/merchant-renewal", async (c) => {
+  const store = c.get("store");
+  const id = uuidParam(c, "locationId", "Location");
+  const renewal = await store.merchantRenewal(id);
+  if (!renewal) await requireLocation(store, id);
+  return c.json(renewal);
+});
+
 reviewRequestRoutes.get("/locations/:locationId/merchant-setup", async (c) => {
   const setup = await c.get("store").merchantSetup(uuidParam(c, "locationId", "Location"));
   return c.json(setup);

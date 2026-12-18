@@ -425,6 +425,14 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     });
     expect(await aliceStore.listLocations(organization.id)).toEqual([location]);
     expect(await aliceStore.businessReview(location.id)).toEqual({ status: "needs_review" });
+    expect(await aliceStore.merchantRenewal(location.id)).toMatchObject({
+      state: "unstarted",
+      notice: false,
+    });
+    expect(await bobStore.merchantRenewal(location.id)).toBeNull();
+    expect(await (await workerStore()).merchantRenewal(location.id)).toMatchObject({
+      state: "unstarted",
+    });
     expect(await aliceStore.merchantSetup(location.id)).toBeNull();
     expect(
       await bobStore.merchantSetup(location.id, {
