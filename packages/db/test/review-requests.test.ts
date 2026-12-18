@@ -439,8 +439,19 @@ describe("review requests", () => {
       );
     }
     const sweep = () => as("service_role", null, () => rows("select public.drop_spent_contacts()"));
+    // PostgreSQL keeps now() fixed within a transaction. Check the boundary before cleanup.
+    await db.exec("begin");
+    try {
+      await db.query("update public.review_consents set expires_at=now() where invitation=$1", [
+        link?.token,
+      ]);
+      expect(await as("service_role", null, () => lookup())).toEqual([{ evidence: null }]);
+    } finally {
+      await db.exec("rollback");
+    }
     await as("service_role", null, async () => {
       expect(await hold(file, "2000-01-01")).toEqual([{ ok: false }]);
+      expect(await hold(file, "infinity")).toEqual([{ ok: false }]);
       expect(await hold(file, future)).toEqual([{ ok: true }]);
       expect(await hold(crypto.randomUUID(), future)).toEqual([{ ok: false }]);
     });

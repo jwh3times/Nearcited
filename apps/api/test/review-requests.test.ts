@@ -159,6 +159,9 @@ it("verifies a requested sample code once without collecting an address on deplo
   });
   const path = `/review-links/${token}`;
   const sent: string[] = [];
+  for (const length of [31, 33]) {
+    expect(() => new ReviewPrivacy(new Uint8Array(length))).toThrow(/32-byte consent key/);
+  }
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const verification = new SampleVerification(
     () => Date.parse(db.now ?? ""),
