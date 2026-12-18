@@ -324,6 +324,26 @@ export const ReviewLinkInputSchema = z.strictObject({
   completed: z.literal(true),
 });
 export const ReviewLinkSchema = z.object({ token: Id });
+export const ReviewCapacitySchema = z.object({
+  scheduled_at: z.iso.datetime({ offset: true }),
+  month: z.iso.date(),
+  remaining: z.number().int().nonnegative(),
+  owner_notice: z.boolean(),
+});
+export type ReviewCapacity = z.infer<typeof ReviewCapacitySchema>;
+export const ReviewPlaceSchema = z.discriminatedUnion("step", [
+  z.strictObject({ step: z.literal("available") }),
+  z.strictObject({
+    step: z.literal("reserve"),
+    receipt: z.uuid(),
+    address_key: z.string().regex(/^[a-f0-9]{64}$/),
+    requested_at: z.iso.datetime(),
+    consent_version: z.iso.date(),
+  }),
+  z.strictObject({ step: z.literal("cancel"), receipt: z.uuid() }),
+  z.strictObject({ step: z.enum(["decline", "expire", "fail"]) }),
+]);
+export type ReviewPlace = z.infer<typeof ReviewPlaceSchema>;
 const SampleOfferSchema = z.object({
   business: z.string().min(1),
   location_id: Id,

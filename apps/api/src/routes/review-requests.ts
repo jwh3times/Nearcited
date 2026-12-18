@@ -40,6 +40,13 @@ reviewRequestRoutes.post("/locations/:locationId/review-links", async (c) => {
   return c.json({ token });
 });
 
+reviewRequestRoutes.get("/locations/:locationId/review-capacity", async (c) => {
+  const id = uuidParam(c, "locationId", "Location");
+  const store = c.get("store");
+  const capacity = await store.reviewCapacity(id);
+  return c.json(capacity);
+});
+
 reviewRequestRoutes.get("/locations/:locationId/merchant-renewal", async (c) => {
   const store = c.get("store");
   const id = uuidParam(c, "locationId", "Location");

@@ -2800,10 +2800,23 @@ closing the account disables the invitation. Deleting the location deletes the r
 Only a test harness in mock mode can install `SampleVerification`. The deployed Worker
 rejects POST before parsing the form. In a simulation the customer declares eligibility
 and requests one email, then proves control of an @example.test mailbox through a fake
-outbox. The simulation discards the readable address immediately. It keeps keyed hashes
-and consent and cancellation records in memory for one exercise. No code schedules delivery
-or reserves capacity. Verification issues a separate cancellation receipt that still
-works after the offer closes at midnight. A new exercise starts with empty records.
+outbox. The simulation discards the readable address immediately. A separate cancellation
+receipt still works after the offer closes at midnight. No email is scheduled.
+
+The simulation checks for a place before offering email. Only the synthetic worker can call
+`sample_review_place`. It locks the organization and rechecks eligibility and capacity before
+recording verification and a reservation together on the transaction link. It stores a keyed
+fingerprint, the consent version, request and verification times and a cancellation receipt.
+The organization shares its per-location review allowance multiplied by its maximum locations.
+The UTC month is the month containing 10 a.m. local time the next morning. The simulation
+also caps places at ten per UTC day and one hundred per UTC month. Existing usage and holds
+reduce availability. Verification never charges usage.
+
+Members see the remaining places on the Google review task through `review_capacity`.
+Owners see an in-app notice there when no places remain. Cancellation, decline, expiry
+or definitive failure releases a place once. Unsent holds stop counting at 10:15 a.m.
+local time even before expiry is recorded. A released link cannot reserve again.
+The direct Google link remains available when no places remain.
 
 Codes expire after ten minutes or at local midnight. Each invitation allows five mistakes,
 three sends at least a minute apart and one success. Over a rolling fifteen minutes the

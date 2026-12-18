@@ -7,6 +7,7 @@ function exercise() {
   const simulation = new SampleVerification(
     () => now,
     (_, message) => sent.push(message),
+    { sampleReviewPlace: async () => true },
   );
   const post = async (
     token: string,

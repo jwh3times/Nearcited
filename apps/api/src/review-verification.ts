@@ -1,5 +1,6 @@
 import { ReviewVerificationSchema, type SampleOffer } from "@nearcited/shared";
 import { escaped, PAGE_HEADERS, page } from "./review-page";
+import type { Store } from "./store/types";
 
 const MINUTE = 60_000;
 type Pending = {
@@ -9,16 +10,6 @@ type Pending = {
   requested: number;
   failures: number;
   sends: number;
-};
-type Consent = {
-  addressKey: string;
-  verified: number;
-  attempt: string;
-  cancelled: boolean;
-  deliveryDay: string;
-  consentVersion: string;
-  requested: number;
-  zone: string;
 };
 
 function drawCode() {
@@ -70,11 +61,11 @@ function promptCode(attempt: string) {
 <p>If eligible, a new code replaces the previous code. Wait at least 60 seconds before requesting another.</p>`;
 }
 
-/** A single isolated exercise, created by the test harness only. There is no live sender,
- * database permission or action queue here. No readable address enters either journal. */
+/** Only the test harness supplies a reservation store and fake outbox.
+ * No readable address enters the reservation, and no action is queued. */
 export class SampleVerification {
   private readonly pending = new Map<string, Pending>();
-  private readonly confirmed = new Map<string, Consent>();
+  private readonly confirmed = new Map<string, boolean>();
   private readonly key = crypto.subtle.importKey(
     "raw",
     crypto.getRandomValues(new Uint8Array(32)),
@@ -87,9 +78,10 @@ export class SampleVerification {
   constructor(
     private readonly clock: () => number,
     private readonly outbox: (to: string, message: string) => void,
+    private readonly pool: Pick<Store, "sampleReviewPlace">,
   ) {}
   cancelled(token: string) {
-    return this.confirmed.get(token)?.cancelled;
+    return this.confirmed.get(token);
   }
   private async fingerprint(text: string) {
     const bytes = await crypto.subtle.sign("HMAC", await this.key, new TextEncoder().encode(text));
@@ -116,7 +108,9 @@ export class SampleVerification {
       new Date(this.clock()).toLocaleDateString("sv-SE", { timeZone: offer.zone }) ===
         offer.transaction_day;
     const closed = () => response(form, "<p>Email is unavailable.</p>");
-    if (request.method === "GET") return offer && today() ? response(form, entry(offer)) : closed();
+    const available = () => this.pool.sampleReviewPlace(token, { step: "available" });
+    if (request.method === "GET")
+      return offer && today() && (await available()) ? response(form, entry(offer)) : closed();
     if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
       return closed();
     const params = new URLSearchParams(await request.text());
@@ -130,11 +124,11 @@ export class SampleVerification {
     const input = parsed.data;
     // Closing the offer at midnight must not revoke an existing cancellation receipt.
     if (input.step === "cancel") {
-      const receipt = this.confirmed.get(token);
-      if (receipt?.attempt === input.attempt) receipt.cancelled = true;
+      if (await this.pool.sampleReviewPlace(token, { step: "cancel", receipt: input.attempt }))
+        this.confirmed.set(token, true);
       return response(form, "<p>Any matching request was cancelled.</p>");
     }
-    if (!offer || !today()) return closed();
+    if (!offer || !today() || !(await available())) return closed();
     const prompt = (id: string) => response(form, promptCode(id) + entry(offer, id));
     if (input.step === "request") {
       const source = request.headers.get("CF-Connecting-IP");
@@ -206,16 +200,17 @@ export class SampleVerification {
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const date = tomorrow.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
     const receiptId = crypto.randomUUID();
-    this.confirmed.set(token, {
-      addressKey: row.addressKey,
-      attempt: receiptId,
-      requested: row.requested,
-      verified: now,
-      cancelled: false,
-      zone: offer.zone,
-      deliveryDay: tomorrow.toISOString().slice(0, 10),
-      consentVersion: "2026-12-18",
-    });
+    if (
+      !(await this.pool.sampleReviewPlace(token, {
+        step: "reserve",
+        receipt: receiptId,
+        address_key: row.addressKey,
+        requested_at: new Date(row.requested).toISOString(),
+        consent_version: "2026-12-18",
+      }))
+    )
+      return closed();
+    this.confirmed.set(token, false);
     return response(
       form,
       `<p>Email verified for this sample request for ${date} at 10 a.m. (${escaped(offer.zone)}). No message is scheduled.</p>` +

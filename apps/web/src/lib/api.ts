@@ -62,6 +62,7 @@ import {
   ReceiptSenderSchema,
   RecommendationSchema,
   type RecommendationStatus,
+  ReviewCapacitySchema,
   ReviewLinkSchema,
   ReviewRequestSettingsSchema,
   type ReviewRequestsInput,
@@ -290,6 +291,8 @@ export const api = {
       transaction_id,
       completed: true,
     }),
+  reviewCapacity: (id: string) =>
+    json(ReviewCapacitySchema.nullable(), "GET", `/locations/${id}/review-capacity`),
   merchantRenewal: (id: string) =>
     json(MerchantRenewalSchema.nullable(), "GET", `/locations/${id}/merchant-renewal`),
   merchantSetup: (id: string) =>

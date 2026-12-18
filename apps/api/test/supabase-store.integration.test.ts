@@ -2495,4 +2495,103 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await paged.worker.listPriceChangeNotices(crypto.randomUUID())).toEqual([]);
     expect(await paged.worker.listLimitChangeNotices(crypto.randomUUID())).toEqual([]);
   });
+
+  it("serializes verification and release of the final organization place", async () => {
+    const merchant = "d0000000-0000-4000-8000-000000000004";
+    const reviewer = "e0000000-0000-4000-8000-000000000005";
+    const service = client(await token({ role: "service_role" }));
+    await service
+      .from("platform_roles")
+      .insert([
+        { user_id: merchant, role: "test" },
+        { user_id: reviewer, role: "operator" },
+      ])
+      .throwOnError();
+    const owner = await storeFor(merchant);
+    const operator = await storeFor(reviewer);
+    const worker = await workerStore();
+    const org = await owner.createOrganization("Sample merchant");
+    await service
+      .from("organizations")
+      .update({ max_locations: 1, allowances: { review_requests: 1 } })
+      .eq("id", org.id)
+      .throwOnError();
+    const loc = await owner.createLocation(org.id, {
+      name: "Sample Pizza",
+      website: null,
+      phone: null,
+      address_line: null,
+      city: "Raleigh",
+      region: "NC",
+      postal_code: null,
+      country_code: "US",
+      google_place_id: null,
+      primary_category: "Pizza restaurant",
+      time_zone: "America/New_York",
+    });
+    const form = "https://g.page/r/sample-pizza/review";
+    await owner.setListing(loc.id, "google.com", form);
+    const contacts = {
+      reply_email: "reply@example.com",
+      postal_address: "1 Example Road, Raleigh NC 27601",
+    };
+    await operator.businessReview(loc.id, {
+      ...contacts,
+      revision: (await operator.businessReview(loc.id))?.revision ?? "",
+      outcome: "verify",
+      business_ref: "NC-65432",
+      legal_name: "Sample Pizza LLC",
+      control: "listing",
+      business_email: "office@example.com",
+      identity_confirmed: true,
+      authority_confirmed: true,
+      address_authorized: true,
+      mailboxes_confirmed: true,
+    });
+    const setup = await owner.merchantSetup(loc.id);
+    if (!setup) throw new Error("Missing sample setup");
+    const base = { review_id: setup.review_id, version: setup.version };
+    await owner.merchantSetup(loc.id, { ...base, step: "contacts", ...contacts });
+    await owner.merchantSetup(loc.id, { ...base, step: "destination", url: form });
+    await owner.merchantSetup(loc.id, { ...base, step: "agreement", accepted: true });
+    await owner.merchantSetup(loc.id, { ...base, step: "preview", approved: true });
+    await owner.merchantSetup(loc.id, { ...base, step: "test", code: "482615" });
+    const links = await Promise.all(
+      ["a", "b"].map(async (key) => ({
+        id: (await owner.issueReviewLink(loc.id, crypto.randomUUID())) ?? "",
+        proof: {
+          step: "reserve" as const,
+          receipt: crypto.randomUUID(),
+          address_key: key.repeat(64),
+          requested_at: new Date().toISOString(),
+          consent_version: "2026-12-18",
+        },
+      })),
+    );
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
+    expect(await operator.reviewCapacity(loc.id)).toBeNull();
+    expect(await (await storeFor(alice)).reviewCapacity(loc.id)).toBeNull();
+    const results = await Promise.all(
+      links.map(({ id, proof }) => worker.sampleReviewPlace(id, proof)),
+    );
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const winner = links[results.indexOf(true)];
+    const loser = links[results.indexOf(false)];
+    if (!winner || !loser) throw new Error("Expected exactly one reservation");
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 0, owner_notice: true });
+    expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(false);
+    expect(
+      await worker.sampleReviewPlace(winner.id, { step: "cancel", receipt: loser.proof.receipt }),
+    ).toBe(false);
+    const releases = await Promise.all([
+      worker.sampleReviewPlace(winner.id, { step: "decline" }),
+      worker.sampleReviewPlace(winner.id, { step: "fail" }),
+      worker.sampleReviewPlace(winner.id, { step: "cancel", receipt: winner.proof.receipt }),
+    ]);
+    expect(releases.filter(Boolean)).toHaveLength(1);
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
+    expect(await worker.sampleReviewPlace(winner.id, winner.proof)).toBe(false);
+    expect(await worker.sampleReviewPlace(loser.id, loser.proof)).toBe(true);
+    expect(await worker.sampleReviewPlace(loser.id, { step: "fail" })).toBe(true);
+  });
 });
