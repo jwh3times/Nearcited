@@ -22,6 +22,8 @@ import { type Email, sendEmail } from "./email/report";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import { foundRoutes, reviewChoicePage } from "./found";
+import { usesSampleData } from "./providers";
+import type { SampleVerification } from "./review-verification";
 import { actionRoutes } from "./routes/actions";
 import { alertRoutes } from "./routes/alerts";
 import { billingRoutes } from "./routes/billing";
@@ -59,6 +61,8 @@ export type AppEnv = {
 };
 
 export interface AppDeps {
+  /** Only supplied by a synthetic exercise. The deployment has no verification outbox. */
+  verification?: SampleVerification;
   authenticate: Authenticate;
   /**
    * A store for a caller who is not signed in. It reads the price list and an audit by its
@@ -141,11 +145,20 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
 
   app.get("/health", (c) => c.json({ ok: true }));
 
-  app.get("/review-links/:token", async (c) => {
+  app.on(["GET", "POST"], "/review-links/:token", async (c) => {
     const token = uuidParam(c, "token", "Review link");
     const choice = await publicStoreFor(c.env).openReviewLink(token);
     if (!choice || !isGoogleReviewForm(choice.form))
       throw new ApiError(404, "not_found", "This review link is unavailable.");
+    if (deps.verification && usesSampleData(c.env) && choice.sample_offer && !choice.expired) {
+      try {
+        return await deps.verification.respond(c.req.raw, token, choice.form, choice.sample_offer);
+      } catch {
+        // A provider error might include the submitted address. Never log or echo it.
+        return reviewChoicePage(choice);
+      }
+    }
+    if (c.req.method === "POST") throw new ApiError(404, "not_found", "Email is unavailable.");
     return reviewChoicePage(choice);
   });
 

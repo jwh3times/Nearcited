@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
 import type { Env } from "../src/env";
+import { SampleVerification } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 const alice = "a0000000-0000-4000-8000-000000000001";
@@ -107,6 +108,105 @@ it("withdraws direct invitations on deletion or closure and handles unknown loca
   expect((await call(null, "GET", `/review-links/${second}`)).status).toBe(404);
   await owner.requestClosing(organization.id, organization.name);
   expect((await call(null, "GET", path)).status).toBe(404);
+});
+
+it("verifies a requested sample code once without collecting an address on deployed routes", async () => {
+  db.now = "2026-03-07T18:00:00Z";
+  db.testAccounts.add(alice);
+  const { location } = await withLocation({ details: { country_code: "US" } });
+  const operator = memoryStore(db, erin);
+  const owner = memoryStore(db, alice);
+  const revision = (await operator.businessReview(location.id))?.revision ?? "";
+  const contacts = {
+    reply_email: "reply@example.com",
+    postal_address: "1 Example Road, Raleigh NC 27601",
+  };
+  await operator.businessReview(location.id, {
+    ...contacts,
+    revision,
+    outcome: "verify",
+    business_ref: "NC-54321",
+    legal_name: "Example LLC",
+    business_email: "office@example.com",
+    control: "listing",
+    identity_confirmed: true,
+    authority_confirmed: true,
+    address_authorized: true,
+    mailboxes_confirmed: true,
+  });
+  const setup = await owner.merchantSetup(location.id);
+  if (!setup) throw new Error("Missing setup");
+  const base = { review_id: setup.review_id, version: setup.version };
+  await owner.merchantSetup(location.id, { ...base, step: "contacts", ...contacts });
+  await owner.merchantSetup(location.id, { ...base, step: "destination", url: GOOGLE });
+  await owner.merchantSetup(location.id, { ...base, step: "agreement", accepted: true });
+  await owner.merchantSetup(location.id, { ...base, step: "preview", approved: true });
+  await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
+  const token = await memoryStore(db, bob).issueReviewLink(location.id, crypto.randomUUID());
+  const path = `/review-links/${token}`;
+  const sent: string[] = [];
+  const verification = new SampleVerification(
+    () => Date.parse(db.now ?? ""),
+    (_to, message) => sent.push(message),
+  );
+  const store = memoryStore(db, "nobody");
+  const simulated = createApp({
+    authenticate: async () => null,
+    publicStore: () => store,
+    verification,
+  });
+  const address = "someone@example.test";
+  const post = async (data: Record<string, string>) => {
+    const response = await simulated.request(
+      "/api" + path,
+      {
+        method: "POST",
+        headers: { "CF-Connecting-IP": "192.0.2.1" },
+        body: new URLSearchParams(data),
+      },
+      env,
+    );
+    const html = await response.text();
+    expect(html).not.toContain(address);
+    return html;
+  };
+  const input = { step: "request", address, eligible: "yes", consent: "yes" };
+  expect((await call(null, "POST", path, input)).status).toBe(404);
+  env.PROVIDER_MODE = "live";
+  expect(await post(input)).not.toContain("Enter your code");
+  env.PROVIDER_MODE = "mock";
+  const refusals: Record<string, string>[] = [
+    { eligible: "" },
+    { consent: "" },
+    { address: "person@example.org" },
+    { dob: "2000-01-01" },
+  ];
+  for (const invalid of refusals) await post({ ...input, ...invalid });
+  expect(sent).toHaveLength(0);
+  const html = await post(input);
+  expect(html).toContain("Enter your code");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toMatch(/review|google|https/i);
+  const attempt = html.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
+  const code = sent[0]?.match(/\d{6}/)?.[0] ?? "";
+  const verify = { step: "verify", attempt, code };
+  const retry = await post({ ...input, previous: attempt });
+  expect(retry).toContain(`name="attempt" value="${attempt}"`);
+  expect(await post({ ...input, address: "another@example.test" })).not.toContain(attempt);
+  expect(sent).toHaveLength(1);
+  expect(await post({ ...verify, attempt: crypto.randomUUID() })).not.toContain("Email verified");
+  const results = await Promise.all([post(verify), post(verify)]);
+  expect(results.filter((html) => html.includes("Email verified"))).toHaveLength(1);
+  expect(await post(verify)).not.toContain("Email verified");
+  db.now = "2026-03-07T18:30:00Z";
+  await post(input);
+  expect(sent).toHaveLength(1);
+  expect(verification.cancelled(token ?? "")).toBe(false);
+  await post({ step: "cancel", attempt });
+  expect(verification.cancelled(token ?? "")).toBe(true);
+  db.now = "2026-03-08T05:00:00Z";
+  expect(await post(input)).not.toContain("Enter your code");
+  expect(db.actions).toHaveLength(0);
 });
 
 const worker = () => memoryStore(db, null);

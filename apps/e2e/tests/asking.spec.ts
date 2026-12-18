@@ -219,6 +219,78 @@ test("shares a completed transaction without changing the permanent Google code"
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
+test("verifies a sample mailbox only after both declarations and supports cancellation", async ({
+  page,
+}) => {
+  // Exercise the real server-rendered page with an isolated outbox. The deployment
+  // intentionally never installs this adapter, even on the development stack.
+  const { SampleVerification } = await import("../../api/src/review-verification");
+  const messages: string[] = [];
+  const simulation = new SampleVerification(
+    () => Date.parse("2026-03-07T19:00:00Z"),
+    (_, text) => messages.push(text),
+  );
+  const token = crypto.randomUUID();
+  const path = "/api/review-links/" + token;
+  await page.route("**" + path, async (route) => {
+    const incoming = route.request();
+    const result = await simulation.respond(
+      new Request(incoming.url(), {
+        method: incoming.method(),
+        headers: {
+          "CF-Connecting-IP": "192.0.2.15",
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: incoming.postData(),
+      }),
+      token,
+      FROM_GOOGLE,
+      {
+        business: "Joe's Pizza",
+        zone: "America/New_York",
+        location_id: locationId,
+        transaction_day: "2026-03-07",
+      },
+    );
+    await route.fulfill({
+      status: result.status,
+      headers: Object.fromEntries(result.headers),
+      body: await result.text(),
+    });
+  });
+  await page.goto(path);
+  await expect(page.getByRole("link", { name: "Leave a review now" })).toHaveAttribute(
+    "href",
+    FROM_GOOGLE,
+  );
+  await page.getByText("Email me a review link tomorrow").click();
+  await expect(page.getByText(/Nearcited verifies your address/)).toContainText("Joe's Pizza");
+  await expect(page.getByRole("link", { name: "Privacy notice" })).toHaveAttribute(
+    "href",
+    "/privacy",
+  );
+  const consent = page.getByLabel(/I request one email tomorrow at 10 a.m./);
+  const eligible = page.getByLabel(/I am at least 18 and live in North Carolina/);
+  await expect(consent).not.toBeChecked();
+  await expect(eligible).not.toBeChecked();
+  await page.getByLabel(/Sample email address/).fill("demo@example.test");
+  await consent.check();
+  const request = page.getByRole("button", { name: "Request a verification code" });
+  await request.click();
+  expect(messages).toHaveLength(0);
+  await eligible.check();
+  await request.click();
+  const code = page.getByLabel("Enter your code");
+  await expect(code).toBeVisible();
+  expect(messages).toHaveLength(1);
+  await code.fill(messages[0]?.match(/\d{6}/)?.[0] ?? "");
+  await page.getByRole("button", { name: "Verify code" }).click();
+  await expect(page.getByText(/Email verified for this sample request/)).toContainText("March 8");
+  await page.getByRole("button", { name: "Cancel request" }).click();
+  await expect(page.getByText("Any matching request was cancelled.")).toBeVisible();
+  expect(messages).toHaveLength(1);
+});
+
 test("opens a card to print, which is the card alone on paper", async ({ page, context }) => {
   await keep("google.com", FROM_GOOGLE);
   await signIn(page, account, `/locations/${locationId}`);

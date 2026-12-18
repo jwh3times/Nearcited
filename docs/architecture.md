@@ -2789,11 +2789,25 @@ location. It records a current business review only when setup qualifies. The di
 needs no automation approval. Only a g.page review form or a Google Search write-review
 link qualifies. The permanent print code still goes to the form itself.
 
-The anonymous `open_review_link` function returns only the unchanged form and whether
-the original local day has ended. Without a zone the email window is closed. Copies and
+The anonymous `open_review_link` function returns the unchanged form and whether
+the original local day has ended. For a current, eligible test business it also returns
+the name, location ID, zone and transaction day for a simulation. Without a zone the email window is closed. Copies and
 retries never refresh that window. The public page has no script, tracking, input or
 send action. Email stays unavailable even before midnight. Removing the listing or
 closing the account disables the invitation. Deleting the location deletes the records.
+
+Only a test harness in mock mode can install `SampleVerification`. The deployed Worker
+rejects POST before parsing the form. In a simulation the customer declares eligibility
+and requests one email, then proves control of an @example.test mailbox through a fake
+outbox. The simulation discards the readable address immediately. It keeps keyed hashes
+and consent and cancellation records in memory for one exercise. No code schedules delivery
+or reserves capacity. A new exercise starts with empty records.
+
+Codes expire after ten minutes or at local midnight. Each invitation allows five mistakes,
+three sends at least a minute apart and one success. Over a rolling fifteen minutes the
+simulation allows three sends per mailbox, twelve per location and eight per source IP.
+After four sends from one IP it also asks an arithmetic question. These simulation limits
+and the challenge have no effect on deployed traffic.
 
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
