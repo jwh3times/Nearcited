@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [3.1.0] - 2026-12-18
+
+### Added
+
+- Members of test organizations can see how many simulated review emails still fit
+  tomorrow’s schedule. Owners see a notice when no places remain. Verification reserves
+  a place in the delivery month without charging usage. Customers can still review
+  directly on Google when the pool is full. Live email delivery remains disabled.
+
 ## [3.0.1] - 2026-12-18
 
 ### Added
@@ -1642,7 +1651,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/jwh3times/Nearcited/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/jwh3times/Nearcited/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/jwh3times/Nearcited/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/jwh3times/Nearcited/compare/v2.2.0...v2.3.0
