@@ -2578,6 +2578,12 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     const winner = links[results.indexOf(true)];
     const loser = links[results.indexOf(false)];
     if (!winner || !loser) throw new Error("Expected exactly one reservation");
+    expect(await worker.reviewConsent(winner.id, loser.proof.address_key)).toBeNull();
+    expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
+      location_id: loc.id,
+      outcome: "sample_unsent",
+      invitation: winner.id,
+    });
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 0, owner_notice: true });
     expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(false);
     expect(
@@ -2595,5 +2601,9 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await worker.sampleReviewPlace(winner.id, winner.proof)).toBe(false);
     expect(await worker.sampleReviewPlace(loser.id, loser.proof)).toBe(true);
     expect(await worker.sampleReviewPlace(loser.id, { step: "fail" })).toBe(true);
+    expect(await worker.reviewConsent(loser.id, loser.proof.address_key)).toMatchObject({
+      outcome: "fail",
+      withdrawn_at: null,
+    });
   });
 });

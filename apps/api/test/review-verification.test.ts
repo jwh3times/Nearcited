@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { SampleVerification } from "../src/review-verification";
+import { ReviewPrivacy, SampleVerification } from "../src/review-verification";
 
 function exercise() {
   let now = Date.parse("2026-03-08T06:55:00Z");
@@ -8,6 +8,7 @@ function exercise() {
     () => now,
     (_, message) => sent.push(message),
     { sampleReviewPlace: async () => true },
+    new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
   );
   const post = async (
     token: string,

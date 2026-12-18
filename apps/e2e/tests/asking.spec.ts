@@ -236,7 +236,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
 }) => {
   // Exercise the real server-rendered page with an isolated outbox. The deployment
   // intentionally never installs this adapter, even on the development stack.
-  const { SampleVerification } = await import("../../api/src/review-verification");
+  const { SampleVerification, ReviewPrivacy } = await import("../../api/src/review-verification");
   const messages: string[] = [];
   let held = false;
   const simulation = new SampleVerification(
@@ -250,6 +250,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
         return true;
       },
     },
+    new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
   );
   const token = crypto.randomUUID();
   const path = "/api/review-links/" + token;

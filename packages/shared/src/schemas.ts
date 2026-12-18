@@ -344,6 +344,23 @@ export const ReviewPlaceSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.enum(["decline", "expire", "fail"]) }),
 ]);
 export type ReviewPlace = z.infer<typeof ReviewPlaceSchema>;
+/** Worker-only, scoped to a single supplied invitation and mailbox. */
+export const ReviewConsentSchema = z.strictObject({
+  invitation: Id,
+  business_key: z.string().regex(/^[a-f0-9]{64}$/),
+  location_id: Id,
+  transaction_id: Id,
+  consent_at: z.iso.datetime({ offset: true }),
+  consent_version: z.literal("2026-12-18"),
+  zone: z.string(),
+  adult: z.literal(true),
+  nc_resident: z.literal(true),
+  verified_at: z.iso.datetime({ offset: true }),
+  withdrawn_at: z.iso.datetime({ offset: true }).nullable(),
+  outcome: z.enum(["sample_unsent", "cancel", "decline", "expire", "fail"]),
+  expires_at: z.iso.datetime({ offset: true }),
+});
+export type ReviewConsent = z.infer<typeof ReviewConsentSchema>;
 const SampleOfferSchema = z.object({
   business: z.string().min(1),
   location_id: Id,

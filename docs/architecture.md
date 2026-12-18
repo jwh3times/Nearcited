@@ -39,8 +39,9 @@ Everything below is the main one.
   connection that is due (`enqueueDueSyncs`). It also lapses the proposals that waited fourteen
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
   (`drop_expired_seen()`), deletes the customer contacts held seven days with nobody confirming
-  their sender (`drop_expired_held_contacts()`), removes spent contacts and expired business
-  holds (`drop_spent_contacts()`, see "Connections"), and tells each organization's
+  their sender (`drop_expired_held_contacts()`), removes spent contacts, expired business
+  holds and expired consent records without an active hold (`drop_spent_contacts()`),
+  and tells each organization's
   owners what was done and what is newly waiting (`sendActionNotices`; see "Actions"). It also starts the removal of each connection that
   has been paused for thirty days, an answer subdomain for 120 (`expirePausedConnections`) and reminds, once, the owners and
   admins of each they were told a week ago had broken and that still is
@@ -2795,7 +2796,7 @@ the name, location ID, zone and transaction day for a simulation. Without a zone
 email window is closed. Copies and retries never refresh that window. The deployed
 page has no script, tracking, input or
 send action. Email stays unavailable even before midnight. Removing the listing or
-closing the account disables the invitation. Deleting the location deletes the records.
+closing the account disables the invitation. Deleting the location deletes its links.
 
 Only a test harness in mock mode can install `SampleVerification`. The deployed Worker
 rejects POST before parsing the form. In a simulation the customer declares eligibility
@@ -2805,8 +2806,26 @@ receipt still works after the offer closes at midnight. No email is scheduled.
 
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before
-recording verification and a reservation together on the transaction link. It stores a keyed
-fingerprint, the consent version, request and verification times and a cancellation receipt.
+recording verification and a reservation together on the transaction link. The link keeps
+the cancellation receipt. In the same transaction a trigger moves the fingerprint, request
+time and version to `review_consents`. This separate record survives location and account
+deletion. It includes the business fingerprint, location, transaction, invitation, zone,
+declarations, verification time, cancellation time and simulated outcome.
+
+For an authorized dispute the synthetic Worker uses `ReviewPrivacy.lookup` with the
+invitation and supplied mailbox. It needs the same dedicated 32-byte key as verification.
+The address stays in the Worker. Only the invitation and its scoped HMAC reach
+`review_consent`. The Worker retrieves the form by version with a placeholder for the
+business name. Keep earlier templates when adding versions. No HTTP route, account
+export, member or operator view exposes the evidence.
+
+The simulation proposes three UTC calendar years from verification, subject to counsel
+confirmation before live use. For a hold, document authority, reason and deadline in a
+restricted case file. Only the service role can call `review_consent_hold` with the
+invitation, case UUID and finite deadline. Release with that same case and a null
+deadline. Record release in the case file. Lookup stops immediately when both the
+term and any hold have ended. Daily `drop_spent_contacts` deletes those records.
+
 The organization shares its per-location review allowance multiplied by its maximum locations.
 The UTC month is the month containing 10 a.m. local time the next morning. The simulation
 also caps places at ten per UTC day and one hundred per UTC month. Existing usage and holds
@@ -2965,6 +2984,7 @@ separately before publication.
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see the status. Owners also see the review date and renewal state, and during setup the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
 | Review link token, transaction ID, location, form, local day, zone, creation time and optional review ID | Members can issue. Anyone with a token sees only the current form and email expiry. No direct table access | Deleted with the location | Retry the same declaration, use a copy after midnight and replace the form |
+| Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |

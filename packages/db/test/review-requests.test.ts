@@ -379,6 +379,39 @@ describe("review requests", () => {
       expect(await place("expire")).toEqual([{ ok: false }]);
     });
     expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
+    const lookup = (key = proof.address_key) =>
+      rows("select public.review_consent($1,$2) evidence", [link?.token, key]);
+    const direct = () => rows("select * from public.review_consents");
+    for (const user of [owner, member, stranger, operator, null]) {
+      const role = user ? "authenticated" : "anon";
+      await expect(as(role, user, direct)).rejects.toThrow(/permission denied/);
+      await expect(as(role, user, () => lookup())).rejects.toThrow(/permission denied/);
+    }
+    await expect(as("service_role", null, direct)).rejects.toThrow(/permission denied/);
+    const download = await as("authenticated", owner, () =>
+      rows("select public.export_organization($1)", [merchant]),
+    );
+    expect(JSON.stringify(download)).not.toContain(proof.address_key);
+    expect(JSON.stringify(download)).not.toContain(link?.token);
+    await as("service_role", null, async () => {
+      expect(await lookup("b".repeat(64))).toEqual([{ evidence: null }]);
+      expect(await lookup()).toMatchObject([
+        {
+          evidence: {
+            location_id: loc,
+            invitation: link?.token,
+            transaction_id: expect.any(String),
+            business_key: expect.stringMatching(/^[a-f0-9]{64}$/),
+            consent_version: proof.consent_version,
+            adult: true,
+            nc_resident: true,
+            verified_at: expect.any(String),
+            withdrawn_at: null,
+            outcome: "sample_unsent",
+          },
+        },
+      ]);
+    });
     await db.query(
       "update public.review_links set reserved_for=now()-interval '16 minutes' where token=$1",
       [link?.token],
@@ -390,6 +423,54 @@ describe("review requests", () => {
       expect(await place("reserve", proof)).toEqual([{ ok: false }]);
     });
     expect(await capacity(member)).toEqual([{ remaining: "10" }]);
+    const file = crypto.randomUUID();
+    expect(
+      await rows(
+        "select expires_at=verified_at+interval '3 years' as proposed from public.review_consents where invitation=$1",
+        [link?.token],
+      ),
+    ).toEqual([{ proposed: true }]);
+    const hold = (reference: string, until: string | null) =>
+      rows("select public.review_consent_hold($1,$2,$3) ok", [link?.token, reference, until]);
+    const future = "2099-01-01";
+    for (const user of [owner, member, stranger, operator]) {
+      await expect(as("authenticated", user, () => hold(file, future))).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+    const sweep = () => as("service_role", null, () => rows("select public.drop_spent_contacts()"));
+    // PostgreSQL keeps now() fixed within a transaction. Check the boundary before cleanup.
+    await db.exec("begin");
+    try {
+      await db.query("update public.review_consents set expires_at=now() where invitation=$1", [
+        link?.token,
+      ]);
+      expect(await as("service_role", null, () => lookup())).toEqual([{ evidence: null }]);
+    } finally {
+      await db.exec("rollback");
+    }
+    await as("service_role", null, async () => {
+      expect(await hold(file, "2000-01-01")).toEqual([{ ok: false }]);
+      expect(await hold(file, "infinity")).toEqual([{ ok: false }]);
+      expect(await hold(file, future)).toEqual([{ ok: true }]);
+      expect(await hold(crypto.randomUUID(), future)).toEqual([{ ok: false }]);
+    });
+    await db.query("update public.review_consents set expires_at=now() where invitation=$1", [
+      link?.token,
+    ]);
+    await sweep();
+    await as("service_role", null, async () => {
+      expect(await hold(crypto.randomUUID(), null)).toEqual([{ ok: false }]);
+      expect(await lookup()).toMatchObject([
+        { evidence: { outcome: "expire", withdrawn_at: null } },
+      ]);
+      expect(await hold(file, null)).toEqual([{ ok: true }]);
+      expect(await lookup()).toEqual([{ evidence: null }]);
+    });
+    await sweep();
+    expect(
+      await rows("select * from public.review_consents where invitation=$1", [link?.token]),
+    ).toEqual([]);
     const at = async (clock: string) =>
       (
         await rows<{ state: string }>(
