@@ -73,6 +73,11 @@ function promptCode(attempt: string) {
 <p>If eligible, a new code replaces the previous code. Wait at least 60 seconds before requesting another.</p>`;
 }
 
+async function signText(key: Promise<CryptoKey>, text: string) {
+  const bytes = await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
+}
+
 /** Worker capability for a separately authorized case. Never install on a request route. */
 export class ReviewPrivacy {
   private readonly key;
@@ -82,13 +87,14 @@ export class ReviewPrivacy {
       "sign",
     ]);
   }
-  async fingerprint(token: string, address: string) {
-    const message = new TextEncoder().encode(`consent:${token}:${address.toLowerCase()}`);
-    const digest = await crypto.subtle.sign("HMAC", await this.key, message);
-    return Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, "0")).join("");
+  fingerprint(token: string, address: string) {
+    return signText(this.key, `consent:${token.toLowerCase()}:${address.toLowerCase()}`);
   }
   async lookup(worker: Pick<Store, "reviewConsent">, token: string, address: string) {
-    const record = await worker.reviewConsent(token, await this.fingerprint(token, address));
+    const record = await worker.reviewConsent(
+      token.toLowerCase(),
+      await this.fingerprint(token, address),
+    );
     if (!record) return null;
     return {
       ...record,
@@ -119,10 +125,6 @@ export class SampleVerification {
   ) {}
   cancelled(token: string) {
     return this.confirmed.get(token);
-  }
-  private async fingerprint(text: string) {
-    const bytes = await crypto.subtle.sign("HMAC", await this.key, new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
   }
   private challenge(network: string, answer: string | undefined, now: number) {
     this.history = this.history.filter((event) => now - event.at < 15 * MINUTE);
@@ -170,12 +172,12 @@ export class SampleVerification {
     if (input.step === "request") {
       const source = request.headers.get("CF-Connecting-IP");
       if (!source) return closed();
-      const network = await this.fingerprint("network:" + source);
+      const network = await signText(this.key, `network:${source}`);
       const attempt = input.previous ?? crypto.randomUUID();
       const code = drawCode();
-      const addressKey = await this.fingerprint("address:" + input.address);
+      const addressKey = await signText(this.key, `address:${input.address}`);
       const evidenceKey = await this.privacy.fingerprint(token, input.address);
-      const codeKey = await this.fingerprint(attempt + code);
+      const codeKey = await signText(this.key, attempt + code);
       const now = this.clock();
       const existing = this.pending.get(token);
       if (!today()) return closed();
@@ -217,7 +219,7 @@ export class SampleVerification {
       }
       return prompt(attempt);
     }
-    const codeKey = await this.fingerprint(input.attempt + input.code);
+    const codeKey = await signText(this.key, input.attempt + input.code);
     // Re-read after the last await. Checking and consuming the attempt is synchronous.
     const row = this.pending.get(token);
     const now = this.clock();

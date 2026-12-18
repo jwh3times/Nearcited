@@ -261,6 +261,7 @@ it("verifies a requested sample code once without collecting an address on deplo
     await new ReviewPrivacy(new Uint8Array(32)).lookup(worker(), token ?? "", address),
   ).toBeNull();
   const evidence = await match(address.toUpperCase());
+  expect(await privacy.lookup(worker(), token?.toUpperCase() ?? "", address)).toEqual(evidence);
   expect(evidence).toMatchObject({
     outcome: "cancel",
     withdrawn_at: db.now,
