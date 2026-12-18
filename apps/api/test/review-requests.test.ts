@@ -248,7 +248,28 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(verification.cancelled(token ?? "")).toBe(false);
   await post({ step: "cancel", attempt });
   expect(verification.cancelled(token ?? "")).toBe(false);
+  const batch = `/locations/${location.id}/review-approvals`;
+  const actions = async () =>
+    (await call(bob, "GET", `/locations/${location.id}/actions`)).json() as Promise<{
+      waiting: { id: string }[];
+      record: { status: string }[];
+    }>;
+  const queue = await actions();
+  expect(queue.waiting).toHaveLength(1);
+  const individual = `/actions/${queue.waiting[0]?.id}`;
+  expect((await call(bob, "POST", individual + "/approve", {})).status).toBe(409);
+  expect(
+    (await call(bob, "POST", individual + "/decline", { reason: "Expected rating" })).status,
+  ).toBe(409);
+  expect((await call(carol, "POST", batch, {})).status).toBe(404);
+  expect((await call(erin, "POST", batch, {})).status).toBe(404);
+  expect((await call(bob, "POST", batch, { ids: [] })).status).toBe(422);
   db.now = "2027-01-01T05:00:00Z";
+  expect(await (await call(bob, "POST", batch, {})).json()).toEqual({ approved: 1 });
+  expect(await (await call(bob, "POST", batch, {})).json()).toEqual({ approved: 0 });
+  expect((await actions()).record).toMatchObject([
+    { status: "approved", due_at: "2027-01-01T15:00:00.000Z" },
+  ]);
   expect(await post(input)).not.toContain("Enter your code");
   expect(await capacity(alice)).toMatchObject({ remaining: 0 });
   const receipt =
@@ -277,7 +298,7 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(evidence?.expires_at).toBe("2029-12-31T18:00:00.000Z");
   expect(await capacity(alice)).toMatchObject({ remaining: 1 });
   expect(db.allowanceUse.get(usage)).toBe(5);
-  expect(db.actions).toHaveLength(0);
+  expect((await actions()).record).toMatchObject([{ status: "lapsed" }]);
 });
 
 const worker = () => memoryStore(db, null);

@@ -1,10 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   type Account,
+  allowReviewRequests,
   api,
   createAccount,
   grantRole,
   onPlan,
+  reserveSampleReview,
   scanFinished,
   signIn,
 } from "../support/account";
@@ -12,6 +14,78 @@ import { backsOut } from "../support/dialog";
 
 const LINE = "Joe's Pizza in Raleigh: open every day. Call ahead for large orders.";
 const SUMMARY = "Set the opening line of Sample listing: Riverside";
+
+test("excludes a duplicate and approves all remaining verified requests at a location", async ({
+  page,
+}) => {
+  const account = await createAccount();
+  await grantRole(account, "test");
+  const org = await api<{ id: string }>(account, "POST", "/organizations", {
+    name: "Example Shop",
+  });
+  const loc = await api<{ id: string }>(account, "POST", `/organizations/${org.id}/locations`, {
+    name: "Example Shop",
+    city: "Raleigh",
+    region: "NC",
+    country_code: "US",
+    primary_category: "Pizza restaurant",
+    time_zone: "America/New_York",
+  });
+  await allowReviewRequests(org.id, loc.id);
+  const path = `/locations/${loc.id}`;
+  const url = "https://g.page/r/sample-pizza/review";
+  await api(account, "PUT", path + "/listings/google.com", { url });
+  const operator = await createAccount();
+  await grantRole(operator, "operator");
+  const contacts = {
+    reply_email: "reply@example.com",
+    postal_address: "1 Example Road, Raleigh NC 27601",
+  };
+  const { revision } = await api<{ revision: string }>(operator, "GET", path + "/business-review");
+  await api(operator, "PUT", "/operator" + path + "/business-review", {
+    ...contacts,
+    revision,
+    outcome: "verify",
+    business_ref: `NC-${crypto.randomUUID()}`,
+    legal_name: "Example Shop LLC",
+    business_email: "office@example.com",
+    control: "listing",
+    identity_confirmed: true,
+    authority_confirmed: true,
+    address_authorized: true,
+    mailboxes_confirmed: true,
+  });
+  const setup = path + "/merchant-setup";
+  const { review_id, version } = await api<{ review_id: string; version: string }>(
+    account,
+    "GET",
+    setup,
+  );
+  for (const change of [
+    { step: "contacts", ...contacts },
+    { step: "destination", url },
+    { step: "agreement", accepted: true },
+    { step: "preview", approved: true },
+    { step: "test", code: "482615" },
+  ])
+    await api(account, "PUT", setup, { review_id, version, ...change });
+  for (let i = 0; i < 3; i++) await reserveSampleReview(account, loc.id);
+  await openActions(page, account, loc.id);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await expect(page.getByText(/7 places left/)).toBeVisible();
+  await expect(page.getByText(/10 a.m. local time/).first()).toBeVisible();
+  const exclude = page.getByRole("button", { name: "Exclude request" }).first();
+  await expect(exclude).toBeDisabled();
+  await page.getByLabel("Exclusion reason").first().selectOption("Duplicate");
+  await exclude.click();
+  await expect(page.getByText(/8 places left/)).toBeVisible();
+  await page.getByRole("button", { name: "Approve all eligible requests" }).click();
+  await expect(page.getByText("Nothing is waiting.")).toBeVisible();
+  await expect(page.getByText(/Declined by .*Duplicate/)).toBeVisible();
+  expect(
+    (await actionsAt(account, loc.id)).record.filter((a) => a.status === "approved"),
+  ).toHaveLength(2);
+});
 
 /**
  * An account with a location matched to a sample account, and the action the worker proposed

@@ -595,6 +595,7 @@ export interface Store {
    * member of the location's organization. Throws a limit when it is no longer waiting.
    */
   approveAction(id: string, text?: string): Promise<Action | null>;
+  approveReviewRequests(locationId: string): Promise<number | null>;
   /** A member's no, with a reason or without. Null for anyone who is not a member. */
   declineAction(id: string, reason?: string): Promise<Action | null>;
   /**

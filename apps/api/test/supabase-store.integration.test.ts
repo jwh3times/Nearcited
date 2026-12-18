@@ -2579,6 +2579,13 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     const loser = links[results.indexOf(false)];
     if (!winner || !loser) throw new Error("Expected exactly one reservation");
     expect(await worker.reviewConsent(winner.id, loser.proof.address_key)).toBeNull();
+    expect(await operator.approveReviewRequests(loc.id)).toBeNull();
+    expect(await (await storeFor(alice)).approveReviewRequests(loc.id)).toBeNull();
+    const batches = await Promise.all([
+      owner.approveReviewRequests(loc.id),
+      owner.approveReviewRequests(loc.id),
+    ]);
+    expect(batches.sort()).toEqual([0, 1]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,
       outcome: "sample_unsent",

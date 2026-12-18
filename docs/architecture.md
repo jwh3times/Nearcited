@@ -2241,10 +2241,12 @@ both. Each waiting action carries a tag naming its kind (`kindTag`, `apps/web/sr
 and shows what is there now ("Nothing" where nothing is), the
 text it would put there and who wrote it (editable for a kind that allows it, where the button then reads "Approve as changed"; the details
 block is shown as code, with no text box),
-"Approve" and "Decline" with a reason of up to 200 characters. Where two or more review requests
-wait, a line above them says "N review requests are ready" beside "Approve all N review requests
-listed". The record runs newest first
-(at most 100 actions in all), with "Try again" on a failed one and "Take it back" on a done one of a kind that can be taken back. An approved review request says when it goes ("Goes on <day>, at 10:00 in this location's time zone."). The record keeps what an action replaced behind a disclosure ("What it replaced", or
+"Approve" and "Decline" with a reason of up to 200 characters. Verified sample invitations
+have their own controls. Members see the cutoff and remaining capacity and can exclude
+one request for a specified reason or choose "Approve all eligible requests", even for
+the last one. The record runs newest first
+(at most 100 actions in all). Receipt simulations show the scheduled time. Verified
+invitations stay unsent and cannot be retried individually. The record keeps what an action replaced behind a disclosure ("What it replaced", or
 "What was there" for one that was not done), which says "Nothing was there." where nothing was, or "No longer kept" once it was dropped. While
 anything in the record may be taken back, a line under it says what taking back does. While an action is approved the
 page asks again every couple of seconds. When the organization is held, a notice above the lists says
@@ -2830,6 +2832,20 @@ The organization shares its per-location review allowance multiplied by its maxi
 The UTC month is the month containing 10 a.m. local time the next morning. The simulation
 also caps places at ten per UTC day and one hundred per UTC month. Existing usage and holds
 reduce availability. Verification never charges usage.
+
+Verification creates one action per sample reservation. A member posts an empty object to
+`/api/locations/:locationId/review-approvals`. Under the organization lock,
+`approve_review_requests` checks the waiting invitations again, including consent,
+merchant approval, listing and location details. Approval closes at 10 a.m. local time
+the next morning. Each accepted action records the member, time and shared batch ID.
+The ordinary decline path records who excluded a cancelled transaction, refund,
+duplicate or incorrect recipient and when. Cancellation and expiry also end the action.
+
+The usual organization-wide standing permission applies after three actions of this
+kind approved as proposed and completed. Withdrawing it returns outstanding automatic
+approvals to the original deadline. Neither form of approval grants consent or enables
+delivery. The worker keeps these actions out of receipt processing and releases expired
+reservations without charging them.
 
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.

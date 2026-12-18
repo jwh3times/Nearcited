@@ -544,6 +544,11 @@ export function createSupabaseStore(
       return waiting;
     },
 
+    async approveReviewRequests(loc) {
+      const { data, error } = await db.rpc("approve_review_requests", { loc });
+      if (error) fail("Approve eligible review requests", error);
+      return z.number().int().nonnegative().nullable().parse(data);
+    },
     async approveAction(id, text) {
       const { data, error } = await db
         .rpc("approve_action", { action: id, edited_text: text ?? null })

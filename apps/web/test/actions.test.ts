@@ -359,17 +359,17 @@ describe("review requests on the Actions tab", () => {
       ...extra,
     });
 
-  it("are approved all at once only where two or more are listed, and nothing else with them", () => {
+  it("require group approval even for the last review request", () => {
     const listed = [
-      request({ id: "ac000000-0000-4000-8000-000000000001" }),
+      request({ id: "ac000000-0000-4000-8000-000000000001", proposed_text: null }),
       action({ id: "ac000000-0000-4000-8000-000000000002", kind: "hosted_page" }),
-      request({ id: "ac000000-0000-4000-8000-000000000003" }),
+      request({ id: "ac000000-0000-4000-8000-000000000003", proposed_text: null }),
     ];
     expect(approvableTogether(listed).map((kept) => kept.id)).toEqual([
       "ac000000-0000-4000-8000-000000000001",
       "ac000000-0000-4000-8000-000000000003",
     ]);
-    expect(approvableTogether(listed.slice(0, 2))).toEqual([]);
+    expect(approvableTogether(listed.slice(0, 2))).toEqual([listed[0]]);
   });
 
   it("offer no take-back once sent, where a page may be taken back", () => {
@@ -417,7 +417,7 @@ describe("what the Actions tab says about each proposal", () => {
 
   it("says how many review requests are ready to approve at once, and its button says so too", () => {
     expect(readyLine(3)).toBe("3 review requests are ready");
-    expect(approveAllLabel(3)).toBe("Approve all 3 review requests listed");
+    expect(approveAllLabel).toBe("Approve all eligible requests");
   });
 
   it("calls what was there what it replaced only once the action was done", () => {

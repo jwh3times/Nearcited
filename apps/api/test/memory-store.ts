@@ -76,6 +76,7 @@ import {
   qualifyingSites,
   RECEIPTS_LISTED,
   REVIEW_REQUESTS_ALLOWANCE,
+  ReviewExclusionSchema,
   receiptAddress,
   reductions,
   STANDING_PERMISSION_AFTER,
@@ -233,6 +234,7 @@ export interface MemoryDb {
   listings: Listing[];
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
+    actionId?: string;
     reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
       verified_at: string;
@@ -591,6 +593,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     if (action.not_before === null || action.status !== "approved" || !action.approved_at) {
       return null;
     }
+    if (action.subject.startsWith("invitation:")) return action.not_before;
     const zone = db.locations.find((l) => l.id === action.location_id)?.time_zone ?? "UTC";
     return nextSameTime(action.not_before, action.approved_at, zone);
   };
@@ -647,6 +650,46 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     new Date(nowIso()).toLocaleDateString("sv-SE", { timeZone });
   const holdActive = (scheduledAt: string) =>
     Date.parse(nowIso()) < Date.parse(scheduledAt) + 15 * 60_000;
+  type Link = MemoryDb["reviewLinks"][number];
+  const reviewLink = (id: string) => db.reviewLinks.find((r) => r.actionId === id);
+  const eligibleReview = async (r: Link) => {
+    const l = db.locations.find((l) => l.id === r.locationId);
+    const org = organizationOf(r.locationId);
+    return (
+      l &&
+      org?.is_test &&
+      !closing(org.id) &&
+      org.allowances.review_requests &&
+      !l.paused_by_plan &&
+      l.country_code === "US" &&
+      l.region === "NC" &&
+      l.time_zone === r.zone &&
+      r.approval === db.businessReviews.get(l.id)?.revision &&
+      db.listings.some(
+        (s) => s.location_id === l.id && s.site === "google.com" && s.url === r.form,
+      ) &&
+      (await memoryStore(db, null).merchantRenewal(l.id))?.state === "current" &&
+      r.reservation &&
+      !r.reservation.released &&
+      db.reviewConsents.get(r.token)?.record.outcome === "sample_unsent"
+    );
+  };
+  const releaseReview = (r: Link, reason: "decline" | "expire" | "fail" | "cancel") => {
+    if (!r.reservation || r.reservation.released) return;
+    r.reservation.released = reason;
+    const record = db.reviewConsents.get(r.token)?.record;
+    if (record) {
+      record.outcome = reason;
+      if (reason === "cancel") record.withdrawn_at = nowIso();
+    }
+    const a = db.actions.find((a) => a.id === r.actionId);
+    if (a && (a.status === "proposed" || a.status === "approved"))
+      Object.assign(a, {
+        status: "lapsed",
+        lapsed_at: nowIso(),
+        lapse_reason: reason === "expire" ? "expired" : "out_of_date",
+      });
+  };
   const reviewPool = (id: string) => {
     const loc = db.locations.find((l) => l.id === id);
     const org = db.organizations.find((o) => o.id === loc?.organization_id);
@@ -1219,12 +1262,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           (change.step === "expire" && holdActive(slot.scheduled_at))
         )
           return false;
-        slot.released = change.step;
-        const record = db.reviewConsents.get(token)?.record;
-        if (record) {
-          record.outcome = change.step;
-          if (change.step === "cancel") record.withdrawn_at = nowIso();
-        }
+        releaseReview(row, change.step);
         return true;
       }
       const business = db.businessReviews.get(row.locationId);
@@ -1263,6 +1301,22 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         verified_at: nowIso(),
         scheduled_at: capacity.scheduled_at,
       };
+      const made = await this.proposeAction({
+        location_id: row.locationId,
+        kind: "review_request",
+        connection_id: null,
+        subject: `invitation:${crypto.randomUUID()}`,
+        basis: "verified",
+        summary: `Sample Google review request ${row.transactionId.slice(0, 8)}`,
+        seen: null,
+        proposed_text: null,
+        written_by: "rule",
+      });
+      const action = made && db.actions.find((a) => a.id === made.id);
+      if (!action) throw new Error("Missing verified request");
+      row.actionId = action.id;
+      action.not_before = capacity.scheduled_at;
+      action.lapses_at = capacity.scheduled_at;
       return true;
     },
     async merchantRenewal(id) {
@@ -2030,10 +2084,35 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return waiting;
     },
 
+    async approveReviewRequests(id) {
+      if (!userId || isOperator || !visibleLocation(id) || !organizationOf(id)?.is_test)
+        return null;
+      let approved = 0;
+      for (const r of db.reviewLinks.filter(
+        (r) => r.locationId === id && r.reservation && !r.reservation.released,
+      )) {
+        const a = db.actions.find((a) => a.id === r.actionId);
+        if (!a || a.status !== "proposed") continue;
+        const eligible = await eligibleReview(r);
+        if (a.status !== "proposed") continue;
+        if (Date.parse(a.lapses_at) <= Date.parse(nowIso())) releaseReview(r, "expire");
+        else if (!eligible) releaseReview(r, "fail");
+        else {
+          Object.assign(a, {
+            status: "approved",
+            approved_by_email: db.emails.get(userId) ?? null,
+            approved_at: nowIso(),
+          });
+          approved++;
+        }
+      }
+      return approved;
+    },
     // Mirrors approve_action(): a member of the location's organization, and only while it waits.
     async approveAction(id, text) {
       const action = db.actions.find((candidate) => candidate.id === id);
       if (!action || !visibleLocation(action.location_id)) return null;
+      if (reviewLink(id)) throw new StoreError("limit", "Approve all eligible requests together.");
       const now = db.now ?? new Date().toISOString();
       if (action.status !== "proposed" || action.lapses_at <= now) {
         throw new StoreError("limit", "This is no longer waiting for a yes.");
@@ -2055,6 +2134,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async declineAction(id, reason) {
       const action = db.actions.find((candidate) => candidate.id === id);
       if (!action || !visibleLocation(action.location_id)) return null;
+      const link = reviewLink(id);
+      if (link && !ReviewExclusionSchema.safeParse(reason?.trim()).success)
+        throw new StoreError("limit", "Choose an objective exclusion reason.");
       if (action.status !== "proposed") {
         throw new StoreError("limit", "This is no longer waiting for an answer.");
       }
@@ -2064,6 +2146,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         declined_at: db.now ?? new Date().toISOString(),
         decline_reason: reason?.trim() || null,
       });
+      if (link) releaseReview(link, "decline");
       return sentAction(action);
     },
 
@@ -2165,7 +2248,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               db.actions.some((back) => back.takes_back === kept.id && back.status === "done"))),
       );
       if (declined || openFor(action.location_id, action.kind, action.subject)) return null;
-      if (!hasRoom(action.location_id, action.kind)) return null;
+      if (!action.subject.startsWith("invitation:") && !hasRoom(action.location_id, action.kind))
+        return null;
       const task = action.recommendation_id;
       if (
         task &&
@@ -2310,6 +2394,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         returnToWaiting(action);
         return 0;
       }
+      const link = reviewLink(id);
+      if (link && action.not_before) {
+        if (!holdActive(action.not_before)) releaseReview(link, "expire");
+        else if (!(await eligibleReview(link))) releaseReview(link, "fail");
+        return 0;
+      }
       const needed = db.actionKindTerms.get(action.kind)?.allowance;
       if (needed && action.allowance_month === null) {
         const claim = organizationId ? takeAllowance(organizationId, needed, 1) : null;
@@ -2430,6 +2520,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       );
       for (const action of due) {
         Object.assign(action, { status: "lapsed", lapsed_at: now, lapse_reason: "expired" });
+        const link = reviewLink(action.id);
+        if (link) releaseReview(link, "expire");
       }
       return due.length;
     },
