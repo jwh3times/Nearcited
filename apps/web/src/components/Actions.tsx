@@ -356,6 +356,7 @@ function ApproveAll({
     queryKey: ["review-capacity", id],
     queryFn: () => api.reviewCapacity(id),
     enabled: !!id && !readOnly,
+    refetchInterval: 30000,
   });
   const decision = useMutation({
     mutationFn: async (exclude: string | null) => {
@@ -378,11 +379,12 @@ function ApproveAll({
             here and still requires customer consent. Exclude only for a documented reason,
             regardless of the review you expect.
           </span>
-          {capacity && (
-            <span>
-              {capacity.remaining} places left in {capacity.month.slice(0, 7)} (UTC)
+          {capacity?.waiting.map((slot) => (
+            <span key={slot.scheduled_at}>
+              {slot.remaining} places left across the organization for{" "}
+              {new Date(slot.scheduled_at).toUTCString()}
             </span>
-          )}
+          ))}
         </div>
         {!readOnly && (
           <button type="button" disabled={decision.isPending} onClick={() => decision.mutate(null)}>

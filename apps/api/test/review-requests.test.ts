@@ -265,6 +265,10 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect((await call(erin, "POST", batch, {})).status).toBe(404);
   expect((await call(bob, "POST", batch, { ids: [] })).status).toBe(422);
   db.now = "2027-01-01T05:00:00Z";
+  expect(await capacity(bob)).toMatchObject({
+    scheduled_at: "2027-01-02T15:00:00.000Z",
+    waiting: [{ scheduled_at: "2027-01-01T15:00:00.000Z", remaining: 0 }],
+  });
   expect(await (await call(bob, "POST", batch, {})).json()).toEqual({ approved: 1 });
   expect(await (await call(bob, "POST", batch, {})).json()).toEqual({ approved: 0 });
   expect((await actions()).record).toMatchObject([

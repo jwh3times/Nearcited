@@ -325,6 +325,12 @@ export const ReviewLinkInputSchema = z.strictObject({
 });
 export const ReviewLinkSchema = z.object({ token: Id });
 export const ReviewCapacitySchema = z.object({
+  waiting: z.array(
+    z.object({
+      scheduled_at: z.iso.datetime({ offset: true }),
+      remaining: z.number().int().nonnegative(),
+    }),
+  ),
   scheduled_at: z.iso.datetime({ offset: true }),
   month: z.iso.date(),
   remaining: z.number().int().nonnegative(),

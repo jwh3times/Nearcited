@@ -90,6 +90,7 @@ function TransactionLink({ id }: { id: string }) {
       )}
       {url ? (
         <>
+          <p>Transaction reference for the Actions tab: {key.slice(0, 8)}</p>
           <ReviewCode link={url} />
           <div className="paste-actions">
             <a href={url} className="button secondary" target="_blank" rel="noreferrer">

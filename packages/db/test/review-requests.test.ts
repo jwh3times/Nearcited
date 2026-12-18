@@ -429,6 +429,11 @@ describe("review requests", () => {
     );
     expect(await capacity(owner)).toEqual([{ remaining: "8" }]);
     expect(
+      await as("authenticated", member, () =>
+        rows("select public.review_capacity($1)->'waiting'->0->>'remaining' as places", [loc]),
+      ),
+    ).toEqual([{ places: "8" }]);
+    expect(
       await rows("select decline_reason,declined_by from public.actions where id=$1", [
         duplicateAction?.action_id,
       ]),
@@ -459,8 +464,28 @@ describe("review requests", () => {
           rows("select public.claim_action($1) attempts", [initialAction?.id]),
         );
       expect(await claim()).toEqual([{ attempts: 0 }]);
+      await db.query(
+        "update public.actions set not_before=now()-interval '15 minutes' where id=$1",
+        [initialAction?.id],
+      );
+      await as("service_role", null, () => rows("select public.lapse_actions()"));
+      expect(
+        await rows("select release_reason from public.review_links where action_id=$1", [
+          initialAction?.id,
+        ]),
+      ).toEqual([{ release_reason: "expire" }]);
+    } finally {
+      await db.exec("rollback");
+    }
+    await db.exec("begin");
+    try {
+      await db.query("update public.actions set not_before=now() where id=$1", [initialAction?.id]);
       await db.query("update public.locations set paused_by_plan=true where id=$1", [loc]);
-      expect(await claim()).toEqual([{ attempts: 0 }]);
+      expect(
+        await as("service_role", null, () =>
+          rows("select public.claim_action($1) attempts", [initialAction?.id]),
+        ),
+      ).toEqual([{ attempts: 0 }]);
       expect(
         await rows("select status from public.actions where id=$1", [initialAction?.id]),
       ).toEqual([{ status: "lapsed" }]);

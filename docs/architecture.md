@@ -2845,7 +2845,9 @@ The usual organization-wide standing permission applies after three actions of t
 kind approved as proposed and completed. Withdrawing it returns outstanding automatic
 approvals to the original deadline. Neither form of approval grants consent or enables
 delivery. The worker keeps these actions out of receipt processing and releases expired
-reservations without charging them.
+reservations without charging them. Scheduled expiry also runs during a notice hold.
+The Actions tab shows remaining places for each pending delivery time. Between midnight
+and 10 a.m. that can include both this morning and tomorrow morning.
 
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.

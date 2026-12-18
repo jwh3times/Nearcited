@@ -690,7 +690,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         lapse_reason: reason === "expire" ? "expired" : "out_of_date",
       });
   };
-  const reviewPool = (id: string) => {
+  const reviewPool = (id: string, reservedFor?: string) => {
     const loc = db.locations.find((l) => l.id === id);
     const org = db.organizations.find((o) => o.id === loc?.organization_id);
     if (!loc?.time_zone || !org?.is_test || closing(org.id)) return null;
@@ -701,7 +701,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const local = new Date(instant).toLocaleString("sv-SE", { timeZone: loc.time_zone });
       instant += wall - Date.parse(local.replace(" ", "T") + "Z");
     }
-    const scheduled_at = new Date(instant).toISOString();
+    const scheduled_at = reservedFor ?? new Date(instant).toISOString();
     const month = scheduled_at.slice(0, 7);
     const held = db.reviewLinks.flatMap((r) => {
       const slot = r.reservation;
@@ -1236,7 +1236,27 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
     async reviewCapacity(id) {
       if (!userId || isOperator || !readableLocation(id)) return null;
-      return reviewPool(id);
+      const pool = reviewPool(id);
+      if (!pool) return null;
+      const dates = new Set(
+        db.reviewLinks.flatMap((r) => {
+          const slot = r.reservation;
+          return r.locationId === id &&
+            slot &&
+            !slot.released &&
+            Date.parse(slot.scheduled_at) > Date.parse(nowIso()) &&
+            db.actions.some((a) => a.id === r.actionId && a.status === "proposed")
+            ? [slot.scheduled_at]
+            : [];
+        }),
+      );
+      return {
+        ...pool,
+        waiting: [...dates].sort().map((scheduled_at) => ({
+          scheduled_at,
+          remaining: reviewPool(id, scheduled_at)?.remaining ?? 0,
+        })),
+      };
     },
     async reviewConsent(token, fingerprint) {
       if (userId !== null) throw new Error("Worker only");
@@ -2092,7 +2112,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (r) => r.locationId === id && r.reservation && !r.reservation.released,
       )) {
         const a = db.actions.find((a) => a.id === r.actionId);
-        if (!a || a.status !== "proposed") continue;
+        if (a?.status !== "proposed") continue;
         const eligible = await eligibleReview(r);
         if (a.status !== "proposed") continue;
         if (Date.parse(a.lapses_at) <= Date.parse(nowIso())) releaseReview(r, "expire");
@@ -2248,7 +2268,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               db.actions.some((back) => back.takes_back === kept.id && back.status === "done"))),
       );
       if (declined || openFor(action.location_id, action.kind, action.subject)) return null;
-      if (!action.subject.startsWith("invitation:") && !hasRoom(action.location_id, action.kind))
+      if (
+        !(action.kind === "review_request" && action.subject.startsWith("invitation:")) &&
+        !hasRoom(action.location_id, action.kind)
+      )
         return null;
       const task = action.recommendation_id;
       if (
@@ -2516,7 +2539,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (userId !== null) throw new StoreError("forbidden", "worker only");
       const now = db.now ?? new Date().toISOString();
       const due = db.actions.filter(
-        (action) => action.status === "proposed" && action.lapses_at <= now,
+        (action) =>
+          (action.status === "proposed" && action.lapses_at <= now) ||
+          (action.status === "approved" &&
+            reviewLink(action.id) &&
+            action.not_before &&
+            !holdActive(action.not_before)),
       );
       for (const action of due) {
         Object.assign(action, { status: "lapsed", lapsed_at: now, lapse_reason: "expired" });

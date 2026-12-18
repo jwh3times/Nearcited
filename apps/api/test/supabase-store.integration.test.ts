@@ -2607,10 +2607,19 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(true);
     expect(await worker.sampleReviewPlace(winner.id, winner.proof)).toBe(false);
     expect(await worker.sampleReviewPlace(loser.id, loser.proof)).toBe(true);
-    expect(await worker.sampleReviewPlace(loser.id, { step: "fail" })).toBe(true);
+    const pending = (await owner.listLocationActions(loc.id)).find((a) => a.status === "proposed");
+    if (!pending) throw new Error("Expected a pending request");
+    const [cancelled, declined] = await Promise.all([
+      worker.sampleReviewPlace(loser.id, { step: "cancel", receipt: loser.proof.receipt }),
+      owner.declineAction(pending.id, "Duplicate").catch((error: unknown) => {
+        if (error instanceof Error && error.message.includes("no longer waiting")) return null;
+        throw error;
+      }),
+    ]);
+    expect(Boolean(declined)).toBe(!cancelled);
     expect(await worker.reviewConsent(loser.id, loser.proof.address_key)).toMatchObject({
-      outcome: "fail",
-      withdrawn_at: null,
+      outcome: cancelled ? "cancel" : "decline",
     });
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, waiting: [] });
   });
 });
