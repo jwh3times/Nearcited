@@ -1,9 +1,42 @@
 import { ReviewVerificationSchema, type SampleOffer } from "@nearcited/shared";
+import { type AskingKeys, askingKeys } from "./actions/review-requests";
 import { escaped, PAGE_HEADERS, page } from "./review-page";
 import type { Store } from "./store/types";
 
 const MINUTE = 60_000;
+
+/** Simulate an authenticated reply to the original message. The deployed
+ * inbound handler still refuses all mail before inspecting its headers. */
+export async function sampleStopReply(
+  store: Pick<Store, "recordReviewStop">,
+  env: {
+    PROVIDER_MODE: string;
+    CONNECTIONS_KEY?: string;
+    REVIEW_LINK_KEYS?: string;
+    REVIEW_STOP_KEY?: string;
+  },
+  token: string,
+  sender: string,
+  text: string,
+) {
+  if (
+    env.PROVIDER_MODE !== "mock" ||
+    !sender.toLowerCase().endsWith("@example.test") ||
+    !/^(stop|unsubscribe)$/i.test(text.split(/\r?\n/)[0]?.trim() ?? "")
+  )
+    return false;
+  const keys = await askingKeys(env.CONNECTIONS_KEY, env.REVIEW_LINK_KEYS?.split(","));
+  const choice = await keys?.readChoiceToken(token);
+  if (!keys || !choice || !env.REVIEW_STOP_KEY) return false;
+  await store.recordReviewStop(env.REVIEW_STOP_KEY, {
+    choice,
+    scope: "business",
+    sender: await keys.fingerprint(sender),
+  });
+  return true;
+}
 type Pending = {
+  receipt: string;
   addressKey: string;
   evidenceKey: string;
   attempt: string;
@@ -119,9 +152,10 @@ export class SampleVerification {
   private readonly challenges = new Map<string, { answer: string; until: number }>();
   constructor(
     private readonly clock: () => number,
-    private readonly outbox: (to: string, message: string) => void,
+    private readonly outbox: (to: string, message: string, headers: Record<string, string>) => void,
     private readonly pool: Pick<Store, "sampleReviewPlace">,
     private readonly privacy: ReviewPrivacy,
+    private readonly keys: AskingKeys,
   ) {}
   cancelled(token: string) {
     return this.confirmed.get(token);
@@ -178,6 +212,7 @@ export class SampleVerification {
       const addressKey = await signText(this.key, `address:${input.address}`);
       const evidenceKey = await this.privacy.fingerprint(token, input.address);
       const codeKey = await signText(this.key, attempt + code);
+      const fingerprint = await this.keys.fingerprint(input.address);
       const now = this.clock();
       const existing = this.pending.get(token);
       if (!today()) return closed();
@@ -202,7 +237,21 @@ export class SampleVerification {
             existing.failures < 5 &&
             now - existing.requested >= MINUTE))
       ) {
+        const receipt = existing?.receipt ?? crypto.randomUUID();
+        const choice = await this.keys.choiceToken(receipt);
+        if (!(await this.pool.sampleReviewPlace(token, { step: "prepare", receipt, fingerprint })))
+          return prompt(attempt);
+        if (
+          !today() ||
+          this.pending.get(token) !== existing ||
+          this.confirmed.has(token) ||
+          this.history.filter((event) => event.addressKey === addressKey).length >= 3 ||
+          this.history.filter((event) => event.location === location).length >= 12 ||
+          this.history.filter((event) => event.network === network).length !== volume
+        )
+          return prompt(attempt);
         this.pending.set(token, {
+          receipt,
           attempt,
           addressKey,
           evidenceKey,
@@ -212,9 +261,14 @@ export class SampleVerification {
           sends: (existing?.sends ?? 0) + 1,
         });
         this.history.push({ network, location, addressKey, at: now });
+        const origin = new URL(request.url).origin;
         this.outbox(
           input.address,
-          `Your Nearcited verification code is ${code}. It expires in ten minutes or at local midnight, whichever comes first. If you didn't request it, ignore this message.`,
+          `Your Nearcited verification code is ${code}. It expires in ten minutes or at local midnight, whichever comes first. If you didn't request it, ignore this message.\nCancel this request or stop all requests from ${offer.business} at ${origin}/opt-out/${choice}\nYou can also reply STOP to stop all requests from this business.`,
+          {
+            "List-Unsubscribe": `<${origin}/api/opt-out/${choice}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
         );
       }
       return prompt(attempt);
@@ -240,7 +294,7 @@ export class SampleVerification {
     const tomorrow = new Date(offer.transaction_day);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
     const date = tomorrow.toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
-    const receiptId = crypto.randomUUID();
+    const receiptId = row.receipt;
     if (
       !(await this.pool.sampleReviewPlace(token, {
         step: "reserve",

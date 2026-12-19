@@ -1980,15 +1980,14 @@ A decision about what the product may change on a business's site is in
   No deployment supplies an outbound adapter. A real contact reaching execution fails permanently
   without recording a send, including after a mode change or queue replay. Generated contacts
   can complete with a sample found answer. An in-memory test outbox exercises historical link
-  formats. The existing fingerprint and link keys still derive from `CONNECTIONS_KEY`.
-- **A customer opts out, and a bounce or a complaint stops an address, through the worker.**
-  Both arrive with no signed-in user (issue #293, part of #146), and neither route reads the
-  database, so neither answers differently for an address on file. The link to opt out opens the
+  formats. Fingerprints use a stable key derived from `CONNECTIONS_KEY`. Link signing can rotate
+  independently through `REVIEW_LINK_KEYS`, retaining retired keys for at least 32 days.
+- **The route waits for a durable stop before acknowledging it.**
+  Neither route requires sign-in or discloses address records. The link to opt out opens the
   page `/opt-out/:token` (`apps/web/src/pages/OptOut.tsx`), which is not indexed and records
-  nothing until "Stop these emails" is clicked, since a mail scanner may open it. The click, or a
+  nothing until explicit confirmation, since a mail scanner may open it. A business stop, or a
   mail client's one click, posts to `POST /api/opt-out/:token`, which checks the token's signature
-  (`readOptOutToken`, constant time, against the link key `askingKeys` derives), queues
-  `{ opt_out: { organization_id, fingerprint } }` and answers `{ opted_out: true }`; a token this
+  and saves the stop before answering `{ opted_out: true }`. A token this
   deployment did not sign is 404. `GET` on the same path, a mail client opening the header's link
   in a browser, is sent on to the page with a 303 and records nothing. Resend reports on what it
   sent at `POST /api/resend/webhook` (`readDeliveryReport`, `apps/api/src/email/delivery-reports.ts`),
@@ -1997,8 +1996,9 @@ A decision about what the product may change on a business's site is in
   counts: `email.bounced` with a `Permanent` bounce stops its recipients as `bounce`, and
   `email.complained` as `complaint`; a soft bounce and every other event are answered 200 and
   ignored, and a soft bounce is never tried again. The route turns each recipient address into its
-  keyed fingerprint, queues `{ stopped: { fingerprint, reason } }`, and keeps and logs no address.
-  The worker records them (`recordDoNotAsk`, `apps/api/src/actions/review-requests.ts`) through
+  keyed fingerprint and keeps and logs no address. Both routes use the anonymous Store
+  and the write-only `record_review_stop()`. It checks `REVIEW_STOP_KEY` against the separately
+  provisioned digest. A failure returns 503. The RPC and the older queue consumer both use
   `opt_out_address()`, which writes `opted_out_addresses` for an organization that is still there,
   and `stop_address()`, which writes `stopped_addresses`, keeping the first reason; both answer the
   worker alone. An opt-out holds for every location of its organization and no other; a stopped
@@ -2464,7 +2464,8 @@ caller reads a contact masked (see "Connections").
 `asked_addresses`, `opted_out_addresses` and `stopped_addresses`, the keyed fingerprints of the
 addresses an organization asked, of those that opted out of it, and of those that bounced hard or
 complained about any organization's review request, have row-level security on, no policy and no
-grant for any API role, the operator included: only the worker's `mark_asked()`,
+grant for any API role, the operator included. The restricted stop RPC and worker functions
+`mark_asked()`,
 `opt_out_address()`, `stop_address()`, `asking_record()` and `propose_review_request()` reach them
 (see "Actions"). `stopped_addresses` belongs to no organization and is kept when one is deleted.
 `standing_permissions` is read by the organization's members and the operator and written by no API
@@ -2808,6 +2809,18 @@ rejects POST before parsing the form. In a simulation the customer declares elig
 and requests one email, then proves control of an @example.test mailbox through a fake
 outbox. The simulation discards the readable address immediately. A separate cancellation
 receipt still works after the offer closes at midnight. No email is scheduled.
+
+The fake verification email carries a signed random receipt. Opening it changes nothing.
+`POST /api/opt-out/:token/cancel` releases one reservation and lapses its pending action.
+One-click unsubscribe and simulated authenticated STOP replies apply across the business.
+The deployed inbound mail handler still rejects all mail. Provider acceptance can make recall
+impossible. The test outbox rechecks stops immediately before handoff.
+
+`review_mail_choices` ties a receipt to a keyed mailbox fingerprint for 32 days. Mailbox
+locks serialize registration, reservation and withdrawal. Existing organization opt-outs
+and global stops are checked again on reservation. `business_review_stops` imports matches
+for verified sample businesses and preserves them independently of the account. Operational
+approval for live retention and delivery is separate.
 
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before

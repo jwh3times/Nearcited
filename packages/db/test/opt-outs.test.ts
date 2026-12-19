@@ -182,6 +182,33 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     expect(await propose(await contactOf(other, "out@example.org"), "f-out")).toBe("proposed");
   });
 
+  it("protects withdrawal records and requires a separate capability for signed stops", async () => {
+    const org = await organizationOf("Test shop", owner);
+    const key = "s".repeat(64);
+    const message = { opt_out: { organization_id: org, fingerprint: "f".repeat(64) } };
+    const write = (secret: string) =>
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [secret, JSON.stringify(message)]),
+      );
+    await expect(write(key)).rejects.toThrow(/denied/);
+    await db.query(
+      "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
+      [key],
+    );
+    await expect(write("x".repeat(64))).rejects.toThrow(/denied/);
+    await write(key);
+    await write(key);
+    expect(
+      await rows("select fingerprint from public.opted_out_addresses where organization_id=$1", [
+        org,
+      ]),
+    ).toEqual([{ fingerprint: "f".repeat(64) }]);
+    for (const table of ["review_mail_choices", "business_review_stops"])
+      await expect(
+        as("authenticated", stranger, () => rows("select * from public." + table)),
+      ).rejects.toThrow(/permission denied/);
+  });
+
   it("records nothing for an organization that is not there", async () => {
     await optOut(crypto.randomUUID(), "f-nobody");
     expect(

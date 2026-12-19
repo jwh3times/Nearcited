@@ -29,8 +29,10 @@ these bind as its own do: read this file before changing anything in this area.
   `opted_out_addresses`, `stopped_addresses`, which no API role reads), never the address. An
   opt-out (`/api/opt-out/:token`) and the provider's report of a bounce or a complaint
   (`/api/resend/webhook`) arrive with no sign-in: the route checks the link's signature or the
-  provider's first, reads nothing, queues only a fingerprint and answers the same for every
-  address, and only the worker records them (`opt_out_address()`, `stop_address()`). The webhook
+  provider's first, then waits for the anonymous client's write-only `record_review_stop()`
+  with a separate capability. Return 503 if storage fails. Keep the worker's legacy queue
+  consumer for earlier messages. The synthetic verification link also supports explicit
+  cancellation at `POST /api/opt-out/:token/cancel`. A GET never changes a choice. The webhook
   reads a recipient's address only to fingerprint it, and keeps and logs none.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,

@@ -23,6 +23,8 @@ import type { KeptReviewRequests, Store } from "../store/types";
 
 /** The keys review requests use, each derived from `CONNECTIONS_KEY` for that use alone. */
 export interface AskingKeys {
+  choiceToken(receipt: string): Promise<string>;
+  readChoiceToken(token: string): Promise<string | null>;
   /** The keyed fingerprint of an address: the same for the same address however it is written. */
   fingerprint(address: string): Promise<string>;
   /**
@@ -117,16 +119,42 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
  * The keys review requests use, from a deployment's `CONNECTIONS_KEY`. Null where none is set,
  * which proposes and sends nothing.
  */
-export async function askingKeys(secret: string | undefined): Promise<AskingKeys | null> {
+export async function askingKeys(
+  secret: string | undefined,
+  signing: string[] = [],
+): Promise<AskingKeys | null> {
   const bytes = secretBytes(secret);
   if (!bytes) return null;
   const fingerprintKey = await derived(bytes, "nearcited review request fingerprint");
-  const linkKey = await derived(bytes, "nearcited review request opt-out link");
+  const linkKeys: CryptoKey[] = [];
+  for (const value of [...signing, secret]) {
+    const material = secretBytes(value);
+    if (!material) return null;
+    linkKeys.push(await derived(material, "nearcited review request opt-out link"));
+  }
+  const linkKey = linkKeys[0];
+  if (!linkKey) return null;
+  const verifies = async (text: string, signature: string) => {
+    const raw = fromBase64Url(signature);
+    if (!raw || base64Url(raw.buffer) !== signature) return false;
+    for (const key of linkKeys)
+      if (await crypto.subtle.verify("HMAC", key, raw, encoder.encode(text))) return true;
+    return false;
+  };
   const foundKey = await derived(bytes, "nearcited review request found link");
   const sign = (key: CryptoKey, text: string) =>
     crypto.subtle.sign("HMAC", key, encoder.encode(text));
   return {
     fingerprint: async (address) => hex(await sign(fingerprintKey, address.trim().toLowerCase())),
+    choiceToken: async (receipt) => {
+      const text = "v2." + receipt;
+      return text + "." + base64Url(await sign(linkKey, text));
+    },
+    readChoiceToken: async (token) => {
+      const [version, receipt = "", signature = "", extra] = token.split(".");
+      if (version !== "v2" || !UUID.test(receipt) || extra !== undefined) return null;
+      return (await verifies("v2." + receipt, signature)) ? receipt : null;
+    },
     optOutToken: async (organizationId, fingerprint) => {
       const carried = `${organizationId}.${fingerprint}`;
       return `${carried}.${base64Url(await sign(linkKey, carried))}`;
@@ -134,16 +162,10 @@ export async function askingKeys(secret: string | undefined): Promise<AskingKeys
     readOptOutToken: async (token) => {
       const parts = token.split(".");
       const [organizationId = "", fingerprint = "", signature = ""] = parts;
-      const bytes = fromBase64Url(signature);
-      if (parts.length !== 3 || !bytes) return null;
+      if (parts.length !== 3) return null;
       if (!UUID.test(organizationId) || !FINGERPRINT.test(fingerprint)) return null;
       // A constant-time check of the signature over what the link carries.
-      const signed = await crypto.subtle.verify(
-        "HMAC",
-        linkKey,
-        bytes,
-        encoder.encode(`${organizationId}.${fingerprint}`),
-      );
+      const signed = await verifies(`${organizationId}.${fingerprint}`, signature);
       return signed ? { organization_id: organizationId, fingerprint } : null;
     },
     foundToken: async (link) => {

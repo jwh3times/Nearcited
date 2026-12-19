@@ -2621,5 +2621,28 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       outcome: cancelled ? "cancel" : "decline",
     });
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, waiting: [] });
+    const next = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+    if (!next) throw new Error("Missing invitation");
+    const receipt = crypto.randomUUID();
+    const fingerprint = "e".repeat(64);
+    const prepare = { step: "prepare" as const, receipt, fingerprint };
+    expect(await worker.sampleReviewPlace(next, prepare)).toBe(true);
+    expect(await worker.sampleReviewPlace(next, { ...loser.proof, receipt })).toBe(true);
+    await expect(
+      owner.recordReviewStop("wrong", { choice: receipt, scope: "cancel" }),
+    ).rejects.toThrow();
+    await Promise.all([
+      owner.approveReviewRequests(loc.id),
+      worker.optOutAddress(loc.organization_id, fingerprint),
+    ]);
+    expect(await worker.reviewConsent(next, loser.proof.address_key)).toMatchObject({
+      outcome: "cancel",
+    });
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, waiting: [] });
+    const later = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+    expect(later).toBeTruthy();
+    expect(
+      await worker.sampleReviewPlace(later ?? "", { ...prepare, receipt: crypto.randomUUID() }),
+    ).toBe(false);
   });
 });

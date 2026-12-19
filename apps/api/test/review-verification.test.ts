@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
+import { askingKeys } from "../src/actions/review-requests";
 import { ReviewPrivacy, SampleVerification } from "../src/review-verification";
 
-function exercise() {
+async function exercise() {
+  const keys = await askingKeys(btoa("a".repeat(32)));
+  if (!keys) throw new Error("Missing signing key");
   let now = Date.parse("2026-03-08T06:55:00Z");
   const sent: string[] = [];
   const simulation = new SampleVerification(
@@ -9,6 +12,7 @@ function exercise() {
     (_, message) => sent.push(message),
     { sampleReviewPlace: async () => true },
     new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
+    keys,
   );
   const post = async (
     token: string,
@@ -69,8 +73,9 @@ function exercise() {
 }
 
 it("enforces ten minutes, five mistakes, three sends and the local midnight cutoff", async () => {
-  const { ask, sent, advance, at } = exercise();
+  const { ask, sent, advance, at } = await exercise();
   const first = await ask("purchase");
+  expect(sent[0]).toContain("/opt-out/v2.");
   advance(59999);
   await ask("purchase");
   expect(sent).toHaveLength(1);
@@ -88,12 +93,12 @@ it("enforces ten minutes, five mistakes, three sends and the local midnight cuto
   const wrong = third.code === "000000" ? "111111" : "000000";
   for (let i = 0; i < 5; i++) expect(await third.check(wrong)).not.toContain("Email verified");
   expect(await third.check()).not.toContain("Email verified");
-  const valid = exercise();
+  const valid = await exercise();
   const fresh = await valid.ask("purchase");
   for (let i = 0; i < 4; i++) await fresh.check(fresh.code === "000000" ? "111111" : "000000");
   valid.advance(599999);
   expect(await fresh.check()).toContain("Email verified");
-  const stale = exercise();
+  const stale = await exercise();
   const old = await stale.ask("purchase");
   stale.advance(600000);
   expect(await old.check()).not.toContain("Email verified");
@@ -107,10 +112,10 @@ it("enforces ten minutes, five mistakes, three sends and the local midnight cuto
 });
 
 it("throttles across invitations by mailbox, network and location and challenges bursts", async () => {
-  const { ask, sent, advance } = exercise();
+  const { ask, sent, advance } = await exercise();
   for (let i = 0; i < 4; i++) await ask("order" + i, "A@example.test", "192.0.2." + i, "store" + i);
   expect(sent).toHaveLength(3);
-  const burst = exercise();
+  const burst = await exercise();
   const comparison = (html: string) => {
     const match = html.match(/Enter the larger number: (\d+) or (\d+)\./);
     if (!match) throw new Error("Missing comparison challenge");
@@ -120,6 +125,7 @@ it("throttles across invitations by mailbox, network and location and challenges
     return { smaller: String(Math.min(a, b)), larger: String(Math.max(a, b)) };
   };
   for (let i = 0; i < 4; i++) await burst.ask("order" + i, i + "@example.test");
+  expect(burst.sent.every((message) => message.includes("/opt-out/v2."))).toBe(true);
   for (let i = 4; i <= 8; i++) {
     const token = "burst" + i;
     const address = i + "@example.test";

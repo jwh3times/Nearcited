@@ -8,10 +8,11 @@ import {
   TrackedQuerySchema,
 } from "@nearcited/shared";
 import { beforeEach, describe, expect, it } from "vitest";
+import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
 import type { Env } from "../src/env";
-import { ReviewPrivacy, SampleVerification } from "../src/review-verification";
+import { ReviewPrivacy, SampleVerification, sampleStopReply } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
 const alice = "a0000000-0000-4000-8000-000000000001";
@@ -163,11 +164,24 @@ it("verifies a requested sample code once without collecting an address on deplo
     expect(() => new ReviewPrivacy(new Uint8Array(length))).toThrow(/32-byte consent key/);
   }
   const secret = crypto.getRandomValues(new Uint8Array(32));
+  const stable = btoa("a".repeat(32));
+  const old = btoa("b".repeat(32));
+  const keys = await askingKeys(stable, [old]);
+  if (!keys) throw new Error("No signing keys");
+  env.CONNECTIONS_KEY = stable;
+  env.REVIEW_LINK_KEYS = [btoa("c".repeat(32)), old].join(",");
+  env.REVIEW_STOP_KEY = "s".repeat(64);
+  let unsubscribe = "";
   const verification = new SampleVerification(
     () => Date.parse(db.now ?? ""),
-    (_to, message) => sent.push(message),
+    (_to, message, headers) => {
+      sent.push(message);
+      expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+      unsubscribe = headers["List-Unsubscribe"] ?? "";
+    },
     worker(),
     new ReviewPrivacy(secret),
+    keys,
   );
   const store = memoryStore(db, "nobody");
   const simulated = createApp({
@@ -207,7 +221,13 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(await capacity(alice)).toMatchObject({ remaining: 1 });
   expect(html).toContain("Enter your code");
   expect(sent).toHaveLength(1);
-  expect(sent[0]).not.toMatch(/review|google|https/i);
+  expect(sent[0]).not.toMatch(/google|g\.page/i);
+  const choice = sent[0]?.match(/\/opt-out\/(v2\.\S+)/)?.[1];
+  expect(choice).toBeTruthy();
+  const route = "/api/opt-out/" + choice;
+  expect(unsubscribe).toContain(route);
+  expect((await simulated.request(route, {}, env)).status).toBe(303);
+  expect((await simulated.request(route + "x", { method: "POST" }, env)).status).toBe(404);
   const attempt = html.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
   const code = sent[0]?.match(/\d{6}/)?.[0] ?? "";
   const verify = { step: "verify", attempt, code };
@@ -280,8 +300,13 @@ it("verifies a requested sample code once without collecting an address on deplo
     results
       .find((html) => html.includes("Email verified"))
       ?.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
+  expect(receipt).toBeTruthy();
+  const withoutRetiredKey = { ...env, REVIEW_LINK_KEYS: btoa("c".repeat(32)) };
+  expect(
+    (await simulated.request(route + "/cancel", { method: "POST" }, withoutRetiredKey)).status,
+  ).toBe(404);
+  expect((await simulated.request(route + "/cancel", { method: "POST" }, env)).status).toBe(204);
   await post({ step: "cancel", attempt: receipt });
-  expect(verification.cancelled(token ?? "")).toBe(true);
   const privacy = new ReviewPrivacy(secret);
   const match = (mailbox: string) => privacy.lookup(worker(), token ?? "", mailbox);
   expect(await match("another@example.test")).toBeNull();
@@ -303,6 +328,38 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(await capacity(alice)).toMatchObject({ remaining: 1 });
   expect(db.allowanceUse.get(usage)).toBe(5);
   expect((await actions()).record).toMatchObject([{ status: "lapsed" }]);
+  const fingerprint = await keys.fingerprint(address);
+  const stopped = async () =>
+    (await worker().getAskingRecord(organization.id, fingerprint)).opted_out;
+  expect(await stopped()).toBe(false);
+  db.now = "2026-12-31T19:00:00Z";
+  const secondAddress = "reply@example.test";
+  const invite = `/review-links/${another}`;
+  const before = await post({ ...input, address: secondAddress }, invite);
+  const replyChoice = sent.at(-1)?.match(/\/opt-out\/(v2\.\S+)/)?.[1] ?? "";
+  const reply = (sender: string, text: string) =>
+    sampleStopReply(store, env, replyChoice, sender, text);
+  expect(await reply(secondAddress, "Thanks")).toBe(false);
+  await expect(reply(address, "STOP")).rejects.toThrow();
+  expect(await reply(secondAddress, " Stop ")).toBe(true);
+  const checkCode = {
+    step: "verify",
+    attempt: before.match(/name="attempt" value="([^"]+)"/)?.[1] ?? "",
+    code: sent.at(-1)?.match(/\d{6}/)?.[0] ?? "",
+  };
+  expect(await post(checkCode, invite)).not.toContain("Email verified");
+  const fresh = await owner.issueReviewLink(location.id, crypto.randomUUID());
+  expect(fresh).toBeTruthy();
+  await post({ ...input, address: secondAddress }, `/review-links/${fresh}`);
+  expect(sent).toHaveLength(2);
+  expect(await stopped()).toBe(false);
+  db.now = "2027-01-31T18:00:00Z";
+  const oneClick = {
+    method: "POST",
+    body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }),
+  };
+  expect((await simulated.request(route, oneClick, env)).status).toBe(200);
+  expect(await stopped()).toBe(true);
 });
 
 const worker = () => memoryStore(db, null);

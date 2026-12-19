@@ -338,6 +338,13 @@ const reviewRequest: ActionHandler = {
         business: wording.email.sender,
       });
       const app = asking.appUrl.replace(/\/$/, "");
+      // Signing can yield to a withdrawal. Keep the final read adjacent to the
+      // synchronous synthetic handoff, including on retries.
+      const latest = await target.store.getAskingRecord(
+        customer.organization_id,
+        customer.fingerprint,
+      );
+      if (latest.opted_out || latest.asked_recently) throw new CannotBeDone(ASKED_MEANWHILE);
       asking.outbox.push({
         from_name: wording.email.sender,
         to: customer.address,

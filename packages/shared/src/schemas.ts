@@ -349,6 +349,11 @@ export const REVIEW_EXCLUSIONS = [
 ] as const;
 export const ReviewExclusionSchema = z.enum(REVIEW_EXCLUSIONS);
 export const ReviewPlaceSchema = z.discriminatedUnion("step", [
+  z.strictObject({
+    step: z.literal("prepare"),
+    receipt: z.uuid(),
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
   z.strictObject({ step: z.literal("available") }),
   z.strictObject({
     step: z.literal("reserve"),
@@ -2025,6 +2030,16 @@ export const StoppedAddressMessageSchema = z.object({
   stopped: z.object({ fingerprint: Fingerprint, reason: z.enum(STOP_REASONS) }),
 });
 export type StoppedAddressMessage = z.infer<typeof StoppedAddressMessageSchema>;
+export const ReviewStopSchema = z.union([
+  OptOutMessageSchema,
+  StoppedAddressMessageSchema,
+  z.strictObject({
+    choice: Id,
+    scope: z.enum(["cancel", "business"]),
+    sender: Fingerprint.optional(),
+  }),
+]);
+export type ReviewStop = z.infer<typeof ReviewStopSchema>;
 
 /** The answer to a click on a link to opt out: the same for every address, on file or not. */
 export const OptOutAnswerSchema = z.object({ opted_out: z.literal(true) });

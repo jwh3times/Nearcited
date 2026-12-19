@@ -11,8 +11,6 @@ import {
   askingKeys,
   proposeReviewRequests,
   type ReviewRequestMessage,
-  readDoNotAskMessage,
-  recordDoNotAsk,
 } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { reviewRequestPayload } from "../src/email/review-request";
@@ -24,7 +22,7 @@ import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
  * Opting out of review requests, and stopping at a bounce or a complaint (issue #293, part of
  * #146). The link in a request, and the one-click unsubscribe its headers name, opt the address
  * out of the organization; a signed report of a hard bounce or a complaint stops it everywhere.
- * Neither route is signed in or reads anything: each checks a signature and queues the worker.
+ * Neither route signs in or reads anything. Both wait for a durable stop.
  */
 
 const alice = "a0000000-0000-4000-8000-000000000001";
@@ -181,15 +179,6 @@ async function sendOne(owner: string, locationId: string) {
   return email;
 }
 
-/** Hands everything the routes queued to the worker, as the queue consumer does. */
-async function work() {
-  for (const body of queued.splice(0)) {
-    const message = readDoNotAskMessage(body);
-    if (!message) throw new Error(`Not a message for recordDoNotAsk: ${JSON.stringify(body)}`);
-    await recordDoNotAsk(message, { store: worker() });
-  }
-}
-
 /** A request with no sign-in. */
 const post = (path: string, body = "", headers: Record<string, string> = {}) =>
   app.request(`/api${path}`, { method: "POST", headers, body }, env);
@@ -254,6 +243,7 @@ beforeEach(() => {
     PROVIDER_MODE: "mock",
     APP_URL: "https://nearcited.example",
     CONNECTIONS_KEY: SECRET,
+    REVIEW_STOP_KEY: "s".repeat(64),
     RESEND_WEBHOOK_SECRET: WEBHOOK_SECRET,
     SCAN_QUEUE: {
       send: async (message: unknown) => {
@@ -280,15 +270,44 @@ describe("opting out of review requests", () => {
     expect(link).not.toBe("");
     const answer = await post(`/opt-out/${link}`);
     expect(answer.status).toBe(200);
-    // The route only queued the worker.
-    expect(queued).toHaveLength(1);
-    await work();
+    expect(queued).toEqual([]);
 
     await receipt(alice, south, "Jane Doe <JANE@example.org>");
     await receipt(carol, tacos, "jane@example.org");
     expect(await propose()).toBe(1);
     expect(await waitingAt(alice, south.id)).toEqual([]);
     expect(await waitingAt(carol, tacos.id)).toHaveLength(1);
+  });
+
+  it("rechecks a withdrawal during link preparation and on delayed redelivery", async () => {
+    const pizza = await shop(alice, "Raleigh Pizza Group");
+    const shopfront = await pizza.asks("North");
+    await receipt(alice, shopfront, "jane@example.org");
+    await propose();
+    const [action] = await waitingAt(alice, shopfront.id);
+    if (!action) throw new Error("Missing proposal");
+    await call(alice, "POST", `/actions/${action.id}/approve`, {});
+    db.now = "2026-11-04T15:00:00.000Z";
+    const delivery = await asking();
+    const sign = delivery.keys.optOutToken;
+    let withdrawn = false;
+    delivery.keys.optOutToken = async (org, fp) => {
+      const token = await sign(org, fp);
+      withdrawn = (await post("/opt-out/" + token)).ok;
+      return token;
+    };
+    const deliver = () =>
+      carryOutAction(action.id, {
+        store: worker(),
+        key: null,
+        asking: delivery,
+        now: new Date(db.now ?? ""),
+      });
+    await deliver();
+    expect(withdrawn).toBe(true);
+    expect(sent).toHaveLength(0);
+    await deliver();
+    expect(sent).toHaveLength(0);
   });
 
   it("does the same from the one-click unsubscribe the request's headers name", async () => {
@@ -320,7 +339,7 @@ describe("opting out of review requests", () => {
       },
     );
     expect(answer.status).toBe(200);
-    await work();
+    expect(queued).toEqual([]);
 
     await receipt(alice, north, "jane@example.org");
     expect(await propose()).toBe(0);
@@ -337,6 +356,18 @@ describe("opting out of review requests", () => {
     expect(opened.status).toBe(303);
     expect(opened.headers.get("Location")).toBe(`/opt-out/${token}`);
     expect(queued).toEqual([]);
+  });
+
+  it("does not acknowledge an unavailable stop store", async () => {
+    const keys = (await asking()).keys;
+    const token = await keys.optOutToken(
+      crypto.randomUUID(),
+      await keys.fingerprint("a@example.test"),
+    );
+    env.REVIEW_STOP_KEY = "wrong";
+    expect((await post("/opt-out/" + token)).status).toBe(503);
+    const body = report("email.complained", "a@example.test");
+    expect((await post("/resend/webhook", body, await signed(body))).status).toBe(503);
   });
 
   it("answers the same for every address, and turns away a link it did not sign", async () => {
@@ -374,7 +405,7 @@ describe("a bounce or a complaint", () => {
       const customer = `${type}@example.org`;
       const body = report(type, `Jane <${customer.toUpperCase()}>`, extra);
       expect((await post("/resend/webhook", body, await signed(body))).status).toBe(200);
-      await work();
+      expect(queued).toEqual([]);
       await receipt(alice, pizza, customer);
       await receipt(carol, tacos, customer);
       expect(await propose()).toBe(0);
