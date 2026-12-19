@@ -14,6 +14,15 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [3.2.0] - 2026-12-18
+
+### Added
+
+- In simulations, members can approve all eligible review requests at a location
+  together before 10 a.m. local time the next morning. The Actions tab shows
+  remaining places and records why a request was excluded. Cancellations and
+  exclusions free a place. Customer consent is still required, and no email is sent.
+
 ## [3.1.2] - 2026-12-18
 
 ### Changed
@@ -1666,7 +1675,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.1.2...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/jwh3times/Nearcited/compare/v3.1.2...v3.2.0
 [3.1.2]: https://github.com/jwh3times/Nearcited/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/jwh3times/Nearcited/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/jwh3times/Nearcited/compare/v3.0.1...v3.1.0
