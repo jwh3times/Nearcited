@@ -244,6 +244,7 @@ beforeEach(() => {
     APP_URL: "https://nearcited.example",
     CONNECTIONS_KEY: SECRET,
     REVIEW_STOP_KEY: "s".repeat(64),
+    REVIEW_LINK_KEYS: "",
     RESEND_WEBHOOK_SECRET: WEBHOOK_SECRET,
     SCAN_QUEUE: {
       send: async (message: unknown) => {

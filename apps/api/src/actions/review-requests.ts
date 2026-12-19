@@ -127,7 +127,7 @@ export async function askingKeys(
   if (!bytes) return null;
   const fingerprintKey = await derived(bytes, "nearcited review request fingerprint");
   const linkKeys: CryptoKey[] = [];
-  for (const value of [...signing, secret]) {
+  for (const value of [...signing.filter(Boolean), secret]) {
     const material = secretBytes(value);
     if (!material) return null;
     linkKeys.push(await derived(material, "nearcited review request opt-out link"));

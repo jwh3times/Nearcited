@@ -2001,8 +2001,10 @@ A decision about what the product may change on a business's site is in
   provisioned digest. A failure returns 503. The RPC and the older queue consumer both use
   `opt_out_address()`, which writes `opted_out_addresses` for an organization that is still there,
   and `stop_address()`, which writes `stopped_addresses`, keeping the first reason; both answer the
-  worker alone. An opt-out holds for every location of its organization and no other; a stopped
-  address is asked by no organization, since the sending address is the product's
+  worker alone when called directly. Legacy opt-outs apply to the whole organization.
+  Verification links instead identify a receipt, so the RPC can cancel just one request or
+  save a stop against the verified business. A hard bounce or complaint prevents requests
+  across all organizations, since the sending address is the product's
   (`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`).
 - **A customer is asked "How did you find us?" on the way to the review form, and only the worker
   counts the answer.** A request's link to the form is the product's, `/r/<token>` (issue #148,
@@ -3033,7 +3035,7 @@ separately before publication.
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
 | Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days, sent 30 days, ended unsent after job week. Disable clears contacts. Delete location for sender records. Review any ready contacts without actions | Check receipts, customer contact grants, contact deletion and account export tests |
-| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend review delivery events feed worker-only fingerprints | Organization deletion clears repeat and opt-out keys. Global stops have no scheduled deletion | Exercise opt-outs and replay delivery events, then delete organization |
+| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. The daily cleanup deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
 | Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
 
