@@ -152,7 +152,13 @@ export class SampleVerification {
   private readonly challenges = new Map<string, { answer: string; until: number }>();
   constructor(
     private readonly clock: () => number,
-    private readonly outbox: (to: string, message: string, headers: Record<string, string>) => void,
+    /** A fake mailbox with shared state must check the receipt synchronously at acceptance. */
+    private readonly outbox: (
+      to: string,
+      message: string,
+      headers: Record<string, string>,
+      receipt: string,
+    ) => void,
     private readonly pool: Pick<Store, "sampleReviewPlace">,
     private readonly privacy: ReviewPrivacy,
     private readonly keys: AskingKeys,
@@ -223,12 +229,10 @@ export class SampleVerification {
           entry(offer, input.previous, `<label>${puzzle}<input name="challenge" required></label>`),
         );
       const location = offer.location_id;
-      if (
-        volume >= 8 ||
+      const limited = () =>
         this.history.filter((event) => event.addressKey === addressKey).length >= 3 ||
-        this.history.filter((event) => event.location === location).length >= 12
-      )
-        return prompt(attempt);
+        this.history.filter((event) => event.location === location).length >= 12;
+      if (volume >= 8 || limited()) return prompt(attempt);
       if (
         !this.confirmed.has(token) &&
         (!existing ||
@@ -245,8 +249,7 @@ export class SampleVerification {
           !today() ||
           this.pending.get(token) !== existing ||
           this.confirmed.has(token) ||
-          this.history.filter((event) => event.addressKey === addressKey).length >= 3 ||
-          this.history.filter((event) => event.location === location).length >= 12 ||
+          limited() ||
           this.history.filter((event) => event.network === network).length !== volume
         )
           return prompt(attempt);
@@ -269,6 +272,7 @@ export class SampleVerification {
             "List-Unsubscribe": `<${origin}/api/opt-out/${choice}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           },
+          receipt,
         );
       }
       return prompt(attempt);

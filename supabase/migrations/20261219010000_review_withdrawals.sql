@@ -39,8 +39,9 @@ begin
   select array_agg(c.receipt) into ids from public.review_mail_choices c
     where c.fingerprint=fp and c.cancelled_at is null and
       case when single_receipt is not null then c.receipt=single_receipt
+           when business is not null then c.business_key=business
            when org is null then true
-           else c.organization_id=org or c.business_key=business end;
+           else c.organization_id=org end;
   if ids is null then return; end if;
   perform 1 from public.organizations o where o.id in
     (select organization_id from public.review_mail_choices where receipt=any(ids))
@@ -97,7 +98,8 @@ begin
     if message->>'scope'='cancel' then
       perform public.withdraw_review(c.fingerprint,c.organization_id,c.receipt,null);
     elsif message->>'scope'='business' then
-      perform public.opt_out_address(c.organization_id,c.fingerprint);
+      -- Only legacy links name an entire organization. A signed receipt
+      -- follows its verified identity, even if a location changes hands.
       insert into public.business_review_stops values(c.business_key,c.fingerprint) on conflict do nothing;
       perform public.withdraw_review(c.fingerprint,c.organization_id,null,c.business_key);
     else raise exception 'invalid choice'; end if;

@@ -345,7 +345,7 @@ const reviewRequest: ActionHandler = {
         customer.fingerprint,
       );
       if (latest.opted_out || latest.asked_recently) throw new CannotBeDone(ASKED_MEANWHILE);
-      asking.outbox.push({
+      const accepted = asking.outbox(target.action.id, customer.fingerprint, {
         from_name: wording.email.sender,
         to: customer.address,
         reply_to: wording.settings.reply_to,
@@ -356,6 +356,7 @@ const reviewRequest: ActionHandler = {
         key: `review-request/${target.action.id}`,
         unsubscribe: `${app}/api/opt-out/${token}`,
       });
+      if (!accepted) throw new CannotBeDone(ASKED_MEANWHILE);
     }
     await target.store.markAsked(target.action.id, customer.fingerprint);
     // Nobody follows a request that went to nobody, so its answer is made up and kept as such.

@@ -17,7 +17,7 @@ import { syncConnection } from "../src/connections";
 import { reviewRequestPayload, reviewRequestsOf } from "../src/email/review-request";
 import type { Env } from "../src/env";
 import { receiveEmail } from "./legacy-receipts";
-import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
+import { createMemoryDb, type MemoryDb, memoryStore, reviewOutbox } from "./memory-store";
 
 /**
  * Review requests as actions (issue #292, part of #146): a ready customer contact becomes one
@@ -83,7 +83,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData: false,
-    outbox: sent,
+    outbox: reviewOutbox(db, sent),
   };
 }
 

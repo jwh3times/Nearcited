@@ -16,7 +16,7 @@ import { createApp } from "../src/app";
 import { reviewRequestPayload } from "../src/email/review-request";
 import type { Env } from "../src/env";
 import { receiveEmail } from "./legacy-receipts";
-import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
+import { createMemoryDb, type MemoryDb, memoryStore, reviewOutbox } from "./memory-store";
 
 /**
  * Opting out of review requests, and stopping at a bounce or a complaint (issue #293, part of
@@ -74,7 +74,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData: false,
-    outbox: sent,
+    outbox: reviewOutbox(db, sent),
   };
 }
 
@@ -291,19 +291,33 @@ describe("opting out of review requests", () => {
     const delivery = await asking();
     const sign = delivery.keys.optOutToken;
     let withdrawn = false;
+    let first = true;
     delivery.keys.optOutToken = async (org, fp) => {
-      const token = await sign(org, fp);
-      withdrawn = (await post("/opt-out/" + token)).ok;
-      return token;
+      if (first) {
+        first = false;
+        throw new Error("Synthetic signing interruption");
+      }
+      return sign(org, fp);
+    };
+    const delayed = worker();
+    const read = delayed.getAskingRecord;
+    let reads = 0;
+    delayed.getAskingRecord = async (org, fp) => {
+      const clean = await read(org, fp);
+      // The stop commits while the last clean answer is on its way back.
+      if (++reads === 3) withdrawn = (await post("/opt-out/" + (await sign(org, fp)))).ok;
+      return clean;
     };
     const deliver = () =>
       carryOutAction(action.id, {
-        store: worker(),
+        store: delayed,
         key: null,
         asking: delivery,
         now: new Date(db.now ?? ""),
       });
-    await deliver();
+    expect(await deliver()).toBe("again");
+    db.now = "2026-11-04T15:10:00.000Z";
+    expect(await deliver()).toBe("failed");
     expect(withdrawn).toBe(true);
     expect(sent).toHaveLength(0);
     await deliver();

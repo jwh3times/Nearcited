@@ -2631,16 +2631,22 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     await expect(
       owner.recordReviewStop("wrong", { choice: receipt, scope: "cancel" }),
     ).rejects.toThrow();
-    await Promise.all([
-      owner.approveReviewRequests(loc.id),
-      worker.optOutAddress(loc.organization_id, fingerprint),
-    ]);
+    const visitor = createSupabaseStore(client(await token({ role: "anon" })));
+    const stop = (scope: "cancel" | "business") =>
+      visitor.recordReviewStop("s".repeat(64), { choice: receipt, scope });
+    await Promise.all([owner.approveReviewRequests(loc.id), stop("cancel")]);
     expect(await worker.reviewConsent(next, loser.proof.address_key)).toMatchObject({
       outcome: "cancel",
     });
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, waiting: [] });
     const later = await owner.issueReviewLink(loc.id, crypto.randomUUID());
     expect(later).toBeTruthy();
+    const retry = { ...prepare, receipt: crypto.randomUUID() };
+    expect(await worker.sampleReviewPlace(later ?? "", retry)).toBe(true);
+    await stop("business");
+    expect(
+      await worker.sampleReviewPlace(later ?? "", { ...loser.proof, receipt: retry.receipt }),
+    ).toBe(false);
     expect(
       await worker.sampleReviewPlace(later ?? "", { ...prepare, receipt: crypto.randomUUID() }),
     ).toBe(false);

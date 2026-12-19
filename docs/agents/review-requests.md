@@ -32,7 +32,9 @@ these bind as its own do: read this file before changing anything in this area.
   provider's first, then waits for the anonymous client's write-only `record_review_stop()`
   with a separate capability. Return 503 if storage fails. Keep the worker's legacy queue
   consumer for earlier messages. The synthetic verification link also supports explicit
-  cancellation at `POST /api/opt-out/:token/cancel`. A GET never changes a choice. The webhook
+  cancellation at `POST /api/opt-out/:token/cancel`. Bind a verification link's business stop
+  to the verified identity. Only legacy links use the whole organization. A GET never changes
+  a choice. The webhook
   reads a recipient's address only to fingerprint it, and keeps and logs none.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,

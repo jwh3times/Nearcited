@@ -80,7 +80,7 @@ export interface Asking {
   /** True where this deployment's data is generated: nothing is sent. */
   sampleData: boolean;
   /** In-memory outbox for synthetic exercises of legacy links. No provider handoff. */
-  outbox?: ReviewRequestMessage[];
+  outbox?: (actionId: string, fingerprint: string, message: ReviewRequestMessage) => boolean;
 }
 
 const encoder = new TextEncoder();

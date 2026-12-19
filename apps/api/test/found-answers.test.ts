@@ -18,7 +18,7 @@ import { createApp } from "../src/app";
 import type { Env } from "../src/env";
 import { readFoundMessage, recordFound } from "../src/found";
 import { receiveEmail } from "./legacy-receipts";
-import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
+import { createMemoryDb, type MemoryDb, memoryStore, reviewOutbox } from "./memory-store";
 
 /**
  * "How did you find us?" on the way from a review request to the review form (issue #148,
@@ -78,7 +78,7 @@ async function asking(): Promise<Asking> {
     keys,
     appUrl: "https://nearcited.example",
     sampleData,
-    outbox: sent,
+    outbox: reviewOutbox(db, sent),
   };
 }
 

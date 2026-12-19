@@ -88,6 +88,7 @@ import {
   websiteDomain,
   zoneHolds,
 } from "@nearcited/shared";
+import type { ReviewRequestMessage } from "../src/actions/review-requests";
 import {
   type Closing,
   type HostedPage,
@@ -115,6 +116,35 @@ const ROLE_ORDER = ["owner", "admin", "member"] as const;
 
 /** A location as the database holds it: its next scan is worked out when it is read. */
 export type StoredLocation = Omit<Location, "next_scan_at">;
+
+type MailChoice = {
+  token: string;
+  org: string;
+  business: string;
+  fingerprint: string;
+  cancelled: boolean;
+};
+
+/** Only the legacy in-memory exercise can hand off a review email. Read the
+ * current rows and accept synchronously, without yielding to another write. */
+export function reviewOutbox(db: MemoryDb, sent: ReviewRequestMessage[]) {
+  return (actionId: string, fp: string, message: ReviewRequestMessage) => {
+    const action = db.actions.find((a) => a.id === actionId);
+    const contact = db.customerContacts.find((c) => c.id === action?.contact_id);
+    if (
+      action?.status !== "approved" ||
+      !contact ||
+      contact.address !== message.to ||
+      db.stoppedAddresses.some((s) => s.fingerprint === fp) ||
+      db.optedOutAddresses.some(
+        (s) => s.organization_id === contact.organization_id && s.fingerprint === fp,
+      )
+    )
+      return false;
+    sent.push(message);
+    return true;
+  };
+}
 
 export interface MemoryDb {
   organizations: Organization[];
@@ -232,10 +262,8 @@ export interface MemoryDb {
   })[];
   /** Every listing: one for a location on a site. */
   listings: Listing[];
-  reviewChoices: Map<
-    string,
-    { token: string; org: string; fingerprint: string; cancelled: boolean }
-  >;
+  businessReviewStops: Set<string>;
+  reviewChoices: Map<string, MailChoice>;
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
     actionId?: string;
@@ -442,6 +470,7 @@ export function createMemoryDb(): MemoryDb {
     listings: [],
     reviewLinks: [],
     reviewChoices: new Map(),
+    businessReviewStops: new Set(),
     reviewConsents: new Map(),
     promptPages: [],
     visitLines: new Map(),
@@ -694,6 +723,14 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         lapsed_at: nowIso(),
         lapse_reason: reason === "expire" ? "expired" : "out_of_date",
       });
+  };
+  const cancelChoices = (match: (c: MailChoice) => boolean) => {
+    for (const [id, c] of db.reviewChoices) {
+      if (!match(c)) continue;
+      c.cancelled = true;
+      const link = db.reviewLinks.find((r) => r.token === c.token && r.reservation?.receipt === id);
+      if (link) releaseReview(link, "cancel");
+    }
   };
   const reviewPool = (id: string, reservedFor?: string) => {
     const loc = db.locations.find((l) => l.id === id);
@@ -1307,6 +1344,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (
         fingerprint &&
         (stopped(fingerprint) ||
+          db.businessReviewStops.has(`${business_key}:${fingerprint}`) ||
           db.optedOutAddresses.some(
             (o) => o.organization_id === org && o.fingerprint === fingerprint,
           ))
@@ -1315,6 +1353,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (change.step === "prepare") {
         if (choice) return choice.fingerprint === fingerprint;
         db.reviewChoices.set(change.receipt, {
+          business: business_key,
           token,
           org,
           fingerprint: change.fingerprint,
@@ -3378,13 +3417,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         const choice = db.reviewChoices.get(message.choice);
         if (!choice || (message.sender && message.sender !== choice.fingerprint))
           throw new Error("Unknown choice");
-        if (message.scope === "business")
-          return worker.optOutAddress(choice.org, choice.fingerprint);
-        choice.cancelled = true;
-        const link = db.reviewLinks.find(
-          (r) => r.token === choice.token && r.reservation?.receipt === message.choice,
-        );
-        if (link) releaseReview(link, "cancel");
+        if (message.scope === "business") {
+          db.businessReviewStops.add(`${choice.business}:${choice.fingerprint}`);
+          cancelChoices(
+            (c) => c.business === choice.business && c.fingerprint === choice.fingerprint,
+          );
+        } else cancelChoices((c) => c === choice);
         return;
       }
       if ("opt_out" in message)
@@ -3400,12 +3438,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (o) => o.organization_id === organizationId && o.fingerprint === fingerprint,
       );
       if (there && !kept) {
-        for (const [id, c] of db.reviewChoices)
-          if (c.org === organizationId && c.fingerprint === fingerprint) {
-            c.cancelled = true;
-            const r = db.reviewLinks.find((r) => r.reservation?.receipt === id);
-            if (r) releaseReview(r, "cancel");
-          }
+        cancelChoices((c) => c.org === organizationId && c.fingerprint === fingerprint);
         db.optedOutAddresses.push({
           organization_id: organizationId,
           fingerprint,
@@ -3418,12 +3451,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async stopAddress(fingerprint, reason) {
       if (userId !== null) throw new StoreError("forbidden", "worker only");
       if (stopped(fingerprint)) return;
-      for (const [id, c] of db.reviewChoices)
-        if (c.fingerprint === fingerprint) {
-          c.cancelled = true;
-          const r = db.reviewLinks.find((r) => r.reservation?.receipt === id);
-          if (r) releaseReview(r, "cancel");
-        }
+      cancelChoices((c) => c.fingerprint === fingerprint);
       db.stoppedAddresses.push({
         fingerprint,
         reason,

@@ -2812,9 +2812,12 @@ receipt still works after the offer closes at midnight. No email is scheduled.
 
 The fake verification email carries a signed random receipt. Opening it changes nothing.
 `POST /api/opt-out/:token/cancel` releases one reservation and lapses its pending action.
-One-click unsubscribe and simulated authenticated STOP replies apply across the business.
+One-click unsubscribe and simulated authenticated STOP replies follow the verified business
+identity across locations. A different business under the same account remains independent.
+Earlier links carry only an organization and keep their organization-wide scope.
 The deployed inbound mail handler still rejects all mail. Provider acceptance can make recall
-impossible. The test outbox rechecks stops immediately before handoff.
+impossible. The in-memory outbox checks the current approval, contact and stops synchronously
+at acceptance, including when a previous read returned before a withdrawal committed.
 
 `review_mail_choices` ties a receipt to a keyed mailbox fingerprint for 32 days. Mailbox
 locks serialize registration, reservation and withdrawal. Existing organization opt-outs

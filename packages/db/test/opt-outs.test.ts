@@ -209,6 +209,43 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
       ).rejects.toThrow(/permission denied/);
   });
 
+  it("restricts a signed business stop to that identity even inside a shared organization", async () => {
+    const shop = await organizationOf("Shared", owner);
+    const secret = "p".repeat(64);
+    await db.query(
+      "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
+      [secret],
+    );
+    const fp = "d".repeat(64);
+    const receipts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (const [i, id] of receipts.entries()) {
+      await db.query(
+        "insert into public.review_mail_choices(receipt,invitation,organization_id,business_key,fingerprint) values($1,gen_random_uuid(),$2,sha256(convert_to($3,'UTF8')),$4)",
+        [id, shop, i === 2 ? "unrelated" : "same", fp],
+      );
+    }
+    const stop = (choice: string, scope: string) =>
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [
+          secret,
+          JSON.stringify({ choice, scope }),
+        ]),
+      );
+    const cancelled = () =>
+      rows(
+        "select receipt from public.review_mail_choices where fingerprint=$1 and cancelled_at is not null",
+        [fp],
+      );
+    await stop(receipts[0] ?? "", "cancel");
+    expect(await cancelled()).toEqual([{ receipt: receipts[0] }]);
+    await stop(receipts[0] ?? "", "business");
+    expect(await cancelled()).toHaveLength(2);
+    expect(await cancelled()).not.toContainEqual({ receipt: receipts[2] });
+    expect(
+      await rows("select 1 from public.opted_out_addresses where organization_id=$1", [shop]),
+    ).toEqual([]);
+  });
+
   it("records nothing for an organization that is not there", async () => {
     await optOut(crypto.randomUUID(), "f-nobody");
     expect(

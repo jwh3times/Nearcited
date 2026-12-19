@@ -174,7 +174,8 @@ it("verifies a requested sample code once without collecting an address on deplo
   let unsubscribe = "";
   const verification = new SampleVerification(
     () => Date.parse(db.now ?? ""),
-    (_to, message, headers) => {
+    (_to, message, headers, receipt) => {
+      if (db.reviewChoices.get(receipt)?.cancelled !== false) return;
       sent.push(message);
       expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
       unsubscribe = headers["List-Unsubscribe"] ?? "";
@@ -329,10 +330,17 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(db.allowanceUse.get(usage)).toBe(5);
   expect((await actions()).record).toMatchObject([{ status: "lapsed" }]);
   const fingerprint = await keys.fingerprint(address);
-  const stopped = async () =>
-    (await worker().getAskingRecord(organization.id, fingerprint)).opted_out;
-  expect(await stopped()).toBe(false);
+  const canPrepare = async () => {
+    const link = await owner.issueReviewLink(location.id, crypto.randomUUID());
+    if (!link) throw new Error("Missing invitation");
+    return worker().sampleReviewPlace(link, {
+      step: "prepare",
+      receipt: crypto.randomUUID(),
+      fingerprint,
+    });
+  };
   db.now = "2026-12-31T19:00:00Z";
+  expect(await canPrepare()).toBe(true);
   const secondAddress = "reply@example.test";
   const invite = `/review-links/${another}`;
   const before = await post({ ...input, address: secondAddress }, invite);
@@ -352,14 +360,14 @@ it("verifies a requested sample code once without collecting an address on deplo
   expect(fresh).toBeTruthy();
   await post({ ...input, address: secondAddress }, `/review-links/${fresh}`);
   expect(sent).toHaveLength(2);
-  expect(await stopped()).toBe(false);
+  expect(await canPrepare()).toBe(true);
   db.now = "2027-01-31T18:00:00Z";
   const oneClick = {
     method: "POST",
     body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }),
   };
   expect((await simulated.request(route, oneClick, env)).status).toBe(200);
-  expect(await stopped()).toBe(true);
+  expect(await canPrepare()).toBe(false);
 });
 
 const worker = () => memoryStore(db, null);
