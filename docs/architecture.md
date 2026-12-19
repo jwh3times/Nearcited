@@ -1980,15 +1980,14 @@ A decision about what the product may change on a business's site is in
   No deployment supplies an outbound adapter. A real contact reaching execution fails permanently
   without recording a send, including after a mode change or queue replay. Generated contacts
   can complete with a sample found answer. An in-memory test outbox exercises historical link
-  formats. The existing fingerprint and link keys still derive from `CONNECTIONS_KEY`.
-- **A customer opts out, and a bounce or a complaint stops an address, through the worker.**
-  Both arrive with no signed-in user (issue #293, part of #146), and neither route reads the
-  database, so neither answers differently for an address on file. The link to opt out opens the
+  formats. Fingerprints use a stable key derived from `CONNECTIONS_KEY`. Link signing can rotate
+  independently through `REVIEW_LINK_KEYS`, retaining retired keys for at least 32 days.
+- **The route waits for a durable stop before acknowledging it.**
+  Neither route requires sign-in or discloses address records. The link to opt out opens the
   page `/opt-out/:token` (`apps/web/src/pages/OptOut.tsx`), which is not indexed and records
-  nothing until "Stop these emails" is clicked, since a mail scanner may open it. The click, or a
+  nothing until explicit confirmation, since a mail scanner may open it. A business stop, or a
   mail client's one click, posts to `POST /api/opt-out/:token`, which checks the token's signature
-  (`readOptOutToken`, constant time, against the link key `askingKeys` derives), queues
-  `{ opt_out: { organization_id, fingerprint } }` and answers `{ opted_out: true }`; a token this
+  and saves the stop before answering `{ opted_out: true }`. A token this
   deployment did not sign is 404. `GET` on the same path, a mail client opening the header's link
   in a browser, is sent on to the page with a 303 and records nothing. Resend reports on what it
   sent at `POST /api/resend/webhook` (`readDeliveryReport`, `apps/api/src/email/delivery-reports.ts`),
@@ -1997,12 +1996,15 @@ A decision about what the product may change on a business's site is in
   counts: `email.bounced` with a `Permanent` bounce stops its recipients as `bounce`, and
   `email.complained` as `complaint`; a soft bounce and every other event are answered 200 and
   ignored, and a soft bounce is never tried again. The route turns each recipient address into its
-  keyed fingerprint, queues `{ stopped: { fingerprint, reason } }`, and keeps and logs no address.
-  The worker records them (`recordDoNotAsk`, `apps/api/src/actions/review-requests.ts`) through
+  keyed fingerprint and keeps and logs no address. Both routes use the anonymous Store
+  and the write-only `record_review_stop()`. It checks `REVIEW_STOP_KEY` against the separately
+  provisioned digest. A failure returns 503. The RPC and the older queue consumer both use
   `opt_out_address()`, which writes `opted_out_addresses` for an organization that is still there,
   and `stop_address()`, which writes `stopped_addresses`, keeping the first reason; both answer the
-  worker alone. An opt-out holds for every location of its organization and no other; a stopped
-  address is asked by no organization, since the sending address is the product's
+  worker alone when called directly. Legacy opt-outs apply to the whole organization.
+  Verification links instead identify a receipt, so the RPC can cancel just one request or
+  save a stop against the verified business. A hard bounce or complaint prevents requests
+  across all organizations, since the sending address is the product's
   (`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`).
 - **A customer is asked "How did you find us?" on the way to the review form, and only the worker
   counts the answer.** A request's link to the form is the product's, `/r/<token>` (issue #148,
@@ -2464,7 +2466,8 @@ caller reads a contact masked (see "Connections").
 `asked_addresses`, `opted_out_addresses` and `stopped_addresses`, the keyed fingerprints of the
 addresses an organization asked, of those that opted out of it, and of those that bounced hard or
 complained about any organization's review request, have row-level security on, no policy and no
-grant for any API role, the operator included: only the worker's `mark_asked()`,
+grant for any API role, the operator included. The restricted stop RPC and worker functions
+`mark_asked()`,
 `opt_out_address()`, `stop_address()`, `asking_record()` and `propose_review_request()` reach them
 (see "Actions"). `stopped_addresses` belongs to no organization and is kept when one is deleted.
 `standing_permissions` is read by the organization's members and the operator and written by no API
@@ -2809,6 +2812,21 @@ and requests one email, then proves control of an @example.test mailbox through 
 outbox. The simulation discards the readable address immediately. A separate cancellation
 receipt still works after the offer closes at midnight. No email is scheduled.
 
+The fake verification email carries a signed random receipt. Opening it changes nothing.
+`POST /api/opt-out/:token/cancel` releases one reservation and lapses its pending action.
+One-click unsubscribe and simulated authenticated STOP replies follow the verified business
+identity across locations. A different business under the same account remains independent.
+Earlier links carry only an organization and keep their organization-wide scope.
+The deployed inbound mail handler still rejects all mail. Provider acceptance can make recall
+impossible. The in-memory outbox checks the current approval, contact and stops synchronously
+at acceptance, including when a previous read returned before a withdrawal committed.
+
+`review_mail_choices` ties a receipt to a keyed mailbox fingerprint for 32 days. Mailbox
+locks serialize registration, reservation and withdrawal. Existing organization opt-outs
+and global stops are checked again on reservation. `business_review_stops` imports matches
+for verified sample businesses and preserves them independently of the account. Operational
+approval for live retention and delivery is separate.
+
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before
 recording verification and a reservation together on the transaction link. The link keeps
@@ -3017,7 +3035,7 @@ separately before publication.
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
 | Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days, sent 30 days, ended unsent after job week. Disable clears contacts. Delete location for sender records. Review any ready contacts without actions | Check receipts, customer contact grants, contact deletion and account export tests |
-| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend review delivery events feed worker-only fingerprints | Organization deletion clears repeat and opt-out keys. Global stops have no scheduled deletion | Exercise opt-outs and replay delivery events, then delete organization |
+| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. The daily cleanup deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
 | Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
 

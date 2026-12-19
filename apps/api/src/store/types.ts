@@ -67,6 +67,7 @@ import type {
   ReviewChoice,
   ReviewConsent,
   ReviewPlace,
+  ReviewStop,
   Scan,
   ScanResult,
   ScanTrigger,
@@ -822,6 +823,8 @@ export interface Store {
    * fingerprint. Nothing for an organization that is not there. Worker only.
    */
   optOutAddress(organizationId: string, fingerprint: string): Promise<void>;
+  /** Anonymous client with a dedicated write capability. No mailbox lookup. */
+  recordReviewStop(key: string, message: ReviewStop): Promise<void>;
   /**
    * Records that an address bounced hard or complained about a review request, by its keyed
    * fingerprint: no organization asks it again. Worker only.

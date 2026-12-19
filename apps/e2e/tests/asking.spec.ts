@@ -238,6 +238,9 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   // Exercise the real server-rendered page with an isolated outbox. The deployment
   // intentionally never installs this adapter, even on the development stack.
   const { SampleVerification, ReviewPrivacy } = await import("../../api/src/review-verification");
+  const { askingKeys } = await import("../../api/src/actions/review-requests");
+  const keys = await askingKeys(btoa("a".repeat(32)));
+  if (!keys) throw new Error("Missing synthetic signing key");
   const messages: string[] = [];
   let held = false;
   const simulation = new SampleVerification(
@@ -252,6 +255,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
       },
     },
     new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
+    keys,
   );
   const token = crypto.randomUUID();
   const path = "/api/review-links/" + token;
@@ -306,6 +310,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   const code = page.getByLabel("Enter your code");
   await expect(code).toBeVisible();
   expect(messages).toHaveLength(1);
+  expect(messages[0]).toContain("/opt-out/v2.");
   await code.fill(messages[0]?.match(/\d{6}/)?.[0] ?? "");
   const full = await page.context().newPage();
   const secondPath = "/api/review-links/" + crypto.randomUUID();

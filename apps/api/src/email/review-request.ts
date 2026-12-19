@@ -35,6 +35,6 @@ export function reviewRequestPayload(from: string, message: ReviewRequestMessage
  * actions, but never supply a delivery adapter, even on a fully configured deployment.
  */
 export async function reviewRequestsOf(env: Env): Promise<Asking | undefined> {
-  const keys = await askingKeys(env.CONNECTIONS_KEY);
+  const keys = await askingKeys(env.CONNECTIONS_KEY, env.REVIEW_LINK_KEYS?.split(","));
   return keys ? { keys, appUrl: env.APP_URL, sampleData: usesSampleData(env) } : undefined;
 }
