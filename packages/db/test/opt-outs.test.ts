@@ -277,6 +277,38 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     }
   });
 
+  it.each([
+    { reason: "an expired receipt", lifetime: "-1 day", sender: "a".repeat(64) },
+    { reason: "a different sender", lifetime: "1 day", sender: "b".repeat(64) },
+  ])("rejects a business stop from $reason without withdrawing", async ({ lifetime, sender }) => {
+    const key = "k".repeat(64);
+    await provision(key);
+    const choice = crypto.randomUUID();
+    await db.query(
+      `insert into public.review_mail_choices
+         (receipt, invitation, organization_id, business_key, fingerprint, expires_at)
+       values ($1, gen_random_uuid(), $2, sha256(uuid_send($1)), repeat('a',64), now()+$3::interval)`,
+      [choice, org, lifetime],
+    );
+    await expect(
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [
+          key,
+          JSON.stringify({ choice, scope: "business", sender }),
+        ]),
+      ),
+    ).rejects.toThrow(/unavailable/);
+    expect(
+      await rows(
+        `select c.cancelled_at, s.fingerprint as stopped
+         from public.review_mail_choices c
+         left join public.business_review_stops s using (business_key, fingerprint)
+         where c.receipt=$1`,
+        [choice],
+      ),
+    ).toEqual([{ cancelled_at: null, stopped: null }]);
+  });
+
   it("restricts a signed business stop to that identity even inside a shared organization", async () => {
     const shop = await organizationOf("Shared", owner);
     const secret = "p".repeat(64);
