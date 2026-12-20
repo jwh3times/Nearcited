@@ -1568,9 +1568,9 @@ five can break or pause in practice.
   `POST` answers 503 `connections_unavailable`. A kind that is not offered answers 422
   `connection_unavailable`. A value that is not base64, or not 32 bytes, throws instead of
   sealing weakly. Changing the key makes every sign-in already kept unreadable (see "Known gaps").
-  Review requests derive their keys from it too (see "Actions"), so without it none is proposed or
-  sent, and changing it leaves every fingerprint kept matching nothing and every link to opt out
-  already sent invalid.
+  Review requests also need this key (see "Actions"). Changing it breaks fingerprint matching
+  and invalidates review form links. Unsubscribe links remain verifiable only while the key
+  that signed them is available through `CONNECTIONS_KEY` or `REVIEW_LINK_KEYS`.
 
 The Connections page is at `/connections`, and at `/operator/o/:organizationId/connections` for
 the operator reading through an account, where `can_manage` is false and nothing on it can be
