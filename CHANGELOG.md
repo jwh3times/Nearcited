@@ -14,6 +14,21 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.0.0] - 2026-12-20
+
+### Added
+
+- The sample verification email includes a signed link to cancel one pending request or stop requests from every location of the same business. Opening the link changes nothing. Live delivery remains disabled.
+- Operators can rotate link signing keys independently of the address fingerprint key with `REVIEW_LINK_KEYS`.
+
+### Changed
+
+- **Breaking change.** Before upgrading, configure `REVIEW_STOP_KEY` and its matching digest in `review_stop_config`. Opt-outs, hard bounces and complaints now wait for durable storage. If the write fails, the endpoint returns 503 so the caller can retry.
+
+### Fixed
+
+- A recorded stop prevents a delayed or retried simulated request from leaving the outbox. A stop for one verified business leaves other businesses in the same account unaffected.
+
 ## [3.2.0] - 2026-12-18
 
 ### Added
@@ -1675,7 +1690,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/jwh3times/Nearcited/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/jwh3times/Nearcited/compare/v3.1.2...v3.2.0
 [3.1.2]: https://github.com/jwh3times/Nearcited/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/jwh3times/Nearcited/compare/v3.1.0...v3.1.1
