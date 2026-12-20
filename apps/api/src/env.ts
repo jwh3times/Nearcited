@@ -87,6 +87,10 @@ export interface Env {
    * (`whsec_...`). Without it the webhook is off, and no bounce or complaint is recorded.
    */
   RESEND_WEBHOOK_SECRET?: string;
+  /** Write-only capability for signed withdrawals. The database keeps its SHA-256 digest. */
+  REVIEW_STOP_KEY?: string;
+  /** Comma-separated signing keys, newest first. Retain retired keys for at least 32 days. */
+  REVIEW_LINK_KEYS?: string;
   /** Optional secret. Without both Stripe values nobody can subscribe and the webhook is off. */
   STRIPE_SECRET_KEY?: string;
   /** Optional secret. The signing secret of the webhook endpoint registered at Stripe. */

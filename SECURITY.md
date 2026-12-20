@@ -235,14 +235,17 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   `mark_asked()`, `opt_out_address()` or `stop_address()` through the API; reading or writing
   `asked_addresses`, `opted_out_addresses` or `stopped_addresses`, which no API role reaches, the
   operator included, or reading an address back from a fingerprint.
-- Opting out and the email provider's reports. `/api/opt-out/:token` and `/api/resend/webhook`
-  need no sign-in, so the link's signature and Resend's are their only guards. Each of these is a
+- Cancelling a pending request, opting out and provider reports. `/api/opt-out/:token/cancel`,
+  `/api/opt-out/:token` and `/api/resend/webhook` require a signed link or signed provider event.
+  The anonymous client also needs a separate write capability. Each of these is a
   report: forging a link to opt out, or getting an opt-out recorded for an organization or an
   address its link was not signed for; forging a report, or getting a replayed or stale one to
   stop an address; a soft bounce, or a report on an email that is not a review request, stopping
   one; a `GET` of the link recording anything; either route answering differently for an address
-  that is or is not on file, or keeping or logging an address; and either reading the database on
-  the request instead of leaving the record to the worker.
+  that is or is not on file, or keeping or logging an address. Report a successful response
+  before the stop is durable, a cancellation affecting another request, a business stop affecting
+  another identity, or direct API access to `review_mail_choices`, `business_review_stops` or
+  `review_stop_config`.
 - "How did you find us?" on the way to the review form. `/r/:token` needs no sign-in, so the link's
   signature is its only guard. Each of these is a report: forging a link, or getting the route to
   send a customer anywhere but the review form a link the deployment signed carries; a link that

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 /**
  * Opting out of review requests, and stopping at a bounce or a complaint (issue #293, part of
@@ -43,6 +43,14 @@ async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
   const [row] = await rows<T>(sql, params);
   if (row === undefined) throw new Error(`No row: ${sql}`);
   return row;
+}
+
+async function provision(key: string) {
+  await db.query(
+    `insert into public.review_stop_config(digest) values (encode(sha256(convert_to($1,'UTF8')),'hex'))
+     on conflict (singleton) do update set digest=excluded.digest`,
+    [key],
+  );
 }
 
 /** An organization of `by`'s on a plan that includes review requests. */
@@ -162,6 +170,9 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     south = await askingLocation(org, owner, "Joe's Pizza South");
     other = await askingLocation(await organizationOf("Durham Tacos", stranger), stranger, "Tacos");
   });
+  afterEach(async () => {
+    await db.exec("delete from public.review_stop_config; reset app.review_stop_digest");
+  });
   afterAll(async () => {
     await db.close();
   });
@@ -180,6 +191,156 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
       );
     }
     expect(await propose(await contactOf(other, "out@example.org"), "f-out")).toBe("proposed");
+  });
+
+  it("ignores a session setting when the owner has not provisioned a review stop digest", async () => {
+    const key = "x".repeat(64);
+    const message = { stopped: { fingerprint: "b".repeat(64), reason: "bounce" } };
+    await as("anon", null, async () => {
+      await db.query(
+        "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
+        [key],
+      );
+      await expect(
+        db.query("select public.record_review_stop($1,$2)", [key, JSON.stringify(message)]),
+      ).rejects.toThrow(/denied/);
+    });
+  });
+
+  it("protects withdrawal records and requires a separate capability for signed stops", async () => {
+    const org = await organizationOf("Test shop", owner);
+    const key = "s".repeat(32);
+    const message = { opt_out: { organization_id: org, fingerprint: "f".repeat(64) } };
+    const write = (secret: string) =>
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [secret, JSON.stringify(message)]),
+      );
+    await expect(write(key)).rejects.toThrow(/denied/);
+    await provision(key);
+    await db.exec(
+      readFileSync(join(migrationsDir, "20261220010000_review_stop_config.sql"), "utf8"),
+    );
+    await expect(write("x".repeat(64))).rejects.toThrow(/denied/);
+    await write(key);
+    await write(key);
+    await provision("s".repeat(31));
+    await expect(write("s".repeat(31))).rejects.toThrow(/denied/);
+    await provision("r".repeat(64));
+    await expect(write(key)).rejects.toThrow(/denied/);
+    await write("r".repeat(64));
+    expect(
+      await rows("select fingerprint from public.opted_out_addresses where organization_id=$1", [
+        org,
+      ]),
+    ).toEqual([{ fingerprint: "f".repeat(64) }]);
+    for (const table of ["review_mail_choices", "business_review_stops"])
+      await expect(
+        as("authenticated", stranger, () => rows("select * from public." + table)),
+      ).rejects.toThrow(/permission denied/);
+  });
+
+  it("keeps the single review stop digest inaccessible to every API role", async () => {
+    await provision("d".repeat(64));
+    await expect(
+      db.query("insert into public.review_stop_config(digest) values(repeat('a',64))"),
+    ).rejects.toThrow(/duplicate key/);
+    for (const digest of ["a".repeat(63), "a".repeat(65), "G".repeat(64)]) {
+      await expect(
+        db.query("update public.review_stop_config set digest=$1", [digest]),
+      ).rejects.toThrow(/check constraint/);
+    }
+    await expect(
+      db.query(
+        "insert into public.review_stop_config(singleton,digest) values(false,repeat('b',64))",
+      ),
+    ).rejects.toThrow(/check constraint/);
+    expect(
+      await rows(
+        "select relrowsecurity from pg_class where oid='public.review_stop_config'::regclass",
+      ),
+    ).toEqual([{ relrowsecurity: true }]);
+    for (const [role, id] of [
+      ["anon", null],
+      ["authenticated", stranger],
+      ["authenticated", owner],
+      ["authenticated", operator],
+      ["service_role", null],
+    ] as const) {
+      for (const sql of [
+        "select digest from public.review_stop_config",
+        "update public.review_stop_config set digest=repeat('a',64)",
+        "delete from public.review_stop_config",
+        "insert into public.review_stop_config(digest) values(repeat('a',64))",
+      ]) {
+        await expect(as(role, id, () => db.query(sql))).rejects.toThrow(/permission denied/);
+      }
+    }
+  });
+
+  it.each([
+    { reason: "an expired receipt", lifetime: "-1 day", sender: "a".repeat(64) },
+    { reason: "a different sender", lifetime: "1 day", sender: "b".repeat(64) },
+  ])("rejects a business stop from $reason without withdrawing", async ({ lifetime, sender }) => {
+    const key = "k".repeat(64);
+    await provision(key);
+    const choice = crypto.randomUUID();
+    await db.query(
+      `insert into public.review_mail_choices
+         (receipt, invitation, organization_id, business_key, fingerprint, expires_at)
+       values ($1, gen_random_uuid(), $2, sha256(uuid_send($1)), repeat('a',64), now()+$3::interval)`,
+      [choice, org, lifetime],
+    );
+    await expect(
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [
+          key,
+          JSON.stringify({ choice, scope: "business", sender }),
+        ]),
+      ),
+    ).rejects.toThrow(/unavailable/);
+    expect(
+      await rows(
+        `select c.cancelled_at, s.fingerprint as stopped
+         from public.review_mail_choices c
+         left join public.business_review_stops s using (business_key, fingerprint)
+         where c.receipt=$1`,
+        [choice],
+      ),
+    ).toEqual([{ cancelled_at: null, stopped: null }]);
+  });
+
+  it("restricts a signed business stop to that identity even inside a shared organization", async () => {
+    const shop = await organizationOf("Shared", owner);
+    const secret = "p".repeat(64);
+    await provision(secret);
+    const fp = "d".repeat(64);
+    const receipts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (const [i, id] of receipts.entries()) {
+      await db.query(
+        "insert into public.review_mail_choices(receipt,invitation,organization_id,business_key,fingerprint) values($1,gen_random_uuid(),$2,sha256(convert_to($3,'UTF8')),$4)",
+        [id, shop, i === 2 ? "unrelated" : "same", fp],
+      );
+    }
+    const stop = (choice: string, scope: string) =>
+      as("anon", null, () =>
+        db.query("select public.record_review_stop($1,$2)", [
+          secret,
+          JSON.stringify({ choice, scope }),
+        ]),
+      );
+    const cancelled = () =>
+      rows(
+        "select receipt from public.review_mail_choices where fingerprint=$1 and cancelled_at is not null",
+        [fp],
+      );
+    await stop(receipts[0] ?? "", "cancel");
+    expect(await cancelled()).toEqual([{ receipt: receipts[0] }]);
+    await stop(receipts[0] ?? "", "business");
+    expect(await cancelled()).toHaveLength(2);
+    expect(await cancelled()).not.toContainEqual({ receipt: receipts[2] });
+    expect(
+      await rows("select 1 from public.opted_out_addresses where organization_id=$1", [shop]),
+    ).toEqual([]);
   });
 
   it("records nothing for an organization that is not there", async () => {
