@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 /**
  * Opting out of review requests, and stopping at a bounce or a complaint (issue #293, part of
@@ -169,6 +169,9 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     north = await askingLocation(org, owner, "Joe's Pizza North");
     south = await askingLocation(org, owner, "Joe's Pizza South");
     other = await askingLocation(await organizationOf("Durham Tacos", stranger), stranger, "Tacos");
+  });
+  afterEach(async () => {
+    await db.exec("delete from public.review_stop_config; reset app.review_stop_digest");
   });
   afterAll(async () => {
     await db.close();

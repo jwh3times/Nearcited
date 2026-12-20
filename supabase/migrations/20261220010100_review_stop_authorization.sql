@@ -1,6 +1,4 @@
 -- Only the function owner reads the provisioned digest. An empty table denies every write.
-create policy no_direct_access on public.review_stop_config for all using (false) with check (false);
-
 create or replace function public.record_review_stop(capability text, message jsonb) returns void
 language plpgsql security definer set search_path='' as $$
 declare c public.review_mail_choices;
