@@ -5,7 +5,7 @@
 
 ### Changed
 
-- **Breaking change.** Before upgrading, configure `REVIEW_STOP_KEY` and its matching database setting `app.review_stop_digest`. Opt-outs, hard bounces and complaints now wait for durable storage. If the write fails, the endpoint returns 503 so the caller can retry.
+- **Breaking change.** Before upgrading, configure `REVIEW_STOP_KEY` and its matching digest in `review_stop_config`. Opt-outs, hard bounces and complaints now wait for durable storage. If the write fails, the endpoint returns 503 so the caller can retry.
 
 ### Fixed
 

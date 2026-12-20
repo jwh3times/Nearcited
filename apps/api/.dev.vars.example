@@ -28,7 +28,7 @@ REVIEW_REQUESTS_FROM=
 # bounced and complained events. Without it, no bounce or complaint stops a review request.
 RESEND_WEBHOOK_SECRET=
 
-# Durable review stops require a matching app.review_stop_digest in Postgres.
+# Durable review stops require a matching digest in public.review_stop_config.
 REVIEW_STOP_KEY=
 # Optional base64 signing keys, newest first, separated by commas. Keep old keys for 32 days.
 REVIEW_LINK_KEYS=

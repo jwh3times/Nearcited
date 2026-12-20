@@ -1998,7 +1998,10 @@ A decision about what the product may change on a business's site is in
   ignored, and a soft bounce is never tried again. The route turns each recipient address into its
   keyed fingerprint and keeps and logs no address. Both routes use the anonymous Store
   and the write-only `record_review_stop()`. It checks `REVIEW_STOP_KEY` against the separately
-  provisioned digest. A failure returns 503. The RPC and the older queue consumer both use
+  provisioned digest in `review_stop_config`. Only the database owner provisions this single
+  row. No API role can access the table directly. Each write checks the current digest, so
+  changing it needs no role setting or connection refresh. Missing or mismatched configuration
+  returns 503. The RPC and the older queue consumer both use
   `opt_out_address()`, which writes `opted_out_addresses` for an organization that is still there,
   and `stop_address()`, which writes `stopped_addresses`, keeping the first reason; both answer the
   worker alone when called directly. Legacy opt-outs apply to the whole organization.

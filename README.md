@@ -639,7 +639,7 @@ The Worker reads its settings from `vars` in `apps/api/wrangler.jsonc`. Locally,
 | `REVIEW_REQUESTS_FROM` | no | Legacy sender address. Setting it cannot enable review delivery. |
 | `RESEND_WEBHOOK_SECRET` | yes | Optional. The signing secret (`whsec_...`) of the webhook at Resend that points at `/api/resend/webhook` and is sent the `email.bounced` and `email.complained` events. Without it, or without `CONNECTIONS_KEY`, that route answers 503 and no bounce or complaint stops a review request. |
 | `REVIEW_LINK_KEYS` | yes | Optional comma-separated list of 32-byte base64 signing keys, newest first. Retain retired keys for at least 32 days after their last use. The original `CONNECTIONS_KEY` remains the fingerprint key and verifies legacy links. |
-| `REVIEW_STOP_KEY` | yes | Required for durable stops. Provision a dedicated random 32-byte secret encoded as base64 and set the database setting `app.review_stop_digest` to the lowercase hex SHA-256 of that exact encoded string before deployment. Unavailable writes return 503. This grants no mailbox reads. |
+| `REVIEW_STOP_KEY` | yes | Required for durable stops. Set the Worker secret to 32 random bytes encoded as base64. Store only the lowercase hex SHA-256 digest of that exact encoded string, without a newline, in `review_stop_config`. Missing or mismatched configuration returns 503. |
 | `STRIPE_SECRET_KEY` | yes | Optional. A Stripe secret key (a test-mode one outside production). Needed with the next one before anyone can subscribe. |
 | `STRIPE_WEBHOOK_SECRET` | yes | Optional. The signing secret of the webhook endpoint registered at Stripe, which points at `/api/stripe/webhook`. |
 | `WORDPRESS_LOCAL_ORIGIN` | no | Optional, and only on a developer's machine: the one origin of a WordPress run there for testing, such as `http://localhost:8099`, which the Worker may then reach over http. Never set on a deployment. |
@@ -858,6 +858,7 @@ The migrations in `supabase/migrations/` define everything. An organization bein
 | `business_reviews` | Restricted manual decisions, verification evidence and a fingerprint of the business reference. Only the operator can read evidence through user policies. Removed with the organization. |
 | `review_links` | Transaction declarations, random tokens, Google forms, local days, zones and optional business review references. Simulations also record verification, the linked action, the reserved time and any release. No direct API access. Removed with the location. |
 | `review_consents` | Verified sample choices and outcomes for disputes. Only the Worker can match an invitation and mailbox against its keyed fingerprint. Evidence survives account deletion and stays out of exports. See [ADR 0037](docs/adr/0037-consent-evidence-outlives-the-customer-contact.md) for the proposed retention term and legal holds. |
+| `review_stop_config` | A single digest maintained by the database owner. No API role can read or change it directly. The stop function checks it on each write. |
 | `review_mail_choices` | Restricted synthetic verification receipts with keyed mailbox fingerprints. The daily cleanup removes them after 32 days. Cancellation works independently of the offer. |
 | `business_review_stops` | Restricted opt-outs matched to verified sample business identities across locations and account recreation. Live retention requires separate approval. |
 | `merchant_setups` | Progress and timestamps for each review, owner and agreement version. Removed with the business review. |
@@ -1057,8 +1058,26 @@ route on `*/*` for `nearcited-pages`, in that order, and makes the API token for
 so deploying it changes no traffic until the setup is done.
 
 Forwarded receipts are rejected. Keep receipt forwarding off. Existing opt-outs and provider
-reports still need their signing keys. Before deployment, set `REVIEW_STOP_KEY` and the matching
-`app.review_stop_digest` as described under Configuration. Without them the API cannot save stops. Keep the Resend webhook at
+reports still need their signing keys. Before deploying the Worker, set `REVIEW_STOP_KEY` and
+provision its digest as the database owner. If migrations run automatically on merge, first run
+[the configuration table setup](supabase/migrations/20261220010000_review_stop_config.sql)
+in the SQL editor. Running it again during deployment preserves the configured value.
+Replace the placeholder below with the 64 lowercase hexadecimal characters from Configuration.
+Never enter the Worker secret in SQL.
+
+```sql
+insert into public.review_stop_config (digest)
+values ('<digest>')
+on conflict (singleton) do update set digest = excluded.digest;
+```
+
+Verify the saved value in a separate query with the same digest. Expect one row with `true`.
+
+```sql
+select digest = '<digest>' as matches from public.review_stop_config;
+```
+
+No role changes or connection restart are required. Keep the Resend webhook at
 `<APP_URL>/api/resend/webhook` for `email.bounced` and `email.complained` with
 `RESEND_WEBHOOK_SECRET` configured. Other transactional email continues independently.
 

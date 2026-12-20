@@ -21,13 +21,6 @@ end
 $$;
 
 grant anon, authenticated, service_role to authenticator;
--- Only connections to the disposable PostgREST fixture get this test capability.
-do $$
-begin
-  execute format('alter role authenticator set app.review_stop_digest = %L',
-    encode(sha256(convert_to(repeat('s',64),'UTF8')),'hex'));
-end;
-$$;
 grant usage on schema public to anon, authenticated, service_role;
 
 -- Supabase's defaults. The migrations must stay safe on top of these, so the tests keep them.

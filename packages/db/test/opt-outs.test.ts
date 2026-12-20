@@ -45,6 +45,14 @@ async function one<T>(sql: string, params: unknown[] = []): Promise<T> {
   return row;
 }
 
+async function provision(key: string) {
+  await db.query(
+    `insert into public.review_stop_config(digest) values (encode(sha256(convert_to($1,'UTF8')),'hex'))
+     on conflict (singleton) do update set digest=excluded.digest`,
+    [key],
+  );
+}
+
 /** An organization of `by`'s on a plan that includes review requests. */
 async function organizationOf(name: string, by: string) {
   const { id: org } = await one<{ id: string }>(
@@ -182,22 +190,41 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     expect(await propose(await contactOf(other, "out@example.org"), "f-out")).toBe("proposed");
   });
 
+  it("ignores a session setting when the owner has not provisioned a review stop digest", async () => {
+    const key = "x".repeat(64);
+    const message = { stopped: { fingerprint: "b".repeat(64), reason: "bounce" } };
+    await as("anon", null, async () => {
+      await db.query(
+        "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
+        [key],
+      );
+      await expect(
+        db.query("select public.record_review_stop($1,$2)", [key, JSON.stringify(message)]),
+      ).rejects.toThrow(/denied/);
+    });
+  });
+
   it("protects withdrawal records and requires a separate capability for signed stops", async () => {
     const org = await organizationOf("Test shop", owner);
-    const key = "s".repeat(64);
+    const key = "s".repeat(32);
     const message = { opt_out: { organization_id: org, fingerprint: "f".repeat(64) } };
     const write = (secret: string) =>
       as("anon", null, () =>
         db.query("select public.record_review_stop($1,$2)", [secret, JSON.stringify(message)]),
       );
     await expect(write(key)).rejects.toThrow(/denied/);
-    await db.query(
-      "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
-      [key],
+    await provision(key);
+    await db.exec(
+      readFileSync(join(migrationsDir, "20261220010000_review_stop_config.sql"), "utf8"),
     );
     await expect(write("x".repeat(64))).rejects.toThrow(/denied/);
     await write(key);
     await write(key);
+    await provision("s".repeat(31));
+    await expect(write("s".repeat(31))).rejects.toThrow(/denied/);
+    await provision("r".repeat(64));
+    await expect(write(key)).rejects.toThrow(/denied/);
+    await write("r".repeat(64));
     expect(
       await rows("select fingerprint from public.opted_out_addresses where organization_id=$1", [
         org,
@@ -209,13 +236,48 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
       ).rejects.toThrow(/permission denied/);
   });
 
+  it("keeps the single review stop digest inaccessible to every API role", async () => {
+    await provision("d".repeat(64));
+    await expect(
+      db.query("insert into public.review_stop_config(digest) values(repeat('a',64))"),
+    ).rejects.toThrow(/duplicate key/);
+    for (const digest of ["a".repeat(63), "a".repeat(65), "G".repeat(64)]) {
+      await expect(
+        db.query("update public.review_stop_config set digest=$1", [digest]),
+      ).rejects.toThrow(/check constraint/);
+    }
+    await expect(
+      db.query(
+        "insert into public.review_stop_config(singleton,digest) values(false,repeat('b',64))",
+      ),
+    ).rejects.toThrow(/check constraint/);
+    expect(
+      await rows(
+        "select relrowsecurity from pg_class where oid='public.review_stop_config'::regclass",
+      ),
+    ).toEqual([{ relrowsecurity: true }]);
+    for (const [role, id] of [
+      ["anon", null],
+      ["authenticated", stranger],
+      ["authenticated", owner],
+      ["authenticated", operator],
+      ["service_role", null],
+    ] as const) {
+      for (const sql of [
+        "select digest from public.review_stop_config",
+        "update public.review_stop_config set digest=repeat('a',64)",
+        "delete from public.review_stop_config",
+        "insert into public.review_stop_config(digest) values(repeat('a',64))",
+      ]) {
+        await expect(as(role, id, () => db.query(sql))).rejects.toThrow(/permission denied/);
+      }
+    }
+  });
+
   it("restricts a signed business stop to that identity even inside a shared organization", async () => {
     const shop = await organizationOf("Shared", owner);
     const secret = "p".repeat(64);
-    await db.query(
-      "select set_config('app.review_stop_digest',encode(sha256(convert_to($1,'UTF8')),'hex'),false)",
-      [secret],
-    );
+    await provision(secret);
     const fp = "d".repeat(64);
     const receipts = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     for (const [i, id] of receipts.entries()) {

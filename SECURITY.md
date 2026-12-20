@@ -244,7 +244,8 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   one; a `GET` of the link recording anything; either route answering differently for an address
   that is or is not on file, or keeping or logging an address. Report a successful response
   before the stop is durable, a cancellation affecting another request, a business stop affecting
-  another identity, or direct access to `review_mail_choices` or `business_review_stops`.
+  another identity, or direct API access to `review_mail_choices`, `business_review_stops` or
+  `review_stop_config`.
 - "How did you find us?" on the way to the review form. `/r/:token` needs no sign-in, so the link's
   signature is its only guard. Each of these is a report: forging a link, or getting the route to
   send a customer anywhere but the review form a link the deployment signed carries; a link that

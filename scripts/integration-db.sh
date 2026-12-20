@@ -20,6 +20,9 @@ for migration in "$root"/supabase/migrations/*.sql; do
 done
 
 run <<'SQL'
+-- Synthetic capability for the disposable PostgREST fixture only.
+insert into public.review_stop_config(digest)
+values (encode(sha256(convert_to(repeat('s',64),'UTF8')),'hex'));
 insert into auth.users (id, email) values
   ('d0000000-0000-4000-8000-000000000004', 'sample-owner@example.test'),
   ('e0000000-0000-4000-8000-000000000005', 'sample-operator@example.test'),
