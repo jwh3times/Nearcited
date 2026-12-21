@@ -2695,5 +2695,42 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(
       await worker.sampleReviewPlace(later ?? "", { ...prepare, receipt: crypto.randomUUID() }),
     ).toBe(false);
+    const final = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+    if (!final) throw new Error("Missing final invitation");
+    const finalReceipt = crypto.randomUUID();
+    expect(
+      await worker.sampleReviewPlace(final, {
+        ...prepare,
+        receipt: finalReceipt,
+        fingerprint: "f".repeat(64),
+      }),
+    ).toBe(true);
+    expect(await worker.sampleReviewPlace(final, { ...loser.proof, receipt: finalReceipt })).toBe(
+      true,
+    );
+    expect(await owner.approveReviewRequests(loc.id)).toBe(1);
+    const last = (await owner.listLocationActions(loc.id)).find((a) => a.status === "approved");
+    if (!last) throw new Error("Missing final approval");
+    const provider_id = crypto.randomUUID();
+    const lost = { ...attempt, response: "unknown" as const };
+    expect(await worker.sampleReviewHandoff(last.id, lost)).not.toBeNull();
+    expect(await worker.sampleReviewHandoff(last.id, { ...lost, attempt: 2 })).toBeNull();
+    await expect(owner.settleSampleReviews()).rejects.toThrow();
+    expect(await worker.settleSampleReviews()).toBe(0);
+    const delivery = { action_id: last.id, provider_id, event: "delivered" as const };
+    await expect(visitor.recordReviewStop("wrong", { delivery })).rejects.toThrow();
+    await Promise.all([1, 2].map(() => visitor.recordReviewStop("s".repeat(64), { delivery })));
+    expect(await owner.getAction(last.id)).toMatchObject({ review_delivery: "delivered" });
+    expect(await worker.reviewConsent(final, loser.proof.address_key)).toMatchObject({
+      outcome: "sample_delivered",
+    });
+    expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 0 });
+    const { data: usage } = await service
+      .from("allowance_use")
+      .select("used")
+      .eq("organization_id", org.id)
+      .eq("kind", "review_requests")
+      .throwOnError();
+    expect(usage).toEqual([{ used: 1 }]);
   });
 });

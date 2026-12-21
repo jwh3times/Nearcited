@@ -1,10 +1,14 @@
-import type { StopReason } from "@nearcited/shared";
+import {
+  type ReviewDeliveryEvent,
+  ReviewDeliveryEventSchema,
+  type StopReason,
+} from "@nearcited/shared";
 import { z } from "zod";
 import { REVIEW_REQUEST_TAG } from "./review-request";
 
 /**
- * What the email provider reports of the review requests it sent (issue #293): a hard bounce or a
- * complaint, which stop every organization asking that address again. The report arrives with no
+ * Hard bounces and complaints stop every organization asking that address again.
+ * Tagged delivery events also reconcile simulated requests. The report arrives with no
  * signed-in user, and only its signature says it came from Resend, so nothing in it counts until
  * that is checked.
  */
@@ -69,6 +73,7 @@ async function verify(
 const ReportSchema = z.object({
   type: z.string(),
   data: z.object({
+    email_id: z.unknown().optional(),
     to: z.array(z.string()).default([]),
     tags: z.record(z.string(), z.string()).nullish(),
     bounce: z.object({ type: z.string() }).nullish(),
@@ -80,9 +85,8 @@ const addressOf = (recipient: string) =>
   (recipient.match(/<([^<>]+)>\s*$/)?.[1] ?? recipient).trim();
 
 /**
- * What a signed report from the provider says to stop: the addresses a review request bounced
- * hard from, or whose owner complained of one, and why. Null for anything else: a soft bounce,
- * any other event, or a report of an email that is not a review request. Throws
+ * Read stops independently of delivery metadata so old messages and malformed
+ * delivery tags never prevent suppression. Opens and clicks cannot confirm delivery. Throws
  * `DeliveryReportSignatureError` where the report is not signed with `secret`.
  */
 export async function readDeliveryReport(
@@ -90,7 +94,7 @@ export async function readDeliveryReport(
   headers: SignedHeaders,
   secret: string,
   now = new Date(),
-): Promise<{ reason: StopReason; addresses: string[] } | null> {
+): Promise<{ reason?: StopReason; addresses: string[]; delivery?: ReviewDeliveryEvent } | null> {
   await verify(body, headers, secret, now);
   let report: z.infer<typeof ReportSchema>;
   try {
@@ -102,10 +106,20 @@ export async function readDeliveryReport(
   if (data.tags?.[REVIEW_REQUEST_TAG.name] !== REVIEW_REQUEST_TAG.value) return null;
   const addresses = data.to.map(addressOf).filter((address) => address.includes("@"));
   if (addresses.length === 0) return null;
-  if (report.type === "email.complained") return { reason: "complaint", addresses };
-  // A soft bounce is neither kept nor tried again.
-  if (report.type === "email.bounced" && data.bounce?.type === "Permanent") {
-    return { reason: "bounce", addresses };
-  }
-  return null;
+  const hard = report.type === "email.bounced" && data.bounce?.type === "Permanent";
+  const reason = report.type === "email.complained" ? "complaint" : hard ? "bounce" : undefined;
+  const event =
+    report.type === "email.sent"
+      ? "accepted"
+      : report.type === "email.delivered"
+        ? "delivered"
+        : hard || report.type === "email.failed"
+          ? "failed"
+          : undefined;
+  const delivery = ReviewDeliveryEventSchema.safeParse({
+    action_id: data.tags.delivery,
+    provider_id: data.email_id,
+    event,
+  });
+  return reason || delivery.success ? { reason, addresses, delivery: delivery.data } : null;
 }

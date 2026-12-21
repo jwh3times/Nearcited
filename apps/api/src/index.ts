@@ -133,6 +133,9 @@ export default {
     if (firstSyncs > 0) console.log(`Queued ${firstSyncs} first syncs of connections again`);
     const stalledActions = await requeueStalledActions(store, env.SCAN_QUEUE);
     if (stalledActions > 0) console.log(`Queued ${stalledActions} approved actions again`);
+    const uncertain = await store.settleSampleReviews();
+    if (uncertain > 0)
+      console.warn(`Repeated uncertain review deliveries in ${uncertain} organizations`);
     // Proposing is the worker's alone. A request is sent the morning after the job, so a quarter
     // of an hour is soon enough.
     const asking = await reviewRequestsOf(env);

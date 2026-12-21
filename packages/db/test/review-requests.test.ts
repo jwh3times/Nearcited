@@ -517,7 +517,28 @@ describe("review requests", () => {
       await advance(61);
       expect(await handoff(2, "accepted", snapshot)).toEqual([{ sent: false }]);
       await advance(60);
-      expect(await handoff(2, "accepted", snapshot)).toEqual([{ sent: true }]);
+      const provider = crypto.randomUUID();
+      const delivery = async (event: string, provider_id = provider) =>
+        rows("select public.reconcile_sample_delivery($1,$2,$3)", [
+          initialAction?.id,
+          provider_id,
+          event,
+        ]);
+      const usage = () =>
+        rows(
+          "select a.review_delivery, coalesce(u.used,0) as units from public.actions a join public.review_links r on r.action_id=a.id left join public.allowance_use u on u.organization_id=$2 and u.kind='review_requests' and u.month=date_trunc('month',r.reserved_for at time zone 'UTC')::date where a.id=$1",
+          [initialAction?.id, merchant],
+        );
+      expect(await handoff(2, "accepted", { ...snapshot, provider_id: provider })).toEqual([
+        { sent: true },
+      ]);
+      await delivery("delivered", crypto.randomUUID());
+      expect(await usage()).toEqual([{ review_delivery: "accepted", units: 0 }]);
+      await delivery("delivered");
+      await delivery("delivered");
+      await delivery("failed");
+      expect(await usage()).toEqual([{ review_delivery: "delivered", units: 1 }]);
+      expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
       await db.exec("rollback to retry");
       await db.query(
         "insert into public.allowance_use(organization_id,kind,month,used) select $1,'review_requests',date_trunc('month',reserved_for at time zone 'UTC')::date,100 from public.review_links where token=$2",
@@ -555,6 +576,24 @@ describe("review requests", () => {
           proof.address_key,
         ]);
       expect(await outcome()).toEqual([{ outcome: "sample_unknown" }]);
+      const sweep = () => rows("select public.settle_sample_reviews() as alerts");
+      await db.exec("savepoint lost");
+      await delivery("failed");
+      expect(await usage()).toEqual([{ review_delivery: "failed", units: 0 }]);
+      expect(await capacity(owner)).toEqual([{ remaining: "10" }]);
+      await db.exec("rollback to lost");
+      await advance(86399);
+      await delivery("delivered");
+      expect(await usage()).toEqual([{ review_delivery: "delivered", units: 1 }]);
+      await db.exec("rollback to lost");
+      await advance(86400);
+      expect(await as("service_role", null, sweep)).toEqual([{ alerts: 0 }]);
+      expect(await usage()).toEqual([{ review_delivery: "expired", units: 0 }]);
+      await delivery("delivered");
+      await delivery("accepted");
+      expect(await usage()).toEqual([{ review_delivery: "late", units: 0 }]);
+      expect(await outcome()).toEqual([{ outcome: "sample_late" }]);
+      await db.exec("rollback to lost");
       expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
       expect(await handoff(3)).toEqual([{ sent: false }]);
       expect(
@@ -602,6 +641,36 @@ describe("review requests", () => {
         [repeat?.token],
       );
       expect(second?.action_id).toBeTruthy();
+      await db.exec("savepoint recurring");
+      expect(await handoff(2, "unknown")).toEqual([{ sent: true }]);
+      // The earlier consent evidence belongs to the business even when the
+      // address was first used at another location.
+      await db.query("update public.review_consents set location_id=$1 where invitation=$2", [
+        crypto.randomUUID(),
+        link?.token,
+      ]);
+      expect(await handoff(1, "unknown", {}, second?.action_id)).toEqual([{ sent: false }]);
+      expect(await sweep()).toEqual([{ alerts: 0 }]);
+      // A different mailbox can be handed off independently.
+      await db.query("update public.review_mail_choices set fingerprint=$1 where receipt=$2", [
+        "c".repeat(64),
+        receipt,
+      ]);
+      expect(await handoff(1, "unknown", {}, second?.action_id)).toEqual([{ sent: true }]);
+      expect(await sweep()).toEqual([{ alerts: 1 }]);
+      await delivery("delivered");
+      expect(await sweep()).toEqual([{ alerts: 0 }]);
+      const secondProvider = crypto.randomUUID();
+      for (const event of ["accepted", "delivered", "delivered"]) {
+        await rows("select public.reconcile_sample_delivery($1,$2,$3)", [
+          second?.action_id,
+          secondProvider,
+          event,
+        ]);
+      }
+      expect(await usage()).toEqual([{ review_delivery: "delivered", units: 2 }]);
+      expect(await capacity(owner)).toEqual([{ remaining: "8" }]);
+      await db.exec("rollback to recurring");
       expect(await handoff(2)).toEqual([{ sent: true }]);
       expect(await outcome()).toEqual([{ outcome: "sample_accepted" }]);
       await advance(901);

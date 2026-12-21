@@ -290,7 +290,7 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     c.redirect(`/opt-out/${encodeURIComponent(c.req.param("token"))}`, 303),
   );
 
-  // The email provider reporting a hard bounce or a complaint about a review request. No
+  // The email provider reporting delivery, a hard bounce or a complaint. No
   // sign-in: the signature is what says it came from the provider. It is checked, each address is
   // made its keyed fingerprint and the stop recorded before answering.
   app.post("/resend/webhook", async (c) => {
@@ -318,12 +318,13 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
       if (!(error instanceof DeliveryReportSignatureError)) throw error;
       throw new ApiError(400, "invalid_signature", "The signature did not verify.");
     }
-    if (report) {
+    if (report?.reason) {
       for (const address of report.addresses) {
         const fingerprint = await keys.fingerprint(address);
         await persist(c.env, { stopped: { fingerprint, reason: report.reason } });
       }
     }
+    if (report?.delivery) await persist(c.env, { delivery: report.delivery });
     return c.json({ received: true });
   });
 

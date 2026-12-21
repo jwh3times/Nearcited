@@ -569,6 +569,8 @@ export interface Store {
   issueReviewLink(locationId: string, transactionId: string): Promise<string | null>;
   openReviewLink(token: string): Promise<ReviewChoice | null>;
   reviewCapacity(locationId: string): Promise<ReviewCapacity | null>;
+  /** Expire unresolved deliveries and count organizations with repeated uncertainty. */
+  settleSampleReviews(): Promise<number>;
   /** Synthetic worker only. A reservation records verification without charging usage. */
   sampleReviewPlace(token: string, change: ReviewPlace): Promise<boolean>;
   /** Verified message fields only when this attempt reached the synthetic provider. */

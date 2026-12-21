@@ -58,6 +58,17 @@ export const writtenBy = (action: Action): string =>
  * when. `day` writes a date the way the page does.
  */
 export function actionState(action: Action, day: (iso: string) => string): string {
+  if (isInvitation(action) && action.review_delivery) {
+    const outcome = {
+      accepted: "Provider accepted the request. One unit reserved pending delivery.",
+      unknown: "Delivery uncertain. One unit reserved for up to 24 hours. No resend.",
+      delivered: "Recipient mail server accepted the request. One unit used.",
+      failed: "Delivery failed. No unit used.",
+      expired: "Delivery unconfirmed after 24 hours. No unit used.",
+      late: "Confirmed late. No unit used.",
+    }[action.review_delivery];
+    return `Simulation only. ${outcome}`;
+  }
   if (isInvitation(action) && action.status === "lapsed")
     return "The request expired or was no longer eligible. Nothing was sent.";
   const approver = action.approved_by_email ?? "someone who has left";
