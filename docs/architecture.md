@@ -2873,6 +2873,21 @@ reservations without charging them. Scheduled expiry also runs during a notice h
 The Actions tab shows remaining places for each pending delivery time. Between midnight
 and 10 a.m. that can include both this morning and tomorrow morning.
 
+Worker tests can give `carryOutAction` a scripted provider response and a snapshot of
+activation, sender, unsubscribe, bounce and complaint readiness. No deployed caller does.
+Only a test organization can reach this simulation. The service-only
+`sample_review_handoff` locks the mailbox, organization, action and reservation in the
+same order as withdrawal. It checks the original local delivery time, current approval,
+merchant setup, consent, stops, duplicate protection and capacity again. Readiness must
+have been checked within the window and within the past minute. The database clock
+closes the window at 10:15 even if a queue message was issued earlier.
+
+The action ID identifies a simulated delivery. Each attempt number works once. Only
+a temporary rejection permits another attempt, up to three total. An accepted or
+uncertain response records a business-specific match on the restricted consent for
+twelve-month duplicate checks. Uncertainty is reported as failure. The simulation
+never contacts a provider or charges usage.
+
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.
 Members see the remaining places and owners see a notice when none remain. Cancellation, decline, expiry

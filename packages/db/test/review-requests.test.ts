@@ -374,6 +374,9 @@ describe("review requests", () => {
       consent_version: "2026-12-18",
     };
     await as("service_role", null, async () => {
+      expect(
+        await place("prepare", { receipt: proof.receipt, fingerprint: "b".repeat(64) }),
+      ).toEqual([{ ok: true }]);
       expect(await place("reserve", proof)).toEqual([{ ok: true }]);
       expect(await place("reserve", proof)).toEqual([{ ok: false }]);
       expect(await place("expire")).toEqual([{ ok: false }]);
@@ -455,6 +458,139 @@ describe("review requests", () => {
         [other],
       ),
     ).toEqual([{ status: "lapsed" }]);
+    const handoff = (attempt = 1, response = "accepted", overrides = {}, id = initialAction?.id) =>
+      rows(
+        "select public.sample_review_handoff($1,$2::jsonb || jsonb_build_object('checked_at',public.review_clock()) || $3::jsonb) sent",
+        [
+          id,
+          JSON.stringify({
+            attempt,
+            response,
+            activated: true,
+            sender: true,
+            unsubscribe: true,
+            complaints: true,
+            bounces: true,
+          }),
+          JSON.stringify(overrides),
+        ],
+      );
+    await expect(as("authenticated", owner, () => handoff())).rejects.toThrow(/permission denied/);
+    expect(await as("service_role", null, () => handoff())).toEqual([{ sent: false }]);
+    await db.exec("begin");
+    try {
+      // Advance only the provider clock inside this rolled-back fixture.
+      await db.exec(`create or replace function public.review_clock() returns timestamptz
+        language sql as $$ select current_setting('test.handoff')::timestamptz $$`);
+      const advance = (seconds: number) =>
+        rows(
+          "select set_config('test.handoff',(reserved_for+make_interval(secs=>$2))::text,true) from public.review_links where token=$1",
+          [link?.token, seconds],
+        );
+      await advance(-1);
+      expect(await handoff()).toEqual([{ sent: false }]);
+      await advance(0);
+      for (const field of ["activated", "sender", "unsubscribe", "complaints", "bounces"]) {
+        expect(await handoff(1, "accepted", { [field]: false })).toEqual([{ sent: false }]);
+      }
+      expect(await handoff(1, "accepted", { checked_at: proof.requested_at })).toEqual([
+        { sent: false },
+      ]);
+      expect(await as("service_role", null, () => handoff(1, "temporary"))).toEqual([
+        { sent: true },
+      ]);
+      expect(await handoff()).toEqual([{ sent: false }]);
+      await db.exec("savepoint retry");
+      const [snapshot] = await rows<{ checked_at: string }>(
+        "select public.review_clock()::text checked_at",
+      );
+      await advance(61);
+      expect(await handoff(2, "accepted", snapshot)).toEqual([{ sent: false }]);
+      await advance(60);
+      expect(await handoff(2, "accepted", snapshot)).toEqual([{ sent: true }]);
+      await db.exec("rollback to retry");
+      await db.query(
+        "insert into public.allowance_use(organization_id,kind,month,used) select $1,'review_requests',date_trunc('month',reserved_for at time zone 'UTC')::date,100 from public.review_links where token=$2",
+        [merchant, link?.token],
+      );
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      await db.query("update public.actions set approved_at=not_before where id=$1", [
+        initialAction?.id,
+      ]);
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      await db.query("update public.review_consents set withdrawn_at=now() where invitation=$1", [
+        link?.token,
+      ]);
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      await db.query(
+        "update public.organizations set allowances=allowances-'review_requests' where id=$1",
+        [merchant],
+      );
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      expect(await handoff(2, "temporary")).toEqual([{ sent: true }]);
+      expect(await handoff(3, "temporary")).toEqual([{ sent: true }]);
+      expect(await handoff(4)).toEqual([{ sent: false }]);
+      expect(
+        await rows("select release_reason from public.review_links where token=$1", [link?.token]),
+      ).toEqual([{ release_reason: "fail" }]);
+      await db.exec("rollback to retry");
+      expect(await handoff(2, "unknown")).toEqual([{ sent: true }]);
+      expect(await handoff(3)).toEqual([{ sent: false }]);
+      expect(
+        await rows("select status from public.actions where id=$1", [initialAction?.id]),
+      ).toEqual([{ status: "failed" }]);
+      await db.exec("rollback to retry");
+      await advance(900);
+      expect(await handoff(2, "accepted", { activated: false })).toEqual([{ sent: false }]);
+      expect(
+        await rows("select release_reason from public.review_links where token=$1", [link?.token]),
+      ).toEqual([{ release_reason: "expire" }]);
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      expect(
+        await rows("select release_reason from public.review_links where token=$1", [link?.token]),
+      ).toEqual([{ release_reason: "expire" }]);
+      await db.exec("rollback to retry");
+      await as("service_role", null, () => place("cancel", { receipt: proof.receipt }));
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      await db.query("update public.locations set paused_by_plan=true where id=$1", [loc]);
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to retry");
+      await advance(899);
+      const [repeat] = await as("authenticated", member, () =>
+        rows<{ token: string }>("select public.issue_review_link($1,$2) token", [
+          loc,
+          crypto.randomUUID(),
+        ]),
+      );
+      const receipt = crypto.randomUUID();
+      for (const change of [
+        { step: "prepare", receipt, fingerprint: "b".repeat(64) },
+        { ...proof, step: "reserve", receipt },
+      ]) {
+        expect(
+          await rows("select public.sample_review_place($1,$2) ok", [
+            repeat?.token,
+            JSON.stringify(change),
+          ]),
+        ).toEqual([{ ok: true }]);
+      }
+      expect(await as("authenticated", member, approveAll)).toEqual([{ approved: 1 }]);
+      const [second] = await rows<{ action_id: string }>(
+        "select action_id from public.review_links where token=$1",
+        [repeat?.token],
+      );
+      expect(second?.action_id).toBeTruthy();
+      expect(await handoff(2)).toEqual([{ sent: true }]);
+      expect(await handoff(1, "accepted", {}, second?.action_id)).toEqual([{ sent: false }]);
+      expect(await handoff(3)).toEqual([{ sent: false }]);
+    } finally {
+      await db.exec("rollback");
+    }
     // A claim must never charge a reserved place or enter the receipt sender.
     await db.exec("begin");
     try {

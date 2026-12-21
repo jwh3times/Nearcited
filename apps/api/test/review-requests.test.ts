@@ -8,6 +8,7 @@ import {
   TrackedQuerySchema,
 } from "@nearcited/shared";
 import { beforeEach, describe, expect, it } from "vitest";
+import { carryOutAction } from "../src/actions";
 import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
@@ -111,8 +112,7 @@ it("withdraws direct invitations on deletion or closure and handles unknown loca
   expect((await call(null, "GET", path)).status).toBe(404);
 });
 
-it("verifies a requested sample code once without collecting an address on deployed routes", async () => {
-  db.now = "2026-12-31T18:00:00Z";
+async function sampleMerchant() {
   db.testAccounts.add(alice);
   const { location } = await withLocation({ details: { country_code: "US" } });
   const operator = memoryStore(db, erin);
@@ -143,6 +143,77 @@ it("verifies a requested sample code once without collecting an address on deplo
   await owner.merchantSetup(location.id, { ...base, step: "agreement", accepted: true });
   await owner.merchantSetup(location.id, { ...base, step: "preview", approved: true });
   await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
+  return { location, owner, operator };
+}
+
+it("limits simulated handoffs to the original local morning across clock changes", async () => {
+  for (const [day, morning] of [
+    ["2027-03-13", "2027-03-14T14:"],
+    ["2027-11-06", "2027-11-07T15:"],
+  ] as const) {
+    db = createMemoryDb();
+    db.now = day + "T18:00:00.000Z";
+    const { location, owner } = await sampleMerchant();
+    const token = await owner.issueReviewLink(location.id, crypto.randomUUID());
+    if (!token) throw new Error("Missing invitation");
+    const receipt = crypto.randomUUID();
+    expect(
+      await worker().sampleReviewPlace(token, {
+        step: "prepare",
+        receipt,
+        fingerprint: "a".repeat(64),
+      }),
+    ).toBe(true);
+    expect(
+      await worker().sampleReviewPlace(token, {
+        step: "reserve",
+        receipt,
+        address_key: "b".repeat(64),
+        requested_at: db.now,
+        consent_version: "2026-12-18",
+      }),
+    ).toBe(true);
+    expect(await owner.approveReviewRequests(location.id)).toBe(1);
+    const id = db.actions[0]?.id ?? "";
+    const deliver = (attempt: number, response: "temporary" | "accepted" = "accepted") =>
+      carryOutAction(id, {
+        store: worker(),
+        key: null,
+        now: new Date(db.now ?? ""),
+        sampleHandoff: {
+          activated: true,
+          sender: true,
+          unsubscribe: true,
+          complaints: true,
+          bounces: true,
+          attempt,
+          response,
+          checked_at: db.now ?? "",
+        },
+      });
+    expect(await deliver(1)).toBe("not_yet");
+    db.now = morning + "00:00.000Z";
+    expect(await deliver(1, "temporary")).toBe("again");
+    expect(await deliver(1)).toBe("busy");
+    if (day.endsWith("13")) {
+      db.now = morning + "14:59.999Z";
+      const results = await Promise.all([deliver(2), deliver(2)]);
+      expect(results.filter((r) => r === "done")).toHaveLength(1);
+      expect(await deliver(3)).toBe("not_approved");
+    } else {
+      db.now = morning + "15:00.000Z";
+      expect(await deliver(2)).toBe("busy");
+      expect(await worker().getAction(id)).toMatchObject({
+        status: "lapsed",
+        lapse_reason: "expired",
+      });
+    }
+  }
+});
+
+it("verifies a requested sample code once without collecting an address on deployed routes", async () => {
+  db.now = "2026-12-31T18:00:00Z";
+  const { location, owner } = await sampleMerchant();
   const token = await memoryStore(db, bob).issueReviewLink(location.id, crypto.randomUUID());
   const organization = db.organizations[0];
   if (!organization) throw new Error("Missing organization");

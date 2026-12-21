@@ -2571,6 +2571,15 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
     expect(await operator.reviewCapacity(loc.id)).toBeNull();
     expect(await (await storeFor(alice)).reviewCapacity(loc.id)).toBeNull();
+    for (const { id, proof } of links) {
+      expect(
+        await worker.sampleReviewPlace(id, {
+          step: "prepare",
+          receipt: proof.receipt,
+          fingerprint: proof.address_key,
+        }),
+      ).toBe(true);
+    }
     const results = await Promise.all(
       links.map(({ id, proof }) => worker.sampleReviewPlace(id, proof)),
     );
@@ -2586,6 +2595,31 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       owner.approveReviewRequests(loc.id),
     ]);
     expect(batches.sort()).toEqual([0, 1]);
+    const approved = (await owner.listLocationActions(loc.id)).find((a) => a.status === "approved");
+    if (!approved) throw new Error("Missing approved reservation");
+    const simulation = {
+      attempt: 1,
+      response: "accepted",
+      activated: true,
+      sender: true,
+      unsubscribe: true,
+      complaints: true,
+      bounces: true,
+      checked_at: new Date().toISOString(),
+    } as const;
+    expect(await worker.sampleReviewHandoff(approved.id, simulation)).toBe(false);
+    await expect(owner.sampleReviewHandoff(approved.id, simulation)).rejects.toThrow();
+    if (!approved.due_at) throw new Error("Missing scheduled delivery time");
+    const attempt = {
+      ...simulation,
+      response: "temporary",
+      checked_at: new Date(approved.due_at).toISOString(),
+    } as const;
+    const claims = await Promise.all([
+      worker.sampleReviewHandoff(approved.id, attempt),
+      worker.sampleReviewHandoff(approved.id, attempt),
+    ]);
+    expect(claims.sort()).toEqual([false, true]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,
       outcome: "sample_unsent",
@@ -2596,12 +2630,15 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(
       await worker.sampleReviewPlace(winner.id, { step: "cancel", receipt: loser.proof.receipt }),
     ).toBe(false);
-    const releases = await Promise.all([
+    const secondAttempt = { ...attempt, attempt: 2 };
+    const [, ...releases] = await Promise.all([
+      worker.sampleReviewHandoff(approved.id, secondAttempt),
       worker.sampleReviewPlace(winner.id, { step: "decline" }),
       worker.sampleReviewPlace(winner.id, { step: "fail" }),
       worker.sampleReviewPlace(winner.id, { step: "cancel", receipt: winner.proof.receipt }),
     ]);
     expect(releases.filter(Boolean)).toHaveLength(1);
+    expect(await worker.sampleReviewHandoff(approved.id, secondAttempt)).toBe(false);
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
     expect(await worker.sampleReviewPlace(winner.id, { step: "available" })).toBe(false);
     expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(true);

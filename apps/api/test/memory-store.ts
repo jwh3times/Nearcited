@@ -267,6 +267,7 @@ export interface MemoryDb {
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
     actionId?: string;
+    handoff?: { business: string; fingerprint: string; at: string };
     reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
       verified_at: string;
@@ -761,8 +762,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     const allowance = org.allowances.review_requests;
     const limit = allowance === true ? 100 : allowedEachMonth(allowance ?? 0, org.max_locations);
     const spent = db.allowanceUse.get(`${org.id}:review_requests:${month}`) ?? 0;
-    const remaining = Math.max(0, Math.min(10 - daily, Math.min(100, limit) - spent - held.length));
+    const available = Math.min(10 - daily, Math.min(100, limit) - spent - held.length);
+    const remaining = Math.max(0, available);
     return {
+      overbooked: available < 0,
       scheduled_at,
       month: month + "-01",
       remaining,
@@ -1293,7 +1296,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         }),
       );
       return {
-        ...pool,
+        scheduled_at: pool.scheduled_at,
+        month: pool.month,
+        remaining: pool.remaining,
+        owner_notice: pool.owner_notice,
         waiting: [...dates].sort().map((scheduled_at) => ({
           scheduled_at,
           remaining: reviewPool(id, scheduled_at)?.remaining ?? 0,
@@ -1310,6 +1316,84 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       )
         return null;
       return { ...item.record };
+    },
+    async sampleReviewHandoff(id, simulation) {
+      if (userId !== null) throw new Error("Worker only");
+      const link = reviewLink(id);
+      const slot = link?.reservation;
+      const action = db.actions.find((a) => a.id === id);
+      if (!link || !slot || !action || !(await eligibleReview(link))) return false;
+      const consent = db.reviewConsents.get(link.token)?.record;
+      const choice = db.reviewChoices.get(slot.receipt);
+      const org = organizationOf(link.locationId);
+      if (!choice || !consent || !org) return false;
+      const record = await this.getAskingRecord(org.id, choice.fingerprint);
+      // No awaits after reading the stops. Competing claims see this attempt.
+      const now = nowIso();
+      const instant = Date.parse(now);
+      const start = Date.parse(slot.scheduled_at);
+      if (action.status !== "approved" || slot.released || instant < start) return false;
+      if (!holdActive(slot.scheduled_at)) {
+        releaseReview(link, "expire");
+        return false;
+      }
+      const checked = Date.parse(simulation.checked_at);
+      if (
+        !simulation.activated ||
+        !simulation.sender ||
+        !simulation.unsubscribe ||
+        !simulation.complaints ||
+        !simulation.bounces ||
+        !Number.isFinite(checked) ||
+        checked < Math.max(start, instant - 60000) ||
+        checked > instant ||
+        simulation.attempt !== action.attempts + 1 ||
+        action.attempts >= 3 ||
+        organizationHeld(org.id) ||
+        !action.approved_at ||
+        Date.parse(action.approved_at) >= start ||
+        action.not_before !== slot.scheduled_at ||
+        (action.approved_under &&
+          (!org.allowances.standing_permission ||
+            action.always_asks ||
+            !db.standingPermissions.some((p) => p.id === action.approved_under && !p.ended_at))) ||
+        !consent.adult ||
+        !consent.nc_resident ||
+        consent.withdrawn_at ||
+        choice.cancelled ||
+        choice.business !== consent.business_key ||
+        choice.org !== org.id ||
+        choice.token !== link.token ||
+        record.asked_recently ||
+        record.opted_out ||
+        db.businessReviewStops.has(`${choice.business}:${choice.fingerprint}`) ||
+        reviewPool(link.locationId, slot.scheduled_at)?.overbooked !== false ||
+        db.reviewLinks.some(
+          (r) =>
+            r.handoff?.business === choice.business &&
+            r.handoff.fingerprint === choice.fingerprint &&
+            r.handoff.at > twelveMonthsBefore(now),
+        )
+      )
+        return false;
+      action.attempts++;
+      if (simulation.response === "accepted" || simulation.response === "unknown") {
+        link.handoff = { business: choice.business, fingerprint: choice.fingerprint, at: now };
+      }
+      if (simulation.response === "accepted") {
+        Object.assign(action, { status: "done", done_at: now });
+      } else if (simulation.response !== "temporary" || action.attempts === 3) {
+        Object.assign(action, {
+          status: "failed",
+          failed_at: now,
+          failure:
+            simulation.response === "unknown"
+              ? "Sample delivery could not be confirmed."
+              : "Sample delivery was rejected.",
+        });
+        releaseReview(link, "fail");
+      }
+      return true;
     },
     async sampleReviewPlace(token, change) {
       if (userId !== null) throw new Error("Worker only");

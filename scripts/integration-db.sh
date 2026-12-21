@@ -20,6 +20,10 @@ for migration in "$root"/supabase/migrations/*.sql; do
 done
 
 run <<'SQL'
+-- Advance only the fake provider to the Raleigh fixture's delivery window.
+create or replace function public.review_clock() returns timestamptz language sql as $$
+  select (((now() at time zone 'America/New_York')::date+1)+time '10:00') at time zone 'America/New_York'
+$$;
 -- Synthetic capability for the disposable PostgREST fixture only.
 insert into public.review_stop_config(digest)
 values (encode(sha256(convert_to(repeat('s',64),'UTF8')),'hex'));
