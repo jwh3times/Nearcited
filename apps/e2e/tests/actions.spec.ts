@@ -85,6 +85,23 @@ test("excludes a duplicate and approves all remaining verified requests at a loc
   expect(
     (await actionsAt(account, loc.id)).record.filter((a) => a.status === "approved"),
   ).toHaveLength(2);
+  // The deployed Worker never supplies a simulated provider. Exercise the history
+  // display with the two terminal action rows the Worker would return.
+  await page.route(`**/locations/${loc.id}/actions`, async (route) => {
+    const data = await (await route.fetch()).json();
+    const [first, second] = data.record.filter((a: { status: string }) => a.status === "approved");
+    Object.assign(first, { status: "failed", review_delivery: "unknown", failed_at: first.due_at });
+    Object.assign(second, { status: "failed", review_delivery: "late", failed_at: second.due_at });
+    await route.fulfill({ json: data });
+  });
+  await page.reload();
+  const history = page.getByRole("region", { name: "What happened" });
+  await expect(history).toContainText("Delivery uncertain");
+  await expect(history).toContainText("Confirmed late. No unit used.");
+  const late = history.getByRole("article").filter({ hasText: "Confirmed late" });
+  await expect(late).toContainText(`Approved by ${account.email} on`);
+  await expect(late.locator(".act-dot")).toHaveClass(/\bdone\b/);
+  await expect(history.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
 /**

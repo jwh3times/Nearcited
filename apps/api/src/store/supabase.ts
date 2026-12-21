@@ -363,7 +363,7 @@ const ORGANIZATION_COLUMNS =
 
 // What a member is sent of an action. `subject` and `basis` are the worker's own bookkeeping.
 const ACTION_COLUMNS =
-  "id, location_id, kind, connection_id, summary, seen, seen_dropped_at, proposed_text, written_by, status, proposed_at, lapses_at, due_at, approved_by_email, approved_at, approved_text, declined_by_email, declined_at, decline_reason, done_at, failed_at, failure, lapsed_at, lapse_reason, retry_of, takes_back, approved_under, approved_under_by_email, approved_under_at, always_asks";
+  "id, location_id, kind, connection_id, summary, review_delivery, seen, seen_dropped_at, proposed_text, written_by, status, proposed_at, lapses_at, due_at, approved_by_email, approved_at, approved_text, declined_by_email, declined_at, decline_reason, done_at, failed_at, failure, lapsed_at, lapse_reason, retry_of, takes_back, approved_under, approved_under_by_email, approved_under_at, always_asks";
 
 const STANDING_PERMISSION_COLUMNS =
   "id, kind, given_by_email, given_at, ended_at, ended_by_email, end_reason, ended_by_action";
@@ -1535,6 +1535,11 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("review_consent", { link_token, fingerprint });
       if (error) fail("Read a review consent", error);
       return ReviewConsentSchema.nullable().parse(data);
+    },
+    async settleSampleReviews() {
+      const { data, error } = await db.rpc("settle_sample_reviews");
+      if (error) fail("Reconcile simulated review requests", error);
+      return z.number().int().nonnegative().parse(data);
     },
     async sampleReviewHandoff(action, simulation) {
       const { data, error } = await db.rpc("sample_review_message", {

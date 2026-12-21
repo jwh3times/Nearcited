@@ -376,6 +376,7 @@ export const ReviewPlaceSchema = z.discriminatedUnion("step", [
 export type ReviewPlace = z.infer<typeof ReviewPlaceSchema>;
 /** A synthetic provider script supplied only by a Worker test. */
 export const SampleHandoffSchema = z.strictObject({
+  provider_id: z.uuid().optional(),
   attempt: z.number().int().min(1).max(3),
   checked_at: z.iso.datetime(),
   activated: z.boolean(),
@@ -413,6 +414,10 @@ export const ReviewConsentSchema = z.strictObject({
     "sample_unsent",
     "sample_accepted",
     "sample_unknown",
+    "sample_delivered",
+    "sample_failed",
+    "sample_expired",
+    "sample_late",
     "cancel",
     "decline",
     "expire",
@@ -1893,6 +1898,9 @@ export type ActionStatus = z.infer<typeof ActionStatusSchema>;
  * would do, what it replaces, who answered and what became of it. See the glossary's "Action".
  */
 export const ActionSchema = z.object({
+  review_delivery: z
+    .enum(["accepted", "unknown", "delivered", "failed", "expired", "late"])
+    .nullish(),
   id: Id,
   location_id: Id,
   kind: ActionKindSchema,
@@ -2068,7 +2076,14 @@ export const StoppedAddressMessageSchema = z.object({
   stopped: z.object({ fingerprint: Fingerprint, reason: z.enum(STOP_REASONS) }),
 });
 export type StoppedAddressMessage = z.infer<typeof StoppedAddressMessageSchema>;
+export const ReviewDeliveryEventSchema = z.strictObject({
+  action_id: Id,
+  provider_id: Id,
+  event: z.enum(["accepted", "delivered", "failed"]),
+});
+export type ReviewDeliveryEvent = z.infer<typeof ReviewDeliveryEventSchema>;
 export const ReviewStopSchema = z.union([
+  z.strictObject({ delivery: ReviewDeliveryEventSchema }),
   OptOutMessageSchema,
   StoppedAddressMessageSchema,
   z.strictObject({
@@ -3146,7 +3161,8 @@ export const AccountExportSchema = z.object({
   tasks: z.array(RecommendationSchema),
   alerts: z.array(AlertSchema),
   drafts: z.array(DraftSchema),
-  actions: z.array(ActionSchema),
+  /** Version 1 predates simulated delivery reports, which appear in action history. */
+  actions: z.array(ActionSchema.omit({ review_delivery: true })),
   standing_permissions: z.array(StandingPermissionSchema),
   invitations: z.array(InvitationSchema),
   connections: z.array(ConnectionSchema),

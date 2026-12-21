@@ -69,7 +69,9 @@ export interface ActionDeps {
   sampleHandoff?: SampleHandoff & {
     inbox: ReturnType<typeof reviewRequestPayload>[];
     /** Synthetic verification outbox indexed by its receipt. */
-    mailboxes: ReadonlyMap<string, string>;
+    mailboxes: Map<string, string>;
+    /** The verification receipt to forget even when the handoff response is lost. */
+    receiptId: string;
     keys: Asking["keys"];
     origin: string;
   };
@@ -717,12 +719,18 @@ export async function carryOutAction(
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
   if (sampleHandoff && action.kind === "review_request") {
-    const { inbox, mailboxes, keys, origin, ...script } = sampleHandoff;
-    const invitation = await store.sampleReviewHandoff(actionId, script);
+    const { inbox, mailboxes, receiptId, keys, origin, ...script } = sampleHandoff;
+    const invitation = await store.sampleReviewHandoff(actionId, script).catch((error) => {
+      mailboxes.delete(receiptId);
+      throw error;
+    });
     if (!invitation) return "busy";
+    const to = mailboxes.get(invitation.receipt);
+    // Only an eligible temporary retry needs the synthetic address again.
+    if (script.response !== "temporary" || script.attempt === MOST_ATTEMPTS)
+      mailboxes.delete(invitation.receipt);
     if (script.response === "accepted") {
       const { business, form, receipt } = invitation;
-      const to = mailboxes.get(receipt);
       if (!to?.endsWith("@example.test")) throw new Error("Missing synthetic mailbox");
       const found = await keys.foundToken({
         action_id: actionId,
@@ -731,18 +739,17 @@ export async function carryOutAction(
         sample_data: true,
       });
       const stop = await keys.choiceToken(receipt);
-      inbox.push(
-        reviewRequestPayload(REVIEW_SENDER, {
-          ...reviewInvitation(invitation, {
-            review: `${origin}/r/${found}`,
-            unsubscribe: `${origin}/opt-out/${stop}`,
-            privacy: `${origin}/privacy`,
-          }),
-          to,
-          key: `review-request/${actionId}`,
-          unsubscribe: `${origin}/api/opt-out/${stop}`,
+      const payload = reviewRequestPayload(REVIEW_SENDER, {
+        ...reviewInvitation(invitation, {
+          review: `${origin}/r/${found}`,
+          unsubscribe: `${origin}/opt-out/${stop}`,
+          privacy: `${origin}/privacy`,
         }),
-      );
+        to,
+        key: `review-request/${actionId}`,
+        unsubscribe: `${origin}/api/opt-out/${stop}`,
+      });
+      inbox.push({ ...payload, tags: [...payload.tags, { name: "delivery", value: actionId }] });
     }
     if (sampleHandoff.response === "temporary" && sampleHandoff.attempt < MOST_ATTEMPTS)
       return "again";

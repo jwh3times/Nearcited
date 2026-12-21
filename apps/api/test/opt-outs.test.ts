@@ -17,6 +17,7 @@ import { reviewRequestPayload } from "../src/email/review-request";
 import type { Env } from "../src/env";
 import { receiveEmail } from "./legacy-receipts";
 import { createMemoryDb, type MemoryDb, memoryStore, reviewOutbox } from "./memory-store";
+import { signed, WEBHOOK_SECRET } from "./signed-review";
 
 /**
  * Opting out of review requests, and stopping at a bounce or a complaint (issue #293, part of
@@ -29,7 +30,6 @@ const alice = "a0000000-0000-4000-8000-000000000001";
 const carol = "c0000000-0000-4000-8000-000000000003";
 
 const SECRET = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
-const WEBHOOK_SECRET = `whsec_${btoa("a webhook secret, 32 bytes long!")}`;
 
 let db: MemoryDb;
 let env: Env;
@@ -182,30 +182,6 @@ async function sendOne(owner: string, locationId: string) {
 /** A request with no sign-in. */
 const post = (path: string, body = "", headers: Record<string, string> = {}) =>
   app.request(`/api${path}`, { method: "POST", headers, body }, env);
-
-/** A webhook signed as Resend signs one: Standard Webhooks, HMAC-SHA256 over id.timestamp.body. */
-async function signed(body: string, secret = WEBHOOK_SECRET) {
-  const id = `msg_${crypto.randomUUID()}`;
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    Uint8Array.from(atob(secret.slice("whsec_".length)), (c) => c.charCodeAt(0)),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`${id}.${timestamp}.${body}`),
-  );
-  return {
-    "svix-id": id,
-    "svix-timestamp": timestamp,
-    "svix-signature": `v1,${btoa(String.fromCharCode(...new Uint8Array(signature)))}`,
-    "Content-Type": "application/json",
-  };
-}
 
 /** What Resend reports of an email to `to`. */
 const report = (

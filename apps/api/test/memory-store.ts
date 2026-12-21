@@ -269,7 +269,7 @@ export interface MemoryDb {
   reviewLinks: {
     actionId?: string;
     approver?: string;
-    handoff?: { business: string; fingerprint: string; at: string };
+    handoff?: { business: string; fingerprint: string; at: string; provider?: string };
     reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
       verified_at: string;
@@ -750,14 +750,17 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     const month = scheduled_at.slice(0, 7);
     const held = db.reviewLinks.flatMap((r) => {
       const slot = r.reservation;
+      const outcome = db.actions.find((a) => a.id === r.actionId)?.review_delivery;
       return slot &&
         !slot.released &&
         slot.scheduled_at.startsWith(month) &&
         (r.handoff
-          ? Date.parse(nowIso()) < Date.parse(r.handoff.at) + 86400000
+          ? outcome === "delivered" ||
+            ((outcome === "accepted" || outcome === "unknown") &&
+              Date.parse(nowIso()) < Date.parse(r.handoff.at) + 86400000)
           : holdActive(slot.scheduled_at)) &&
         db.locations.some((l) => l.id === r.locationId && l.organization_id === org.id)
-        ? [slot]
+        ? [{ ...slot, used: outcome === "delivered" }]
         : [];
     });
     const daily = held.filter(
@@ -766,7 +769,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     const allowance = org.allowances.review_requests;
     const limit = allowance === true ? 100 : allowedEachMonth(allowance ?? 0, org.max_locations);
     const spent = db.allowanceUse.get(`${org.id}:review_requests:${month}`) ?? 0;
-    const available = Math.min(10 - daily, Math.min(100, limit) - spent - held.length);
+    const available = Math.min(
+      10 - daily,
+      Math.min(100, limit) - spent - held.filter((s) => !s.used).length,
+    );
     const remaining = Math.max(0, available);
     return {
       overbooked: available < 0,
@@ -1321,6 +1327,31 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         return null;
       return { ...item.record };
     },
+    async settleSampleReviews() {
+      if (userId !== null) throw new Error("Worker only");
+      const counts = new Map<string, number>();
+      for (const link of db.reviewLinks) {
+        if (!link.handoff) continue;
+        const action = db.actions.find((a) => a.id === link.actionId);
+        const org = organizationOf(link.locationId);
+        if (!org || !action) continue;
+        const age = Date.parse(nowIso()) - Date.parse(link.handoff.at);
+        if (
+          age >= 86400000 &&
+          (action.review_delivery === "accepted" || action.review_delivery === "unknown")
+        ) {
+          action.review_delivery = "expired";
+          const evidence = db.reviewConsents.get(link.token);
+          if (evidence) evidence.record.outcome = "sample_expired";
+        }
+        if (
+          action.review_delivery === "unknown" ||
+          (action.review_delivery === "expired" && age < 172800000)
+        )
+          counts.set(org.id, (counts.get(org.id) ?? 0) + 1);
+      }
+      return [...counts.values()].filter((count) => count >= 2).length;
+    },
     async sampleReviewHandoff(id, simulation) {
       if (userId !== null) throw new Error("Worker only");
       const link = reviewLink(id);
@@ -1389,6 +1420,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       action.attempts++;
       if (simulation.response === "accepted" || simulation.response === "unknown") {
         link.handoff = { business: choice.business, fingerprint: choice.fingerprint, at: now };
+        action.review_delivery = simulation.response;
+        if (simulation.response === "accepted")
+          link.handoff.provider = simulation.provider_id ?? id;
         consent.outcome = simulation.response === "accepted" ? "sample_accepted" : "sample_unknown";
       }
       if (simulation.response === "accepted") {
@@ -3515,6 +3549,33 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
 
     async recordReviewStop(key, message) {
       if (key !== "s".repeat(64)) throw new Error("Invalid stop key");
+      if ("delivery" in message) {
+        const { action_id, provider_id, event } = message.delivery;
+        const action = db.actions.find((a) => a.id === action_id);
+        const link = reviewLink(action_id);
+        const sent = link?.handoff;
+        const org = link && organizationOf(link.locationId);
+        if (
+          !org?.is_test ||
+          !sent ||
+          !link?.reservation ||
+          !action?.review_delivery ||
+          (sent.provider && sent.provider !== provider_id) ||
+          ["delivered", "late", "failed"].includes(action.review_delivery)
+        )
+          return;
+        sent.provider = provider_id;
+        const expired = Date.parse(nowIso()) >= Date.parse(sent.at) + 86400000;
+        action.review_delivery =
+          expired && event !== "failed" ? (event === "delivered" ? "late" : "expired") : event;
+        const evidence = db.reviewConsents.get(link.token);
+        if (evidence) evidence.record.outcome = `sample_${action.review_delivery}`;
+        if (action.review_delivery === "delivered") {
+          const balance = `${org.id}:review_requests:${link.reservation.scheduled_at.slice(0, 7)}`;
+          db.allowanceUse.set(balance, (db.allowanceUse.get(balance) ?? 0) + 1);
+        }
+        return;
+      }
       const worker = memoryStore(db, null);
       if ("choice" in message) {
         const choice = db.reviewChoices.get(message.choice);

@@ -26,7 +26,7 @@ export function reviewRequestPayload(from: string, message: ReviewRequestMessage
       "List-Unsubscribe": `<${message.unsubscribe}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
-    tags: [REVIEW_REQUEST_TAG],
+    tags: [REVIEW_REQUEST_TAG] as { name: string; value: string }[],
   };
 }
 

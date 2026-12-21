@@ -16,6 +16,7 @@ import type { Env } from "../src/env";
 import { readFoundMessage, recordFound } from "../src/found";
 import { ReviewPrivacy, SampleVerification, sampleStopReply } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
+import { signed, WEBHOOK_SECRET } from "./signed-review";
 
 const alice = "a0000000-0000-4000-8000-000000000001";
 const bob = "b0000000-0000-4000-8000-000000000002";
@@ -155,6 +156,7 @@ async function sampleMerchant() {
 it("limits simulated handoffs to the original local morning across clock changes", async () => {
   for (const [day, morning] of [
     ["2027-03-13", "2027-03-14T14:"],
+    ["2027-04-10", "2027-04-11T14:"],
     ["2027-11-06", "2027-11-07T15:"],
   ] as const) {
     db = createMemoryDb();
@@ -204,7 +206,11 @@ it("limits simulated handoffs to the original local morning across clock changes
       [];
     const retries: (number | undefined)[] = [];
     let acknowledged = 0;
-    const deliver = (attempt: number, response: "temporary" | "accepted" = "accepted") =>
+    const provider_id = crypto.randomUUID();
+    const deliver = (
+      attempt: number,
+      response: "temporary" | "accepted" | "unknown" = "accepted",
+    ) =>
       consumeAction(
         { action_id: id, step: "carry_out" },
         {
@@ -214,10 +220,12 @@ it("limits simulated handoffs to the original local morning across clock changes
           retry: (options) => retries.push(options?.delaySeconds),
         },
         {
-          store: worker(),
+          store: dispatch,
           key: null,
           now: new Date(db.now ?? ""),
           sampleHandoff: {
+            receiptId: receipt,
+            provider_id,
             mailboxes,
             inbox,
             keys,
@@ -233,6 +241,7 @@ it("limits simulated handoffs to the original local morning across clock changes
           },
         },
       );
+    const dispatch = worker();
     expect(await deliver(1)).toBe("not_yet");
     db.now = morning + "00:00.000Z";
     expect(await deliver(1, "temporary")).toBe("again");
@@ -240,13 +249,47 @@ it("limits simulated handoffs to the original local morning across clock changes
     expect(retries).toEqual([600]);
     expect(inbox).toHaveLength(0);
     expect(acknowledged).toBe(2);
-    if (day.endsWith("13")) {
+    if (day.endsWith("10")) {
+      const handoff = dispatch.sampleReviewHandoff.bind(dispatch);
+      dispatch.sampleReviewHandoff = async (action, script) => {
+        const result = await handoff(action, script);
+        if (result) throw new Error("Lost response");
+        return result;
+      };
+      await expect(deliver(2)).rejects.toThrow("Lost response");
+      expect(await deliver(2)).toBe("not_approved");
+      expect(mailboxes.has(receipt)).toBe(false);
+      expect(inbox).toHaveLength(0);
+    } else if (day.endsWith("13")) {
       db.now = morning + "14:59.999Z";
       const results = await Promise.all([deliver(2), deliver(2)]);
       expect(results.filter((r) => r === "done")).toHaveLength(1);
       expect(inbox).toHaveLength(1);
       const mail = inbox[0];
       if (!mail) throw new Error("Missing review invitation");
+      expect(mail.tags).toContainEqual({ name: "delivery", value: id });
+      expect(mailboxes.size).toBe(0);
+      env.REVIEW_STOP_KEY = "s".repeat(64);
+      env.RESEND_WEBHOOK_SECRET = WEBHOOK_SECRET;
+      const event = async (type: string, valid = true, email_id = provider_id) => {
+        const body = JSON.stringify({
+          type,
+          data: { email_id, tags: { kind: "review_request", delivery: id } },
+        });
+        const headers = await signed(valid ? body : body + " ");
+        return (await app.request("/api/resend/webhook", { method: "POST", headers, body }, env))
+          .status;
+      };
+      expect(await event("email.delivered", false)).toBe(400);
+      expect(await event("email.delivered", true, crypto.randomUUID())).toBe(200);
+      expect(await event("email.opened")).toBe(200);
+      expect(await owner.getAction(id)).toMatchObject({ review_delivery: "accepted" });
+      expect(await Promise.all([event("email.delivered"), event("email.delivered")])).toEqual([
+        200, 200,
+      ]);
+      expect(await event("email.sent")).toBe(200);
+      expect(await owner.getAction(id)).toMatchObject({ review_delivery: "delivered" });
+      expect((await owner.getAllowanceUse(location.organization_id)).review_requests).toBe(1);
       const stop = await keys.choiceToken(receipt);
       expect(mail).toMatchObject({
         to: [address],

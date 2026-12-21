@@ -460,10 +460,20 @@ function Recorded({
   });
   const text = actionText(action);
   const replaced = whatItReplaced(action, formatDay);
-  const failed = action.status === "failed";
+  const tone = action.review_delivery
+    ? {
+        accepted: "waiting",
+        unknown: "waiting",
+        expired: "off",
+        delivered: "done",
+        late: "done",
+        failed: "failed",
+      }[action.review_delivery]
+    : TONES[action.status];
+  const failed = tone === "failed";
   return (
     <article className="act-row" aria-label={action.summary}>
-      <span className={`act-dot ${TONES[action.status]}`} aria-hidden="true" />
+      <span className={`act-dot ${tone}`} aria-hidden="true" />
       <div className="act-row-body">
         <h3 className="act-name">{action.summary}</h3>
         {text !== null && <Shown action={action} text={text} empty="" block />}
