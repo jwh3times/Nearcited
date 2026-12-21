@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "supabase": "3.6.0",
-    "typescript": "^7.0.2"
+    "supabase": "3.7.0",
+    "typescript": "^7.1.2"
   }
 }
