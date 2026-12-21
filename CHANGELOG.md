@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.3.0] - 2026-12-21
+
+### Added
+
+- The Actions tab now shows whether a simulated review request reached the recipient’s
+  mail server and whether it used a unit. An uncertain request cannot be sent again.
+
+### Changed
+
+- A simulated review request uses one unit in its scheduled month only when delivery
+  is confirmed within 24 hours. A failed or unconfirmed request releases its reservation.
+  Duplicate reports never count twice, and late confirmations update history only.
+  Live delivery remains disabled.
+
 ## [4.2.0] - 2026-12-21
 
 ### Added
@@ -1728,7 +1742,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.2.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.3.0...HEAD
+[4.3.0]: https://github.com/jwh3times/Nearcited/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/jwh3times/Nearcited/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/jwh3times/Nearcited/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/jwh3times/Nearcited/compare/v4.1.0...v4.1.1
