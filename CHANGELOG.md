@@ -14,6 +14,12 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.1.0] - 2026-12-21
+
+### Added
+
+- The review request simulation now checks approval, consent and delivery safeguards again between 10:00 and 10:15 a.m. local time the morning after a transaction. Unsent requests expire instead of rolling over to another day. Live email delivery remains disabled.
+
 ## [4.0.1] - 2026-12-21
 
 ### Changed
@@ -1696,7 +1702,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.0.1...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/jwh3times/Nearcited/compare/v4.0.1...v4.1.0
 [4.0.1]: https://github.com/jwh3times/Nearcited/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/jwh3times/Nearcited/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/jwh3times/Nearcited/compare/v3.1.2...v3.2.0
