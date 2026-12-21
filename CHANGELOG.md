@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.2.0] - 2026-12-21
+
+### Added
+
+- The Website tab compares how often recent results named the business before and since
+  review requests started. It shows those counts separately from customers’ answers to
+  “How did you find us?” A change in mentions does not establish what caused it.
+
+### Changed
+
+- Owners now preview the same Google review invitation used in the simulated inbox.
+  Owners who approved the earlier wording must review the new message and repeat the
+  sample test. Their original agreement date stays the same. Live delivery remains disabled.
+
 ## [4.1.2] - 2026-12-21
 
 ### Changed
@@ -1714,7 +1728,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.1.2...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/jwh3times/Nearcited/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/jwh3times/Nearcited/compare/v4.1.1...v4.1.2
 [4.1.1]: https://github.com/jwh3times/Nearcited/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/jwh3times/Nearcited/compare/v4.0.1...v4.1.0
