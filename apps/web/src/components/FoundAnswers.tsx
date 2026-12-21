@@ -35,7 +35,7 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
   const shown = foundShown(found.data);
   const mentions = found.data.mentions;
   const counted = shown.answered + shown.skipped;
-  if (!foundVisible(Boolean(asking.data?.settings), counted)) return null;
+  if (!mentions && !foundVisible(Boolean(asking.data?.settings), counted)) return null;
 
   return (
     <section className="card web-card" aria-labelledby="found-title">
@@ -77,7 +77,7 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
         <>
           <h3>Mentions in recent checks</h3>
           <p>
-            Before review requests were turned on,{" "}
+            Before review requests started,{" "}
             {mentions.before.checks
               ? `${mentions.before.named} of ${mentions.before.checks} results named you`
               : "no results were available"}

@@ -859,6 +859,7 @@ export interface Store {
     locationId: string,
     sampleData: boolean,
   ): Promise<LocationFoundAnswers["months"]>;
+  firstReviewInvitationAt(locationId: string): Promise<string | null>;
   /** The senders waiting with a receipt held that their owners were not told of. Worker only. */
   listSendersToTell(): Promise<SenderToTell[]>;
   /** Keeps that the owners were told these senders wait. Worker only. */

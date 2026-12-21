@@ -68,6 +68,8 @@ export interface ActionDeps {
   /** Synthetic exercises only. No deployed entry point supplies this. */
   sampleHandoff?: SampleHandoff & {
     inbox: ReturnType<typeof reviewRequestPayload>[];
+    /** Synthetic verification outbox indexed by its receipt. */
+    mailboxes: ReadonlyMap<string, string>;
     keys: Asking["keys"];
     origin: string;
   };
@@ -715,12 +717,19 @@ export async function carryOutAction(
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
   if (sampleHandoff && action.kind === "review_request") {
-    const { inbox, keys, origin, ...script } = sampleHandoff;
+    const { inbox, mailboxes, keys, origin, ...script } = sampleHandoff;
     const invitation = await store.sampleReviewHandoff(actionId, script);
     if (!invitation) return "busy";
     if (script.response === "accepted") {
       const { business, form, receipt } = invitation;
-      const found = await keys.foundToken({ action_id: actionId, business, form });
+      const to = mailboxes.get(receipt);
+      if (!to?.endsWith("@example.test")) throw new Error("Missing synthetic mailbox");
+      const found = await keys.foundToken({
+        action_id: actionId,
+        business,
+        form,
+        sample_data: true,
+      });
       const stop = await keys.choiceToken(receipt);
       inbox.push(
         reviewRequestPayload(REVIEW_SENDER, {
@@ -729,7 +738,7 @@ export async function carryOutAction(
             unsubscribe: `${origin}/opt-out/${stop}`,
             privacy: `${origin}/privacy`,
           }),
-          to: "customer@example.com",
+          to,
           key: `review-request/${actionId}`,
           unsubscribe: `${origin}/api/opt-out/${stop}`,
         }),

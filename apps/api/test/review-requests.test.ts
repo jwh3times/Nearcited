@@ -13,6 +13,7 @@ import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
 import type { Env } from "../src/env";
+import { readFoundMessage, recordFound } from "../src/found";
 import { ReviewPrivacy, SampleVerification, sampleStopReply } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 
@@ -161,28 +162,44 @@ it("limits simulated handoffs to the original local morning across clock changes
     const { location, owner } = await sampleMerchant();
     const token = await owner.issueReviewLink(location.id, crypto.randomUUID());
     if (!token) throw new Error("Missing invitation");
-    const receipt = crypto.randomUUID();
-    expect(
-      await worker().sampleReviewPlace(token, {
-        step: "prepare",
-        receipt,
-        fingerprint: "a".repeat(64),
-      }),
-    ).toBe(true);
-    expect(
-      await worker().sampleReviewPlace(token, {
-        step: "reserve",
-        receipt,
-        address_key: "b".repeat(64),
-        requested_at: db.now,
-        consent_version: "2026-12-18",
-      }),
-    ).toBe(true);
-    expect(await memoryStore(db, bob).approveReviewRequests(location.id)).toBe(1);
-    const id = db.actions[0]?.id ?? "";
     env.CONNECTIONS_KEY = btoa("s".repeat(32));
     const keys = await askingKeys(env.CONNECTIONS_KEY);
     if (!keys) throw new Error("Missing sample signing key");
+    const mailboxes = new Map<string, string>();
+    const address = "pizza-lover@example.test";
+    let receipt = "";
+    let code = "";
+    const verification = new SampleVerification(
+      () => Date.parse(db.now ?? ""),
+      (to, text, _, id) => {
+        mailboxes.set(id, to);
+        receipt = id;
+        code = text.match(/\d{6}/)?.[0] ?? "";
+      },
+      worker(),
+      new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
+      keys,
+    );
+    const simulated = createApp({
+      authenticate: async () => null,
+      publicStore: () => memoryStore(db, "nobody"),
+      verification,
+    });
+    const post = (data: Record<string, string>) =>
+      simulated.request(
+        `/api/review-links/${token}`,
+        {
+          method: "POST",
+          headers: { "CF-Connecting-IP": "192.0.2.8" },
+          body: new URLSearchParams(data),
+        },
+        env,
+      );
+    const request = await post({ step: "request", address, eligible: "yes", consent: "yes" });
+    const attempt = (await request.text()).match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
+    await post({ step: "verify", attempt, code });
+    expect(await memoryStore(db, bob).approveReviewRequests(location.id)).toBe(1);
+    const id = db.actions[0]?.id ?? "";
     const inbox: ReturnType<typeof import("../src/email/review-request").reviewRequestPayload>[] =
       [];
     const retries: (number | undefined)[] = [];
@@ -201,6 +218,7 @@ it("limits simulated handoffs to the original local morning across clock changes
           key: null,
           now: new Date(db.now ?? ""),
           sampleHandoff: {
+            mailboxes,
             inbox,
             keys,
             origin: "https://sample.example",
@@ -231,6 +249,7 @@ it("limits simulated handoffs to the original local morning across clock changes
       if (!mail) throw new Error("Missing review invitation");
       const stop = await keys.choiceToken(receipt);
       expect(mail).toMatchObject({
+        to: [address],
         from: '"Joe\'s Pizza" <reviews@nearcited.com>',
         replyTo: "reply@example.com",
         subject: "Would you review Joe's Pizza on Google?",
@@ -273,6 +292,30 @@ it("limits simulated handoffs to the original local morning across clock changes
         expect(reply.headers.get("location")).toBe(GOOGLE);
       }
       expect(await deliver(3)).toBe("not_approved");
+      const queued: unknown[] = [];
+      env.SCAN_QUEUE.send = async (message) => {
+        queued.push(message);
+        return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } };
+      };
+      await app.request(path, {}, env);
+      await app.request(
+        path,
+        { method: "POST", body: new URLSearchParams({ answer: "search" }) },
+        env,
+      );
+      for (const item of queued) {
+        const message = readFoundMessage(item);
+        if (!message) throw new Error("Expected a found answer");
+        await recordFound(message, { store: worker() });
+      }
+      await scanThatCited(location.id, [["google.com"]], true);
+      const report = await call(alice, "GET", `/locations/${location.id}/found-answers`);
+      expect(await report.json()).toMatchObject({
+        sample_data: true,
+        months: [{ answer: "search", count: 1 }],
+        mentions: { before: { checks: 1, named: 1 }, since: { checks: 0, named: 0 } },
+      });
+      expect(db.foundCounts.size).toBe(0);
     } else {
       expect(await owner.removeMember(location.organization_id, bob)).toBe(true);
       expect(await deliver(2)).toBe("busy");

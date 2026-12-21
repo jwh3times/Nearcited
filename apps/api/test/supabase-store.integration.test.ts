@@ -2602,6 +2602,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(batches.sort()).toEqual([0, 1]);
     const approved = (await owner.listLocationActions(loc.id)).find((a) => a.status === "approved");
     if (!approved) throw new Error("Missing approved reservation");
+    expect(await owner.firstReviewInvitationAt(loc.id)).toBeNull();
     const simulation = {
       attempt: 1,
       response: "accepted",

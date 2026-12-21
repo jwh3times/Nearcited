@@ -203,14 +203,16 @@ describe("review requests", () => {
     );
     const loc = await locationOf(merchant);
     await db.query("update public.locations set region='NC',country_code='US' where id=$1", [loc]);
-    const setup = (user: string, change?: object) =>
+    const setup = (user: string, change?: object, legacy = false) =>
       as(
         "authenticated",
         user,
         async () =>
           (
             await rows<{ value: Record<string, unknown> | null }>(
-              "select public.merchant_setup($1,$2) value",
+              legacy
+                ? "select public.merchant_setup($1,$2) value"
+                : "select public.merchant_email_setup($1,$2) value",
               [loc, change ? JSON.stringify(change) : null],
             )
           )[0]?.value,
@@ -275,6 +277,11 @@ describe("review requests", () => {
     });
     expect(await setup(owner, { ...base, step: "test", code: "482615" })).toBeNull();
     const preview = { ...base, step: "preview", approved: true };
+    expect(await setup(owner, preview, true)).toMatchObject({ step: "test" });
+    expect(await setup(owner, { ...base, step: "test", code: "482615" }, true)).toMatchObject({
+      step: "pending",
+    });
+    expect(await setup(owner)).toMatchObject({ step: "preview", tested_at: null });
     expect(await setup(owner, preview)).toBeNull();
     expect(await setup(owner, { ...preview, wording: "previous" })).toBeNull();
     expect(await setup(owner, { ...preview, wording: "2026-12-21" })).toMatchObject({

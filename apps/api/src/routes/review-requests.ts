@@ -260,10 +260,11 @@ reviewRequestRoutes.get("/locations/:locationId/found-answers", async (c) => {
   const organization = await store.getOrganization(location.organization_id);
   if (!organization) throw notFound("Location");
   const sampleData = simulation(c, organization);
-  const settings = await store.getLocationReviewRequests(location.id);
+  const first = organization.is_test ? await store.firstReviewInvitationAt(location.id) : null;
+  const started = first ?? (await store.getLocationReviewRequests(location.id))?.connected_at;
   let mentions: LocationFoundAnswers["mentions"];
-  if (settings) {
-    const start = Date.parse(settings.connected_at);
+  if (started) {
+    const start = Date.parse(started);
     const recent = await store.listRecentResults(location.id, SCAN_WINDOW, sampleData);
     const totals = { before: { checks: 0, named: 0 }, since: { checks: 0, named: 0 } };
     for (const answer of recent.flat()) {

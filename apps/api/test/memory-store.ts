@@ -3610,6 +3610,22 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return "counted";
     },
 
+    async firstReviewInvitationAt(locationId) {
+      if (!readableLocation(locationId)) return null;
+      return (
+        db.actions
+          .flatMap((a) =>
+            a.location_id === locationId &&
+            a.status === "done" &&
+            a.kind === "review_request" &&
+            a.subject.startsWith("invitation:") &&
+            a.done_at
+              ? [a.done_at]
+              : [],
+          )
+          .sort()[0] ?? null
+      );
+    },
     // Mirrors location_found_answers(): as the caller reads, sample data and real apart.
     async getLocationFoundAnswers(locationId, sampleData) {
       const location = readableLocation(locationId);

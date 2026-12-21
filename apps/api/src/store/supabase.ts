@@ -1188,6 +1188,20 @@ export function createSupabaseStore(
       return z.enum(FOUND_OUTCOMES).parse(data);
     },
 
+    async firstReviewInvitationAt(locationId) {
+      const { data, error } = await db
+        .from("actions")
+        .select("done_at")
+        .eq("location_id", locationId)
+        .eq("kind", "review_request")
+        .eq("status", "done")
+        .like("subject", "invitation:%")
+        .order("done_at")
+        .limit(1)
+        .maybeSingle();
+      if (error) fail("Read the first completed invitation", error);
+      return data?.done_at ?? null;
+    },
     async getLocationFoundAnswers(locationId, sampleData) {
       // Six months by a short list of answers: bounded, so read in one request.
       const { data, error } = await db.rpc("location_found_answers", {
@@ -1545,7 +1559,7 @@ export function createSupabaseStore(
     },
 
     async merchantSetup(loc, change) {
-      const { data, error } = await db.rpc("merchant_setup", { loc, change: change ?? null });
+      const { data, error } = await db.rpc("merchant_email_setup", { loc, change: change ?? null });
       if (error) fail("Read or advance merchant setup", error);
       return MerchantSetupSchema.nullable().parse(data);
     },

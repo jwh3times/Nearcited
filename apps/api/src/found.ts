@@ -74,7 +74,7 @@ foundRoutes.get("/:token", async (c) => {
   const link = await linkOf(c);
   if (!link) return c.body(NOT_WORKING, 404, PAGE_HEADERS);
   // A mail scanner opens links nobody reads, which only makes the share going on look lower.
-  await queue(c, { found_opened: true });
+  if (!link.sample_data) await queue(c, { found_opened: true });
   return c.body(questionPage(link), 200, PAGE_HEADERS);
 });
 
@@ -87,7 +87,13 @@ foundRoutes.post("/:token", async (c) => {
   } catch {
     tapped = undefined;
   }
-  await queue(c, { found: { action_id: link.action_id, ...readTap(tapped) } });
+  await queue(c, {
+    found: {
+      action_id: link.action_id,
+      ...(link.sample_data && { sample_data: true }),
+      ...readTap(tapped),
+    },
+  });
   c.header("Cache-Control", "no-store");
   c.header("Referrer-Policy", "no-referrer");
   return c.redirect(link.form, 303);
@@ -108,5 +114,9 @@ export async function recordFound(
     return "opened";
   }
   const { action_id, answer, assistant } = message.found;
-  return store.recordFoundAnswer(action_id, { answer, assistant }, { sample: false });
+  return store.recordFoundAnswer(
+    action_id,
+    { answer, assistant },
+    { sample: message.found.sample_data === true },
+  );
 }

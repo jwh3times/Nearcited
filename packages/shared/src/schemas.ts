@@ -2134,6 +2134,7 @@ export const FoundMessageSchema = z.union([
     found: z
       .object({
         action_id: Id,
+        sample_data: z.literal(true).optional(),
         answer: FoundAnswerSchema,
         assistant: FoundAssistantSchema.nullable(),
       })

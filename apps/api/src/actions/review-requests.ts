@@ -50,6 +50,7 @@ export interface AskingKeys {
 
 /** What a customer's link to the review form carries. */
 export interface FoundLink {
+  sample_data?: true;
   action_id: string;
   /** The review form, as the email was sent with it. */
   form: string;
@@ -169,7 +170,7 @@ export async function askingKeys(
       return signed ? { organization_id: organizationId, fingerprint } : null;
     },
     foundToken: async (link) => {
-      const carried = `${FOUND_VERSION}.${base64Url(
+      const carried = `${link.sample_data ? SAMPLE_FOUND_VERSION : FOUND_VERSION}.${base64Url(
         encoder.encode(JSON.stringify([link.action_id, link.form, link.business])),
       )}`;
       return `${carried}.${base64Url(await sign(foundKey, carried))}`;
@@ -178,7 +179,12 @@ export async function askingKeys(
       const parts = token.split(".");
       const [version = "", payload = "", signature = ""] = parts;
       const bytes = fromBase64Url(signature);
-      if (parts.length !== 3 || version !== FOUND_VERSION || !bytes) return null;
+      if (
+        parts.length !== 3 ||
+        (version !== FOUND_VERSION && version !== SAMPLE_FOUND_VERSION) ||
+        !bytes
+      )
+        return null;
       if (payload.length > LONGEST_FOUND_PAYLOAD || !/^[A-Za-z0-9_-]+$/.test(payload)) return null;
       const signed = await crypto.subtle.verify(
         "HMAC",
@@ -186,7 +192,9 @@ export async function askingKeys(
         bytes,
         encoder.encode(`${version}.${payload}`),
       );
-      return signed ? readFoundPayload(payload) : null;
+      const link = signed ? readFoundPayload(payload) : null;
+      if (link && version === SAMPLE_FOUND_VERSION) link.sample_data = true;
+      return link;
     },
   };
 }
@@ -196,6 +204,7 @@ export async function askingKeys(
  * format takes a new version and every earlier one is still read.
  */
 const FOUND_VERSION = "f1";
+const SAMPLE_FOUND_VERSION = "f2";
 
 /** Longer than any link this deployment signs. Anything longer is not worth a signature check. */
 const LONGEST_FOUND_PAYLOAD = 2048;
