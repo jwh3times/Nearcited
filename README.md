@@ -406,17 +406,16 @@ not indexed, and has no script, cookie or image and nothing of Nearcited's; a li
 not sign, or one cut short, opens a page saying the link is not working. The route reads nothing
 and queues the worker, which counts the first answer for a request and no later one, for the
 location by month (in its time zone) and answer, and keeps nothing about who answered. A location's
-Website tab shows "How customers say they found you" where its review requests are on or something
-was counted: the last six months by answer, the assistants named apart, and by month, answered and
-skipped apart. It says this is what customers tapped, whether they then wrote a review or not, that
+Website tab shows "How customers say they found you" when review requests are on, the location has
+responses or a mention comparison is available. It shows six months by answer and month, lists
+individual assistants and separates answers from skips. It says this is what customers tapped,
+whether they then wrote a review or not, that
 anyone holding a link could tap anything, and that it is kept apart from the visits from assistants
 and never added to them; no score, alert, task, report or bill is worked out from it. The account's
-download holds it. The worker also counts, for the deployment by month, how many opened the
-question and how many went on to the form, which only the operator can read and no page shows. A
-request that went to nobody, for a test
-organization or on sample data, gets a made-up answer, labelled as sample. Only requests the
-product sends carry the question: the request an owner sends a customer and the code they print
-keep the form's own link.
+download holds it. Only the operator can read the deployment's monthly counts of openings and
+visits to the form. Simulated invitations keep taps in the sample report and out of both
+deployment counts. Generated legacy requests get a made-up answer labelled as sample.
+Requests an owner sends directly and the code they print keep the form's own link.
 
 A business's own site can count the visits that arrive from an AI assistant. The owner pastes one
 line into the site. It reports a visit only when the visitor came from ChatGPT, Gemini,
@@ -780,7 +779,7 @@ read and 409 on a valid attempt to advance an unavailable setup. Payloads are de
 | `GET /api/review-links/:token` | Public invitation page. Shows the Google form link without recording a visit, consent or contact. Unknown or withdrawn links return 404. |
 | `POST /api/review-links/:token` | Returns 404 in the deployed Worker. An isolated test harness can request, verify or cancel a simulated email using an @example.test address. |
 | `GET /api/locations/:locationId/merchant-renewal` | Owners see dated verification and agreement progress and the earlier annual deadline. Other members receive null. Nonmembers get 404. Owners see a notice for unfinished setup, 30 days before renewal, on expiry and when details or terms need review. Renewal cannot lift restrictions or enable sending. |
-| `PUT /api/locations/:locationId/merchant-setup` | Advances one step for the current review and version. Only an owner can proceed. Multiple owners require the operator to verify every owner's authority. Confirming the Google destination requires a saved review link and a location time zone. The agreement step requires explicit acceptance. Invalid input gives 422, rejected or out-of-order steps give 409. The synthetic test leaves activation pending. |
+| `PUT /api/locations/:locationId/merchant-setup` | Advances one step for the current review and version. Only an owner can proceed. Multiple owners require the operator to verify every owner's authority. Confirming the Google destination requires a saved review link and a location time zone. The agreement step requires explicit acceptance. Preview approval requires `approved: true` and the current `wording` edition (`REVIEW_EMAIL_VERSION`). Material wording changes require another approval and simulated test. Invalid input gives 422, rejected or out-of-order steps give 409. The synthetic test leaves activation pending. |
 | `PUT /api/operator/locations/:locationId/business-review` | Operator only. Records an audited decision for the current revision and independent business reference. Hold uncertain cases or deny sensitive businesses. Verification requires a legal name, authorized postal address, both email addresses and confirmation of identity, authority, mailbox and site or listing control. Returns the resulting status. Invalid input gives 422, stale or ineligible submissions give 409. |
 | `GET /api/locations/:locationId/review-requests` | Live settings return `barred: "disabled"` and `settings: null` while retaining direct site links. On sample data, the location's review requests for its Settings tab: `barred` (why they cannot be turned on now: `not_included`, `no_time_zone`, `confidential` or `no_site`; null otherwise), `can_manage`, `settings` while they are on (the receipt address written out whole and when it was made, the site, where replies go, who turned them on and when, the status and when it paused), `sites`, the sites where the location has a listing with a review form (Google's review link, BBB, Trustpilot), each with the link a customer would be sent and how many answers in the scan window cited it, the most cited first, and `reply_to`, the caller's own address. For anyone who can read the location, the operator included. |
 | `POST /api/locations/:locationId/review-requests` | Sample setup only. Live requests return 422 `connection_unavailable` for a manager. Turns the location's review requests on, approving the wording a customer would be sent as it stands. Takes `site`, one of `sites`; `reply_to`, an email address; and `confirmed: true`, the owner's word that the list of customers is not confidential and the customers expect to hear from the business. Answers the settings, 201, with a new receipt address. Nothing is sent to a customer yet. Owner or admin only: 403 `owners_and_admins_only` to a member or the operator, 404 to anyone else. 409 `already_connected`; 422 `connection_unavailable` where the plan does not include them, `no_time_zone`, `confidential`, `no_site`, `not_a_site` for a site not in `sites`, or `validation_failed` without the confirmation. Turned off with `DELETE /api/connections/:connectionId`. |
