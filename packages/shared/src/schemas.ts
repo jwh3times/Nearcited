@@ -292,6 +292,8 @@ export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
 // Change this and the database version together for material agreement or preview edits.
 export const MERCHANT_SAMPLE_CODE = "482615";
 export const MERCHANT_VERSION = "2026-12-17";
+/** Material edits require a new edition and a migration retiring earlier previews. */
+export const REVIEW_EMAIL_VERSION = "2026-12-21";
 const merchantBase = z.object({ review_id: z.uuid(), version: z.literal(MERCHANT_VERSION) });
 export const MerchantChangeSchema = z.discriminatedUnion("step", [
   merchantBase
@@ -303,7 +305,13 @@ export const MerchantChangeSchema = z.discriminatedUnion("step", [
     .strict(),
   merchantBase.extend({ step: z.literal("destination"), url: z.url().max(2048) }).strict(),
   merchantBase.extend({ step: z.literal("agreement"), accepted: z.literal(true) }).strict(),
-  merchantBase.extend({ step: z.literal("preview"), approved: z.literal(true) }).strict(),
+  merchantBase
+    .extend({
+      step: z.literal("preview"),
+      approved: z.literal(true),
+      wording: z.literal(REVIEW_EMAIL_VERSION),
+    })
+    .strict(),
   merchantBase.extend({ step: z.literal("test"), code: z.string().regex(/^\d{6}$/) }).strict(),
 ]);
 export type MerchantChange = z.infer<typeof MerchantChangeSchema>;
@@ -378,6 +386,16 @@ export const SampleHandoffSchema = z.strictObject({
   response: z.enum(["accepted", "temporary", "failed", "unknown"]),
 });
 export type SampleHandoff = z.infer<typeof SampleHandoffSchema>;
+/** Verified fields released to the synthetic sender by the winning claim only. */
+export const SampleInvitationSchema = z.object({
+  business: z.string(),
+  reply_email: z.email(),
+  postal_address: z.string(),
+  form: z.url(),
+  receipt: Id,
+  wording: z.literal(REVIEW_EMAIL_VERSION),
+});
+export type SampleInvitation = z.infer<typeof SampleInvitationSchema>;
 /** Worker-only, scoped to a single supplied invitation and mailbox. */
 export const ReviewConsentSchema = z.strictObject({
   invitation: Id,
@@ -2138,7 +2156,12 @@ const Month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
  * A location's found answers over the months shown (`FOUND_MONTHS_SHOWN`, this one included): how
  * many gave each answer in a month, of sample data or not. Months and answers with none are absent.
  */
+const MentionTotals = z.object({
+  checks: z.number().int().nonnegative(),
+  named: z.number().int().nonnegative(),
+});
 export const LocationFoundAnswersSchema = z.object({
+  mentions: z.object({ before: MentionTotals, since: MentionTotals }).optional(),
   months: z.array(
     z.object({
       month: Month,

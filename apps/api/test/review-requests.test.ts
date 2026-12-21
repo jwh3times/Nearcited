@@ -141,7 +141,12 @@ async function sampleMerchant() {
   await owner.merchantSetup(location.id, { ...base, step: "contacts", ...contacts });
   await owner.merchantSetup(location.id, { ...base, step: "destination", url: GOOGLE });
   await owner.merchantSetup(location.id, { ...base, step: "agreement", accepted: true });
-  await owner.merchantSetup(location.id, { ...base, step: "preview", approved: true });
+  await owner.merchantSetup(location.id, {
+    ...base,
+    step: "preview",
+    approved: true,
+    wording: "2026-12-21",
+  });
   await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
   return { location, owner, operator };
 }
@@ -175,6 +180,11 @@ it("limits simulated handoffs to the original local morning across clock changes
     ).toBe(true);
     expect(await memoryStore(db, bob).approveReviewRequests(location.id)).toBe(1);
     const id = db.actions[0]?.id ?? "";
+    env.CONNECTIONS_KEY = btoa("s".repeat(32));
+    const keys = await askingKeys(env.CONNECTIONS_KEY);
+    if (!keys) throw new Error("Missing sample signing key");
+    const inbox: ReturnType<typeof import("../src/email/review-request").reviewRequestPayload>[] =
+      [];
     const retries: (number | undefined)[] = [];
     let acknowledged = 0;
     const deliver = (attempt: number, response: "temporary" | "accepted" = "accepted") =>
@@ -191,6 +201,9 @@ it("limits simulated handoffs to the original local morning across clock changes
           key: null,
           now: new Date(db.now ?? ""),
           sampleHandoff: {
+            inbox,
+            keys,
+            origin: "https://sample.example",
             activated: true,
             sender: true,
             unsubscribe: true,
@@ -207,15 +220,63 @@ it("limits simulated handoffs to the original local morning across clock changes
     expect(await deliver(1, "temporary")).toBe("again");
     expect(await deliver(1)).toBe("busy");
     expect(retries).toEqual([600]);
+    expect(inbox).toHaveLength(0);
     expect(acknowledged).toBe(2);
     if (day.endsWith("13")) {
       db.now = morning + "14:59.999Z";
       const results = await Promise.all([deliver(2), deliver(2)]);
       expect(results.filter((r) => r === "done")).toHaveLength(1);
+      expect(inbox).toHaveLength(1);
+      const mail = inbox[0];
+      if (!mail) throw new Error("Missing review invitation");
+      const stop = await keys.choiceToken(receipt);
+      expect(mail).toMatchObject({
+        from: '"Joe\'s Pizza" <reviews@nearcited.com>',
+        replyTo: "reply@example.com",
+        subject: "Would you review Joe's Pizza on Google?",
+        headers: {
+          "List-Unsubscribe": `<https://sample.example/api/opt-out/${stop}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      });
+      for (const phrase of [
+        "You requested",
+        "honest feedback, positive or negative",
+        "optional",
+        "review solicitation",
+        "Replies go directly",
+        "1 Example Road, Raleigh NC 27601",
+        "https://sample.example/privacy",
+        `Unsubscribe from review requests: https://sample.example/opt-out/${stop}`,
+      ]) {
+        expect(mail.text).toContain(phrase);
+      }
+      expect(mail.text).not.toMatch(/all marketing/i);
+      const path = mail.text.match(/https:\/\/sample.example(\/r\/\S+)/)?.[1] ?? "";
+      env.SCAN_QUEUE.send = async () => {
+        throw new Error("Offline");
+      };
+      const html = await (await app.request(path, {}, env)).text();
+      const answers = Array.from(
+        html.matchAll(/name="answer" value="([^"]+)"/g),
+        (m) => m[1] ?? "",
+      );
+      expect(answers).toContain("skipped");
+      expect(answers.length).toBeGreaterThan(5);
+      for (const answer of answers) {
+        const reply = await app.request(
+          path,
+          { method: "POST", body: new URLSearchParams({ answer }) },
+          env,
+        );
+        expect(reply.status).toBe(303);
+        expect(reply.headers.get("location")).toBe(GOOGLE);
+      }
       expect(await deliver(3)).toBe("not_approved");
     } else {
       expect(await owner.removeMember(location.organization_id, bob)).toBe(true);
       expect(await deliver(2)).toBe("busy");
+      expect(inbox).toHaveLength(0);
       db.now = morning + "15:00.000Z";
       expect(await deliver(2)).toBe("busy");
       expect(await worker().getAction(id)).toMatchObject({
@@ -502,7 +563,7 @@ async function withLocation({
 }
 
 /** A finished scan of the location with an answer for each list of hosts, citing a page on each. */
-async function scanThatCited(locationId: string, answers: string[][]) {
+async function scanThatCited(locationId: string, answers: string[][], mentioned = false) {
   const queries: TrackedQuery[] = [];
   for (const [index] of answers.entries()) {
     queries.push(
@@ -510,7 +571,7 @@ async function scanThatCited(locationId: string, answers: string[][]) {
         await (
           await call(alice, "POST", `/locations/${locationId}/queries`, {
             kind: "ai_prompt",
-            text: `best pizza in Raleigh number ${index + 1}`,
+            text: `best pizza in Raleigh number ${index + 1} ${mentioned ? "today" : "near me"}`,
           })
         ).json(),
       ),
@@ -523,7 +584,7 @@ async function scanThatCited(locationId: string, answers: string[][]) {
     results: answers.map((hosts, index) => ({
       tracked_query_id: queries[index]?.id ?? "",
       surface: "chatgpt" as const,
-      mentioned: false,
+      mentioned,
       position: null,
       competitors: [],
       cited_urls: hosts.map((host) => `https://${host}/somewhere`),
@@ -552,6 +613,17 @@ beforeEach(() => {
     PROVIDER_MODE: "mock",
     SCAN_QUEUE: { send: async () => {}, sendBatch: async () => {} },
   } as unknown as Env;
+});
+
+it("separates mentions before and since requests started from customer answers", async () => {
+  const { location } = await withLocation();
+  await scanThatCited(location.id, [["google.com"]]);
+  expect((await turnOn(alice, location.id)).status).toBe(201);
+  await scanThatCited(location.id, [["google.com"]], true);
+  const report = await call(alice, "GET", `/locations/${location.id}/found-answers`);
+  expect(await report.json()).toMatchObject({
+    mentions: { before: { named: 0, checks: 1 }, since: { named: 1, checks: 1 } },
+  });
 });
 
 it("lets only the operator verify a business without enabling live requests", async () => {
@@ -640,7 +712,7 @@ it("resumes owner setup without enabling delivery or exposing verification evide
   expect((await save({ step: "destination", url: GOOGLE })).status).toBe(200);
   expect((await save({ step: "agreement", accepted: true }, dave)).status).toBe(409);
   expect((await save({ step: "agreement", accepted: true })).status).toBe(200);
-  expect((await save({ step: "preview", approved: true })).status).toBe(200);
+  expect((await save({ step: "preview", approved: true, wording: "2026-12-21" })).status).toBe(200);
   expect((await save({ step: "test", code: "482615" })).status).toBe(200);
   expect(await read(alice)).toMatchObject({ step: "pending", tested_at: expect.any(String) });
   const renewal = async (user: string) =>

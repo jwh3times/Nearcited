@@ -232,6 +232,31 @@ test("shares a completed transaction without changing the permanent Google code"
   await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
+test("skips the optional question with the same prominence as an answer", async ({ page }) => {
+  const { questionPage, PAGE_HEADERS } = await import("../../api/src/review-page");
+  const html = questionPage({
+    action_id: crypto.randomUUID(),
+    business: "Example Pizza",
+    form: FROM_GOOGLE,
+  });
+  await page.route("**/r/sample", (route) => route.fulfill({ headers: PAGE_HEADERS, body: html }));
+  await page.goto("/r/sample");
+  const skip = page.getByRole("button", { name: "Skip to the review" });
+  const style = (button: HTMLElement | SVGElement) => {
+    const { fontSize, fontWeight, color, backgroundColor, minHeight } = getComputedStyle(button);
+    return { fontSize, fontWeight, color, backgroundColor, minHeight };
+  };
+  await expect(skip).toBeVisible();
+  expect(await skip.evaluate(style)).toEqual(
+    await page.getByRole("button").first().evaluate(style),
+  );
+  const posted = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().endsWith("/r/sample"),
+  );
+  await skip.click();
+  expect((await posted).postData()).toBe("answer=skipped");
+});
+
 test("verifies a sample mailbox only after both declarations and supports cancellation", async ({
   page,
 }) => {

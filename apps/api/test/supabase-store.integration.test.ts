@@ -2554,7 +2554,12 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     await owner.merchantSetup(loc.id, { ...base, step: "contacts", ...contacts });
     await owner.merchantSetup(loc.id, { ...base, step: "destination", url: form });
     await owner.merchantSetup(loc.id, { ...base, step: "agreement", accepted: true });
-    await owner.merchantSetup(loc.id, { ...base, step: "preview", approved: true });
+    await owner.merchantSetup(loc.id, {
+      ...base,
+      step: "preview",
+      approved: true,
+      wording: "2026-12-21",
+    });
     await owner.merchantSetup(loc.id, { ...base, step: "test", code: "482615" });
     const links = await Promise.all(
       ["a", "b"].map(async (key) => ({
@@ -2607,7 +2612,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       bounces: true,
       checked_at: new Date().toISOString(),
     } as const;
-    expect(await worker.sampleReviewHandoff(approved.id, simulation)).toBe(false);
+    expect(await worker.sampleReviewHandoff(approved.id, simulation)).toBeNull();
     await expect(owner.sampleReviewHandoff(approved.id, simulation)).rejects.toThrow();
     if (!approved.due_at) throw new Error("Missing scheduled delivery time");
     const attempt = {
@@ -2619,7 +2624,9 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       worker.sampleReviewHandoff(approved.id, attempt),
       worker.sampleReviewHandoff(approved.id, attempt),
     ]);
-    expect(claims.sort()).toEqual([false, true]);
+    expect(claims.filter(Boolean)).toMatchObject([
+      { receipt: winner.proof.receipt, wording: "2026-12-21" },
+    ]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,
       outcome: "sample_unsent",
@@ -2638,7 +2645,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       worker.sampleReviewPlace(winner.id, { step: "cancel", receipt: winner.proof.receipt }),
     ]);
     expect(releases.filter(Boolean)).toHaveLength(1);
-    expect(await worker.sampleReviewHandoff(approved.id, secondAttempt)).toBe(false);
+    expect(await worker.sampleReviewHandoff(approved.id, secondAttempt)).toBeNull();
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
     expect(await worker.sampleReviewPlace(winner.id, { step: "available" })).toBe(false);
     expect(await worker.sampleReviewPlace(loser.id, { step: "available" })).toBe(true);

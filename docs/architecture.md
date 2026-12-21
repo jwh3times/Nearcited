@@ -2777,8 +2777,11 @@ Activation stays pending even after a successful test.
 
 `merchant_setups` records step timestamps by business review, owner and version.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
-For material agreement or preview changes, bump the version in the shared schema and a
+For material agreement changes, bump the version in the shared schema and a
 new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
+For material email edits, change `REVIEW_EMAIL_VERSION` and migrate the preview
+and sender checks together. Archive earlier approvals and resume at preview with
+the original agreement date. A stale preview cannot approve the new wording.
 Earlier receipts remain with the review until organization deletion.
 
 **Renewal.** `GET /api/locations/:locationId/merchant-renewal` reads the owner's
@@ -2889,6 +2892,13 @@ twelve-month duplicate checks. Daily cleanup removes that match independently of
 the evidence retention period. The action reports uncertainty as a failure and
 the consent lookup distinguishes unknown and accepted responses. Both hold a
 place for 24 hours. The simulation never contacts a provider or charges usage.
+
+The Worker calls `sample_review_message` to read the verified merchant details,
+Google destination and unsubscribe receipt in the handoff transaction. Only an
+accepted response adds a message to the in-memory test inbox. The owner preview
+uses the same template with inactive placeholders for the signed links. The
+Website tab shows aggregate answers separately from the recent checks naming
+the location before and since review requests were enabled.
 
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.

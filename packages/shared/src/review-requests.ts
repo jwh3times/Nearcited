@@ -4,6 +4,31 @@ import { asksForReviewLink, listingSite, reviewForm } from "./listings";
 import type { Listing, ReviewSite, SourceSummary } from "./schemas";
 import { listedSite } from "./source-kinds";
 
+export const REVIEW_SENDER = "reviews@nearcited.com";
+
+/** Shared by the owner preview and simulated inbox. Change REVIEW_EMAIL_VERSION
+ * and retire previous approvals whenever the message changes materially. */
+export function reviewInvitation(
+  merchant: { business: string; reply_email: string; postal_address: string },
+  links: { review: string; unsubscribe: string; privacy: string },
+) {
+  const name = merchant.business.replace(/[\r\n]+/g, " ").trim();
+  return {
+    from_name: name,
+    reply_to: merchant.reply_email,
+    subject: `Would you review ${name} on Google?`,
+    text: [
+      `You requested this email after your recent visit to ${name}.`,
+      "We welcome your honest feedback, positive or negative. Leaving a review is completely optional.",
+      `Leave a review: ${links.review}`,
+      `Nearcited sent this review solicitation on behalf of ${name}. Replies go directly to ${name}.`,
+      merchant.postal_address,
+      `Unsubscribe from review requests: ${links.unsubscribe}`,
+      `Privacy: ${links.privacy}`,
+    ].join("\n\n"),
+  };
+}
+
 /**
  * Review requests: the product asks a location's customers for a review by email, once, from the
  * receipts its owner copies to the location's receipt address (issue #146,

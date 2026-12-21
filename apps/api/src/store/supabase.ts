@@ -52,6 +52,7 @@ import {
   ReviewPlaceSchema,
   ReviewStopSchema,
   SampleHandoffSchema,
+  SampleInvitationSchema,
   ScanResultSchema,
   ScanSchema,
   SiteCheckSchema,
@@ -1522,12 +1523,12 @@ export function createSupabaseStore(
       return ReviewConsentSchema.nullable().parse(data);
     },
     async sampleReviewHandoff(action, simulation) {
-      const { data, error } = await db.rpc("sample_review_handoff", {
+      const { data, error } = await db.rpc("sample_review_message", {
         action,
         simulation: SampleHandoffSchema.parse(simulation),
       });
       if (error) fail("Simulate a review request", error);
-      return z.boolean().parse(data);
+      return SampleInvitationSchema.nullable().parse(data);
     },
     async sampleReviewPlace(link_token, change) {
       const { data, error } = await db.rpc("sample_review_place", {

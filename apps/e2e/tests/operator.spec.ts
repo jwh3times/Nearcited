@@ -131,6 +131,10 @@ test("reviews business evidence in the operator view and shows only status to th
   await expect(setup).toContainText("Unsubscribe from review requests");
   await expect(setup).toContainText("Verification email");
   await expect(setup).toContainText("Would you review");
+  await expect(setup).toContainText("reviews@nearcited.com");
+  await expect(setup).toContainText("honest feedback, positive or negative");
+  await expect(setup).toContainText("Privacy: ");
+  await expect(setup).not.toContainText("Stop all marketing");
   await expect(setup).toContainText("reply@example.com");
   await setup.getByRole("button", { name: "Approve previews" }).click();
   await expect(setup).toContainText("Enter 482615");
@@ -138,6 +142,9 @@ test("reviews business evidence in the operator view and shows only status to th
   await setup.getByRole("button", { name: "Run synthetic test" }).click();
   await expect(setup).toContainText("Activation pending");
   await expect(setup).toContainText("Nothing was sent.");
+  await setup.getByText("View the simulated inbox").click();
+  await expect(setup).toContainText("reviews@nearcited.com");
+  await expect(setup).toContainText("1 Example Road, Raleigh NC 27601");
   const requests = ownerPage.getByRole("region", { name: "Review requests", exact: true });
   await requests.getByRole("checkbox").check();
   await requests.getByRole("button", { name: "Approve the wording and turn on" }).click();

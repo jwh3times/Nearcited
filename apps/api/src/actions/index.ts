@@ -15,7 +15,9 @@ import {
   pageSlug,
   pageWords,
   promptOfRule,
+  REVIEW_SENDER,
   type Recommendation,
+  reviewInvitation,
   type SampleHandoff,
   sampleFoundAnswer,
   underWebsite,
@@ -35,6 +37,7 @@ import {
   WordPressRefused,
   writePageContent,
 } from "../connections/wordpress";
+import { reviewRequestPayload } from "../email/review-request";
 import type { NewAction, Store } from "../store/types";
 import { type Asking, currentWording, merchantPrerequisitesCurrent } from "./review-requests";
 
@@ -63,7 +66,11 @@ export interface ActionDeps {
   /** What review requests need: the keys, the app's address and the sender. */
   asking?: Asking;
   /** Synthetic exercises only. No deployed entry point supplies this. */
-  sampleHandoff?: SampleHandoff;
+  sampleHandoff?: SampleHandoff & {
+    inbox: ReturnType<typeof reviewRequestPayload>[];
+    keys: Asking["keys"];
+    origin: string;
+  };
   /** The present moment, which a test sets. */
   now?: Date;
 }
@@ -708,7 +715,26 @@ export async function carryOutAction(
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
   if (sampleHandoff && action.kind === "review_request") {
-    if (!(await store.sampleReviewHandoff(actionId, sampleHandoff))) return "busy";
+    const { inbox, keys, origin, ...script } = sampleHandoff;
+    const invitation = await store.sampleReviewHandoff(actionId, script);
+    if (!invitation) return "busy";
+    if (script.response === "accepted") {
+      const { business, form, receipt } = invitation;
+      const found = await keys.foundToken({ action_id: actionId, business, form });
+      const stop = await keys.choiceToken(receipt);
+      inbox.push(
+        reviewRequestPayload(REVIEW_SENDER, {
+          ...reviewInvitation(invitation, {
+            review: `${origin}/r/${found}`,
+            unsubscribe: `${origin}/opt-out/${stop}`,
+            privacy: `${origin}/privacy`,
+          }),
+          to: "customer@example.com",
+          key: `review-request/${actionId}`,
+          unsubscribe: `${origin}/api/opt-out/${stop}`,
+        }),
+      );
+    }
     if (sampleHandoff.response === "temporary" && sampleHandoff.attempt < MOST_ATTEMPTS)
       return "again";
     return sampleHandoff.response === "accepted" ? "done" : "failed";
