@@ -2885,8 +2885,10 @@ closes the window at 10:15 even if a queue message was issued earlier.
 The action ID identifies a simulated delivery. Each attempt number works once. Only
 a temporary rejection permits another attempt, up to three total. An accepted or
 uncertain response records a business-specific match on the restricted consent for
-twelve-month duplicate checks. Uncertainty is reported as failure. The simulation
-never contacts a provider or charges usage.
+twelve-month duplicate checks. Daily cleanup removes that match independently of
+the evidence retention period. The action reports uncertainty as a failure and
+the consent lookup distinguishes unknown and accepted responses. Both hold a
+place for 24 hours. The simulation never contacts a provider or charges usage.
 
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.

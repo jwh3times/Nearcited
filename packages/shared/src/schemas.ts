@@ -391,7 +391,15 @@ export const ReviewConsentSchema = z.strictObject({
   nc_resident: z.literal(true),
   verified_at: z.iso.datetime({ offset: true }),
   withdrawn_at: z.iso.datetime({ offset: true }).nullable(),
-  outcome: z.enum(["sample_unsent", "cancel", "decline", "expire", "fail"]),
+  outcome: z.enum([
+    "sample_unsent",
+    "sample_accepted",
+    "sample_unknown",
+    "cancel",
+    "decline",
+    "expire",
+    "fail",
+  ]),
   expires_at: z.iso.datetime({ offset: true }),
 });
 export type ReviewConsent = z.infer<typeof ReviewConsentSchema>;

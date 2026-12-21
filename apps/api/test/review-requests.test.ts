@@ -8,7 +8,7 @@ import {
   TrackedQuerySchema,
 } from "@nearcited/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { carryOutAction } from "../src/actions";
+import { consumeAction } from "../src/actions";
 import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
@@ -173,34 +173,49 @@ it("limits simulated handoffs to the original local morning across clock changes
         consent_version: "2026-12-18",
       }),
     ).toBe(true);
-    expect(await owner.approveReviewRequests(location.id)).toBe(1);
+    expect(await memoryStore(db, bob).approveReviewRequests(location.id)).toBe(1);
     const id = db.actions[0]?.id ?? "";
+    const retries: (number | undefined)[] = [];
+    let acknowledged = 0;
     const deliver = (attempt: number, response: "temporary" | "accepted" = "accepted") =>
-      carryOutAction(id, {
-        store: worker(),
-        key: null,
-        now: new Date(db.now ?? ""),
-        sampleHandoff: {
-          activated: true,
-          sender: true,
-          unsubscribe: true,
-          complaints: true,
-          bounces: true,
-          attempt,
-          response,
-          checked_at: db.now ?? "",
+      consumeAction(
+        { action_id: id, step: "carry_out" },
+        {
+          ack: () => {
+            acknowledged++;
+          },
+          retry: (options) => retries.push(options?.delaySeconds),
         },
-      });
+        {
+          store: worker(),
+          key: null,
+          now: new Date(db.now ?? ""),
+          sampleHandoff: {
+            activated: true,
+            sender: true,
+            unsubscribe: true,
+            complaints: true,
+            bounces: true,
+            attempt,
+            response,
+            checked_at: db.now ?? "",
+          },
+        },
+      );
     expect(await deliver(1)).toBe("not_yet");
     db.now = morning + "00:00.000Z";
     expect(await deliver(1, "temporary")).toBe("again");
     expect(await deliver(1)).toBe("busy");
+    expect(retries).toEqual([600]);
+    expect(acknowledged).toBe(2);
     if (day.endsWith("13")) {
       db.now = morning + "14:59.999Z";
       const results = await Promise.all([deliver(2), deliver(2)]);
       expect(results.filter((r) => r === "done")).toHaveLength(1);
       expect(await deliver(3)).toBe("not_approved");
     } else {
+      expect(await owner.removeMember(location.organization_id, bob)).toBe(true);
+      expect(await deliver(2)).toBe("busy");
       db.now = morning + "15:00.000Z";
       expect(await deliver(2)).toBe("busy");
       expect(await worker().getAction(id)).toMatchObject({

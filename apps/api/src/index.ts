@@ -22,8 +22,8 @@ import {
   strongerAssistants,
 } from "@nearcited/shared";
 import {
-  carryOutAction,
   connectionToPublishWith,
+  consumeAction,
   proposeAfterSync,
   requeueStalledActions,
 } from "./actions";
@@ -381,25 +381,19 @@ export default {
       if (action.success) {
         const what = `Action ${action.data.action_id}`;
         try {
-          const outcome = await carryOutAction(action.data.action_id, {
-            store,
-            key: await sealingKey(env.CONNECTIONS_KEY),
-            outside: { localOrigin: env.WORDPRESS_LOCAL_ORIGIN ?? null },
-            hosting: hostingOf(env),
-            asking: await reviewRequestsOf(env),
-          });
+          const outcome = await consumeAction(
+            action.data,
+            message,
+            {
+              store,
+              key: await sealingKey(env.CONNECTIONS_KEY),
+              outside: { localOrigin: env.WORDPRESS_LOCAL_ORIGIN ?? null },
+              hosting: hostingOf(env),
+              asking: await reviewRequestsOf(env),
+            },
+            (connection_id) => env.SCAN_QUEUE.send({ connection_id, step: "sync" }),
+          );
           console.log(`${what}: ${outcome}`);
-          // The thing had changed since the member was shown it. Reading the account again now
-          // proposes a fresh action against what is there, without waiting for the daily run.
-          if (outcome === "out_of_date") {
-            const kept = await store.getAction(action.data.action_id);
-            if (kept?.connection_id) {
-              await env.SCAN_QUEUE.send({ connection_id: kept.connection_id, step: "sync" });
-            }
-          }
-          // A try that did not work is made again in ten minutes, three times in all.
-          if (outcome === "again") message.retry({ delaySeconds: 600 });
-          else message.ack();
         } catch (error) {
           console.error(`${what} failed, will retry`, error);
           message.retry();

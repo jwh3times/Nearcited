@@ -539,6 +539,13 @@ describe("review requests", () => {
       ).toEqual([{ release_reason: "fail" }]);
       await db.exec("rollback to retry");
       expect(await handoff(2, "unknown")).toEqual([{ sent: true }]);
+      const outcome = () =>
+        rows("select public.review_consent($1,$2)->>'outcome' as outcome from (select 1) x", [
+          link?.token,
+          proof.address_key,
+        ]);
+      expect(await outcome()).toEqual([{ outcome: "sample_unknown" }]);
+      expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
       expect(await handoff(3)).toEqual([{ sent: false }]);
       expect(
         await rows("select status from public.actions where id=$1", [initialAction?.id]),
@@ -586,8 +593,24 @@ describe("review requests", () => {
       );
       expect(second?.action_id).toBeTruthy();
       expect(await handoff(2)).toEqual([{ sent: true }]);
+      expect(await outcome()).toEqual([{ outcome: "sample_accepted" }]);
+      await advance(901);
+      expect(await capacity(owner)).toEqual([{ remaining: "9" }]);
+      await advance(899);
       expect(await handoff(1, "accepted", {}, second?.action_id)).toEqual([{ sent: false }]);
       expect(await handoff(3)).toEqual([{ sent: false }]);
+      await db.query(
+        "update public.review_consents set sample_at=now()-interval '12 months' where invitation=$1",
+        [link?.token],
+      );
+      await rows("select public.drop_spent_contacts()");
+      expect(
+        await rows(
+          "select sample_match is null as forgotten from public.review_consents where invitation=$1",
+          [link?.token],
+        ),
+      ).toEqual([{ forgotten: true }]);
+      expect(await outcome()).toEqual([{ outcome: "sample_accepted" }]);
     } finally {
       await db.exec("rollback");
     }

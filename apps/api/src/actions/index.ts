@@ -660,6 +660,23 @@ export type CarriedOut =
 export const actionText = (action: Pick<Action, "approved_text" | "proposed_text">) =>
   action.approved_text ?? action.proposed_text;
 
+/** Handle one validated queue delivery. A replay cannot supply provider settings. */
+export async function consumeAction(
+  { action_id }: ActionMessage,
+  message: Pick<Message, "ack" | "retry">,
+  deps: ActionDeps,
+  sync?: (connection: string) => Promise<unknown>,
+) {
+  const outcome = await carryOutAction(action_id, deps);
+  if (outcome === "out_of_date" && sync) {
+    const kept = await deps.store.getAction(action_id);
+    if (kept?.connection_id) await sync(kept.connection_id);
+  }
+  if (outcome === "again") message.retry({ delaySeconds: 600 });
+  else message.ack();
+  return outcome;
+}
+
 /**
  * Carries out one approved action, once.
  *

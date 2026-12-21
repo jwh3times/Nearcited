@@ -267,6 +267,7 @@ export interface MemoryDb {
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
     actionId?: string;
+    approver?: string;
     handoff?: { business: string; fingerprint: string; at: string };
     reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
@@ -710,7 +711,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     );
   };
   const releaseReview = (r: Link, reason: "decline" | "expire" | "fail" | "cancel") => {
-    if (!r.reservation || r.reservation.released) return;
+    if (!r.reservation || r.reservation.released || r.handoff) return;
     r.reservation.released = reason;
     const record = db.reviewConsents.get(r.token)?.record;
     if (record) {
@@ -751,7 +752,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return slot &&
         !slot.released &&
         slot.scheduled_at.startsWith(month) &&
-        holdActive(slot.scheduled_at) &&
+        (r.handoff
+          ? Date.parse(nowIso()) < Date.parse(r.handoff.at) + 86400000
+          : holdActive(slot.scheduled_at)) &&
         db.locations.some((l) => l.id === r.locationId && l.organization_id === org.id)
         ? [slot]
         : [];
@@ -1353,6 +1356,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         !action.approved_at ||
         Date.parse(action.approved_at) >= start ||
         action.not_before !== slot.scheduled_at ||
+        (!action.approved_under &&
+          !db.memberships.some(
+            (m) => m.organization_id === org.id && m.user_id === link.approver,
+          )) ||
         (action.approved_under &&
           (!org.allowances.standing_permission ||
             action.always_asks ||
@@ -1379,6 +1386,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       action.attempts++;
       if (simulation.response === "accepted" || simulation.response === "unknown") {
         link.handoff = { business: choice.business, fingerprint: choice.fingerprint, at: now };
+        consent.outcome = simulation.response === "accepted" ? "sample_accepted" : "sample_unknown";
       }
       if (simulation.response === "accepted") {
         Object.assign(action, { status: "done", done_at: now });
@@ -2270,6 +2278,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (Date.parse(a.lapses_at) <= Date.parse(nowIso())) releaseReview(r, "expire");
         else if (!eligible) releaseReview(r, "fail");
         else {
+          r.approver = userId;
           Object.assign(a, {
             status: "approved",
             approved_by_email: db.emails.get(userId) ?? null,
@@ -3754,6 +3763,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
 
     async dropSpentContacts() {
+      for (const link of db.reviewLinks) {
+        if (link.handoff && link.handoff.at <= twelveMonthsBefore(nowIso())) delete link.handoff;
+      }
       for (const [token, { record }] of db.reviewConsents)
         if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
       const now = Date.parse(db.now ?? timestamp());
