@@ -65,7 +65,7 @@ test("excludes a duplicate and approves all remaining verified requests at a loc
     { step: "contacts", ...contacts },
     { step: "destination", url },
     { step: "agreement", accepted: true },
-    { step: "preview", approved: true },
+    { step: "preview", approved: true, wording: "2026-12-21" },
     { step: "test", code: "482615" },
   ])
     await api(account, "PUT", setup, { review_id, version, ...change });
