@@ -6,6 +6,7 @@ import {
   type OptOutAnswer,
   type PlanAssistant,
   type Rates,
+  type ReviewStop,
   toPublicAudit,
   type VisitSent,
   VisitSentSchema,
@@ -249,15 +250,36 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     return c.json({ received: true });
   });
 
-  // A customer opting out of a business's review requests, from the link in one (the page posts
-  // here) or its one-click unsubscribe, which a mail client posts to with no cookie. No sign-in:
-  // the link's own signature is the say-so. It is checked, the worker is queued to record it, and
-  // nothing is read, so the answer is the same for every address, on file or not.
+  // Wait for the restricted write before acknowledging a signed report or link.
+  const persist = async (env: Env, message: ReviewStop) => {
+    if (env.REVIEW_STOP_KEY) {
+      try {
+        await publicStoreFor(env).recordReviewStop(env.REVIEW_STOP_KEY, message);
+        return;
+      } catch {
+        // Never echo the capability, report or fingerprint.
+      }
+    }
+    throw new ApiError(503, "stop_unavailable", "Please try again.");
+  };
+  app.post("/opt-out/:token/cancel", async (c) => {
+    const keys = await askingKeys(c.env.CONNECTIONS_KEY, c.env.REVIEW_LINK_KEYS?.split(","));
+    const choice = await keys?.readChoiceToken(c.req.param("token"));
+    if (!choice) throw new ApiError(404, "not_found", "This link does not work.");
+    await persist(c.env, { choice, scope: "cancel" });
+    c.header("Cache-Control", "no-store");
+    return c.body(null, 204);
+  });
   app.post("/opt-out/:token", async (c) => {
-    const keys = await askingKeys(c.env.CONNECTIONS_KEY);
-    const carried = keys ? await keys.readOptOutToken(c.req.param("token")) : null;
-    if (!carried) throw new ApiError(404, "not_found", "This link does not work.");
-    await c.env.SCAN_QUEUE.send({ opt_out: carried });
+    const keys = await askingKeys(c.env.CONNECTIONS_KEY, c.env.REVIEW_LINK_KEYS?.split(","));
+    const token = c.req.param("token");
+    const choice = await keys?.readChoiceToken(token);
+    if (choice) await persist(c.env, { choice, scope: "business" });
+    else {
+      const carried = await keys?.readOptOutToken(token);
+      if (!carried) throw new ApiError(404, "not_found", "This link does not work.");
+      await persist(c.env, { opt_out: carried });
+    }
     c.header("Cache-Control", "no-store");
     return c.json({ opted_out: true } satisfies OptOutAnswer);
   });
@@ -270,7 +292,7 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
 
   // The email provider reporting a hard bounce or a complaint about a review request. No
   // sign-in: the signature is what says it came from the provider. It is checked, each address is
-  // made its keyed fingerprint, the worker is queued to record it, and nothing is read.
+  // made its keyed fingerprint and the stop recorded before answering.
   app.post("/resend/webhook", async (c) => {
     const secret = c.env.RESEND_WEBHOOK_SECRET;
     const keys = await askingKeys(c.env.CONNECTIONS_KEY);
@@ -299,7 +321,7 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     if (report) {
       for (const address of report.addresses) {
         const fingerprint = await keys.fingerprint(address);
-        await c.env.SCAN_QUEUE.send({ stopped: { fingerprint, reason: report.reason } });
+        await persist(c.env, { stopped: { fingerprint, reason: report.reason } });
       }
     }
     return c.json({ received: true });

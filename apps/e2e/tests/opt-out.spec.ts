@@ -3,6 +3,23 @@ import { expect, test } from "@playwright/test";
 /** A link no review request ever carried. */
 const MADE_UP = "/opt-out/made-up-token-that-no-email-carried";
 
+test("opens the verification link without withdrawing and cancels just one request on confirmation", async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  await page.route("**/api/opt-out/**", (route) => {
+    posts.push(route.request().method() + " " + new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/opt-out/v2.sample");
+  await expect(page.getByRole("button", { name: "Stop these emails" })).toBeVisible();
+  await expect(page.getByText(/already accepted/)).toBeVisible();
+  expect(posts).toEqual([]);
+  await page.getByRole("button", { name: "Cancel this request" }).click();
+  await expect(page.getByRole("heading", { name: "Cancellation recorded" })).toBeVisible();
+  expect(posts).toEqual(["POST /api/opt-out/v2.sample/cancel"]);
+});
+
 test("asks once before stopping review requests, and says when the link does not work", async ({
   page,
 }) => {

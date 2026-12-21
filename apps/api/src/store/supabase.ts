@@ -50,6 +50,7 @@ import {
   ReviewChoiceSchema,
   ReviewConsentSchema,
   ReviewPlaceSchema,
+  ReviewStopSchema,
   ScanResultSchema,
   ScanSchema,
   SiteCheckSchema,
@@ -1149,6 +1150,14 @@ export function createSupabaseStore(
     async markAsked(actionId, fingerprint) {
       const { error } = await db.rpc("mark_asked", { action: actionId, fingerprint });
       if (error) fail("Record that a review request asked its address", error);
+    },
+
+    async recordReviewStop(capability, message) {
+      const { error } = await db.rpc("record_review_stop", {
+        capability,
+        message: ReviewStopSchema.parse(message),
+      });
+      if (error) throw new Error("Could not save the review stop");
     },
 
     async optOutAddress(organizationId, fingerprint) {
