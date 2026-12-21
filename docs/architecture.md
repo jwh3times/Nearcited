@@ -1994,8 +1994,9 @@ A decision about what the product may change on a business's site is in
   which checks the Standard Webhooks signature against `RESEND_WEBHOOK_SECRET`, with a timestamp
   within five minutes, before it parses anything. Only an email tagged `kind=review_request`
   counts: `email.bounced` with a `Permanent` bounce stops its recipients as `bounce`, and
-  `email.complained` as `complaint`; a soft bounce and every other event are answered 200 and
-  ignored, and a soft bounce is never tried again. The route turns each recipient address into its
+  `email.complained` as `complaint`. A soft bounce is ignored and never retried. Signed events
+  with a delivery tag and provider ID can also reconcile a simulated invitation.
+  Only for a stop does the route turn each recipient address into its
   keyed fingerprint and keeps and logs no address. Both routes use the anonymous Store
   and the write-only `record_review_stop()`. It checks `REVIEW_STOP_KEY` against the separately
   provisioned digest in `review_stop_config`. Only the database owner provisions this single
@@ -2895,9 +2896,23 @@ The action ID identifies a simulated delivery. Each attempt number works once. O
 a temporary rejection permits another attempt, up to three total. An accepted or
 uncertain response records a business-specific match on the restricted consent for
 twelve-month duplicate checks. Daily cleanup removes that match independently of
-the evidence retention period. The action reports uncertainty as a failure and
-the consent lookup distinguishes unknown and accepted responses. Both hold a
-place for 24 hours. The simulation never contacts a provider or charges usage.
+the evidence retention period. The simulated sender discards the mailbox after
+a terminal handoff or lost response. It never contacts a provider.
+
+The signed webhook matches the delivery tag to the action ID and the provider's
+message ID to the restricted link. A lost response can acquire that binding from
+the first report. `email.sent` records provider acceptance. Only `email.delivered`
+confirmed before the 24-hour deadline consumes one unit in the scheduled UTC
+month. The organization lock serializes duplicate reports with other claims.
+Permanent bounces and `email.failed` release capacity without usage. Unresolved
+reservations expire at the deadline even between sweeps. Late delivery changes
+the history and consent evidence only. No report causes a resend.
+
+Action history shows the simulated outcome separately from handoff status.
+The version 1 account export retains its existing action columns.
+The scheduled Worker calls `settle_sample_reviews()` and logs an aggregate warning
+when an organization has at least two uncertain handoffs or recently expired
+reservations. An expiry remains in that count for another 24 hours.
 
 The Worker calls `sample_review_message` to read the verified merchant details,
 Google destination and unsubscribe receipt in the handoff transaction. Only an
@@ -3231,8 +3246,9 @@ drop it.
   or not.
   Every paid plan includes `drafts` and `visits`, Pro and Enterprise include `wordpress`,
   `hosted_pages` and `standing_permission`, no plan includes `fetches` or `review_requests` until
-  the operator puts it on one, and the free plan includes none. A review request takes from
-  `review_requests` when it is carried out. A test organization is
+  the operator puts it on one, and the free plan includes none. A verified sample invitation
+  uses one `review_requests` unit only on timely confirmation of delivery. Legacy receipt
+  simulations take a unit when carried out. A test organization is
   given every kind, so its drafts are counted and its visits and WordPress connection are included,
   but it is refused an answer subdomain, whose pages would go out under a real domain, and is
   offered no Cloudflare or Google Analytics connection, its fetches and sessions being made up. The

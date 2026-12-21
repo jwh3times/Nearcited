@@ -3566,7 +3566,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           return;
         sent.provider = provider_id;
         const expired = Date.parse(nowIso()) >= Date.parse(sent.at) + 86400000;
-        action.review_delivery = expired ? (event === "delivered" ? "late" : "expired") : event;
+        action.review_delivery =
+          expired && event !== "failed" ? (event === "delivered" ? "late" : "expired") : event;
         const evidence = db.reviewConsents.get(link.token);
         if (evidence) evidence.record.outcome = `sample_${action.review_delivery}`;
         if (action.review_delivery === "delivered") {

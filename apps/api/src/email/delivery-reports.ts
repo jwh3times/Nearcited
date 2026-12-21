@@ -104,10 +104,9 @@ export async function readDeliveryReport(
   }
   const { data } = report;
   if (data.tags?.[REVIEW_REQUEST_TAG.name] !== REVIEW_REQUEST_TAG.value) return null;
-  const addresses = data.to.map(addressOf).filter((address) => address.includes("@"));
-  if (addresses.length === 0) return null;
   const hard = report.type === "email.bounced" && data.bounce?.type === "Permanent";
   const reason = report.type === "email.complained" ? "complaint" : hard ? "bounce" : undefined;
+  const addresses = reason ? data.to.map(addressOf).filter((address) => address.includes("@")) : [];
   const event =
     report.type === "email.sent"
       ? "accepted"

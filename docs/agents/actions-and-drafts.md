@@ -16,7 +16,10 @@ here, and these bind as its own do: read this file before changing anything in t
   both, and mark an action told only when the email went, for a test organization, or on sample
   data with no email to send with. A kind of action has a row in `action_kind_terms`: the
   allowance it takes from, how many days what it replaced may be kept, and whether it can be taken
-  back. `claim_action()` takes from the month and `finish_action()` gives it back when the thing
+  back. For verified sample invitations, [ADR 0039](../adr/0039-deploying-review-requests-does-not-enable-delivery.md)
+  reserves a place at verification. Only `reconcile_sample_delivery()` converts that reservation
+  to usage, once in the scheduled UTC month on timely confirmation from the recipient server.
+  For other actions, `claim_action()` takes from the month and `finish_action()` gives it back when the thing
   was not done and marks the task the action did: take from or give back to the month nowhere
   else (a proposal may read what is spoken for, as `propose_review_request()` does), and add no
   path by which a member clears a task an action marked, but taking that action back. What an action read from outside is kept in `seen` and nowhere else, so

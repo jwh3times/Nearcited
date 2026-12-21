@@ -156,6 +156,7 @@ async function sampleMerchant() {
 it("limits simulated handoffs to the original local morning across clock changes", async () => {
   for (const [day, morning] of [
     ["2027-03-13", "2027-03-14T14:"],
+    ["2027-04-10", "2027-04-11T14:"],
     ["2027-11-06", "2027-11-07T15:"],
   ] as const) {
     db = createMemoryDb();
@@ -219,10 +220,11 @@ it("limits simulated handoffs to the original local morning across clock changes
           retry: (options) => retries.push(options?.delaySeconds),
         },
         {
-          store: worker(),
+          store: dispatch,
           key: null,
           now: new Date(db.now ?? ""),
           sampleHandoff: {
+            receiptId: receipt,
             provider_id,
             mailboxes,
             inbox,
@@ -239,6 +241,7 @@ it("limits simulated handoffs to the original local morning across clock changes
           },
         },
       );
+    const dispatch = worker();
     expect(await deliver(1)).toBe("not_yet");
     db.now = morning + "00:00.000Z";
     expect(await deliver(1, "temporary")).toBe("again");
@@ -246,7 +249,18 @@ it("limits simulated handoffs to the original local morning across clock changes
     expect(retries).toEqual([600]);
     expect(inbox).toHaveLength(0);
     expect(acknowledged).toBe(2);
-    if (day.endsWith("13")) {
+    if (day.endsWith("10")) {
+      const handoff = dispatch.sampleReviewHandoff.bind(dispatch);
+      dispatch.sampleReviewHandoff = async (action, script) => {
+        const result = await handoff(action, script);
+        if (result) throw new Error("Lost response");
+        return result;
+      };
+      await expect(deliver(2)).rejects.toThrow("Lost response");
+      expect(await deliver(2)).toBe("not_approved");
+      expect(mailboxes.has(receipt)).toBe(false);
+      expect(inbox).toHaveLength(0);
+    } else if (day.endsWith("13")) {
       db.now = morning + "14:59.999Z";
       const results = await Promise.all([deliver(2), deliver(2)]);
       expect(results.filter((r) => r === "done")).toHaveLength(1);
@@ -260,7 +274,7 @@ it("limits simulated handoffs to the original local morning across clock changes
       const event = async (type: string, valid = true, email_id = provider_id) => {
         const body = JSON.stringify({
           type,
-          data: { email_id, to: [address], tags: { kind: "review_request", delivery: id } },
+          data: { email_id, tags: { kind: "review_request", delivery: id } },
         });
         const headers = await signed(valid ? body : body + " ");
         return (await app.request("/api/resend/webhook", { method: "POST", headers, body }, env))

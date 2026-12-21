@@ -67,7 +67,10 @@ export function actionState(action: Action, day: (iso: string) => string): strin
       expired: "Delivery unconfirmed after 24 hours. No unit used.",
       late: "Confirmed late. No unit used.",
     }[action.review_delivery];
-    return `Simulation only. ${outcome}`;
+    const who = action.approved_under
+      ? `under standing permission from ${action.approved_under_by_email ?? "someone who has left"}`
+      : `by ${action.approved_by_email ?? "someone who has left"}`;
+    return `Simulation only. ${outcome} Approved ${who}${action.approved_at ? ` on ${day(action.approved_at)}` : ""}.`;
   }
   if (isInvitation(action) && action.status === "lapsed")
     return "The request expired or was no longer eligible. Nothing was sent.";

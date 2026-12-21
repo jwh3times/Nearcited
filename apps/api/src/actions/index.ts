@@ -70,6 +70,8 @@ export interface ActionDeps {
     inbox: ReturnType<typeof reviewRequestPayload>[];
     /** Synthetic verification outbox indexed by its receipt. */
     mailboxes: Map<string, string>;
+    /** The verification receipt to forget even when the handoff response is lost. */
+    receiptId: string;
     keys: Asking["keys"];
     origin: string;
   };
@@ -717,8 +719,11 @@ export async function carryOutAction(
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
   if (sampleHandoff && action.kind === "review_request") {
-    const { inbox, mailboxes, keys, origin, ...script } = sampleHandoff;
-    const invitation = await store.sampleReviewHandoff(actionId, script);
+    const { inbox, mailboxes, receiptId, keys, origin, ...script } = sampleHandoff;
+    const invitation = await store.sampleReviewHandoff(actionId, script).catch((error) => {
+      mailboxes.delete(receiptId);
+      throw error;
+    });
     if (!invitation) return "busy";
     const to = mailboxes.get(invitation.receipt);
     // Only an eligible temporary retry needs the synthetic address again.

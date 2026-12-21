@@ -38,6 +38,9 @@ these bind as its own do: read this file before changing anything in this area.
   to the verified identity. Only legacy links use the whole organization. A GET never changes
   a choice. The webhook
   reads a recipient's address only to fingerprint it, and keeps and logs none.
+  Reconcile signed delivery events through that same write-only capability using the
+  action and provider message IDs. A delivery report needs no address. Only test
+  organizations with a recorded synthetic handoff qualify. A report never queues a retry.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

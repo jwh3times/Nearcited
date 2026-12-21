@@ -589,6 +589,10 @@ describe("review requests", () => {
       await advance(86400);
       expect(await as("service_role", null, sweep)).toEqual([{ alerts: 0 }]);
       expect(await usage()).toEqual([{ review_delivery: "expired", units: 0 }]);
+      await db.exec("savepoint after_deadline");
+      await delivery("failed");
+      expect(await usage()).toEqual([{ review_delivery: "failed", units: 0 }]);
+      await db.exec("rollback to after_deadline");
       await delivery("delivered");
       await delivery("accepted");
       expect(await usage()).toEqual([{ review_delivery: "late", units: 0 }]);
