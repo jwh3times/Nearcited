@@ -658,6 +658,23 @@ beforeEach(() => {
   } as unknown as Env;
 });
 
+it("counts a mention sampled exactly when review requests start in the since period", async () => {
+  const { location } = await withLocation();
+  await scanThatCited(location.id, [["google.com"]], true);
+  const [result] = (await worker().listRecentResults(location.id, 1, true)).flat();
+  if (!result) throw new Error("Missing sample result");
+  db.now = result.sampled_at;
+  const settings = ReviewRequestSettingsSchema.parse(
+    await (await turnOn(alice, location.id)).json(),
+  );
+  expect(settings.turned_on_at).toBe(result.sampled_at);
+
+  const report = await call(alice, "GET", `/locations/${location.id}/found-answers`);
+  expect(await report.json()).toMatchObject({
+    mentions: { before: { named: 0, checks: 0 }, since: { named: 1, checks: 1 } },
+  });
+});
+
 it("separates mentions before and since requests started from customer answers", async () => {
   const { location } = await withLocation();
   await scanThatCited(location.id, [["google.com"]]);
