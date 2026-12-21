@@ -16,6 +16,7 @@ import {
   pageWords,
   promptOfRule,
   type Recommendation,
+  type SampleHandoff,
   sampleFoundAnswer,
   underWebsite,
   withDetails,
@@ -61,6 +62,8 @@ export interface ActionDeps {
   queue?: Pick<Queue<ActionMessage>, "send">;
   /** What review requests need: the keys, the app's address and the sender. */
   asking?: Asking;
+  /** Synthetic exercises only. No deployed entry point supplies this. */
+  sampleHandoff?: SampleHandoff;
   /** The present moment, which a test sets. */
   now?: Date;
 }
@@ -657,6 +660,23 @@ export type CarriedOut =
 export const actionText = (action: Pick<Action, "approved_text" | "proposed_text">) =>
   action.approved_text ?? action.proposed_text;
 
+/** Handle one validated queue delivery. A replay cannot supply provider settings. */
+export async function consumeAction(
+  { action_id }: ActionMessage,
+  message: Pick<Message, "ack" | "retry">,
+  deps: ActionDeps,
+  sync?: (connection: string) => Promise<unknown>,
+) {
+  const outcome = await carryOutAction(action_id, deps);
+  if (outcome === "out_of_date" && sync) {
+    const kept = await deps.store.getAction(action_id);
+    if (kept?.connection_id) await sync(kept.connection_id);
+  }
+  if (outcome === "again") message.retry({ delaySeconds: 600 });
+  else message.ack();
+  return outcome;
+}
+
 /**
  * Carries out one approved action, once.
  *
@@ -677,7 +697,7 @@ export const actionText = (action: Pick<Action, "approved_text" | "proposed_text
  */
 export async function carryOutAction(
   actionId: string,
-  { store, key, outside = {}, hosting, asking, now = new Date() }: ActionDeps,
+  { store, key, outside = {}, hosting, asking, sampleHandoff, now = new Date() }: ActionDeps,
 ): Promise<CarriedOut> {
   const action = await store.getAction(actionId);
   if (action?.status !== "approved") return "not_approved";
@@ -687,6 +707,12 @@ export async function carryOutAction(
   // something that was. The action stays approved, and the schedule asks again.
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
+  if (sampleHandoff && action.kind === "review_request") {
+    if (!(await store.sampleReviewHandoff(actionId, sampleHandoff))) return "busy";
+    if (sampleHandoff.response === "temporary" && sampleHandoff.attempt < MOST_ATTEMPTS)
+      return "again";
+    return sampleHandoff.response === "accepted" ? "done" : "failed";
+  }
   const attempt = await store.claimAction(actionId);
   if (attempt === 0) {
     // Nobody else is on it if the month had no room for it: it was failed as it was taken. Nor

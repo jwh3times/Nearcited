@@ -51,6 +51,7 @@ import {
   ReviewConsentSchema,
   ReviewPlaceSchema,
   ReviewStopSchema,
+  SampleHandoffSchema,
   ScanResultSchema,
   ScanSchema,
   SiteCheckSchema,
@@ -1519,6 +1520,14 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("review_consent", { link_token, fingerprint });
       if (error) fail("Read a review consent", error);
       return ReviewConsentSchema.nullable().parse(data);
+    },
+    async sampleReviewHandoff(action, simulation) {
+      const { data, error } = await db.rpc("sample_review_handoff", {
+        action,
+        simulation: SampleHandoffSchema.parse(simulation),
+      });
+      if (error) fail("Simulate a review request", error);
+      return z.boolean().parse(data);
     },
     async sampleReviewPlace(link_token, change) {
       const { data, error } = await db.rpc("sample_review_place", {

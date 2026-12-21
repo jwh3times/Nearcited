@@ -366,6 +366,18 @@ export const ReviewPlaceSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.enum(["decline", "expire", "fail"]) }),
 ]);
 export type ReviewPlace = z.infer<typeof ReviewPlaceSchema>;
+/** A synthetic provider script supplied only by a Worker test. */
+export const SampleHandoffSchema = z.strictObject({
+  attempt: z.number().int().min(1).max(3),
+  checked_at: z.iso.datetime(),
+  activated: z.boolean(),
+  sender: z.boolean(),
+  unsubscribe: z.boolean(),
+  complaints: z.boolean(),
+  bounces: z.boolean(),
+  response: z.enum(["accepted", "temporary", "failed", "unknown"]),
+});
+export type SampleHandoff = z.infer<typeof SampleHandoffSchema>;
 /** Worker-only, scoped to a single supplied invitation and mailbox. */
 export const ReviewConsentSchema = z.strictObject({
   invitation: Id,
@@ -379,7 +391,15 @@ export const ReviewConsentSchema = z.strictObject({
   nc_resident: z.literal(true),
   verified_at: z.iso.datetime({ offset: true }),
   withdrawn_at: z.iso.datetime({ offset: true }).nullable(),
-  outcome: z.enum(["sample_unsent", "cancel", "decline", "expire", "fail"]),
+  outcome: z.enum([
+    "sample_unsent",
+    "sample_accepted",
+    "sample_unknown",
+    "cancel",
+    "decline",
+    "expire",
+    "fail",
+  ]),
   expires_at: z.iso.datetime({ offset: true }),
 });
 export type ReviewConsent = z.infer<typeof ReviewConsentSchema>;
