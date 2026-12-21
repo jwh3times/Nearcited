@@ -14,6 +14,12 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.0.1] - 2026-12-21
+
+### Changed
+
+- Take the latest shared skills and scripts from `jwh3times/skills` (#520)
+
 ## [4.0.0] - 2026-12-20
 
 ### Added
@@ -1690,7 +1696,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.0.1...HEAD
+[4.0.1]: https://github.com/jwh3times/Nearcited/compare/v4.0.0...v4.0.1
 [4.0.0]: https://github.com/jwh3times/Nearcited/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/jwh3times/Nearcited/compare/v3.1.2...v3.2.0
 [3.1.2]: https://github.com/jwh3times/Nearcited/compare/v3.1.1...v3.1.2
