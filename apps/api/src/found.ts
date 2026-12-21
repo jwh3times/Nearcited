@@ -1,20 +1,15 @@
 import {
-  FOUND_ANSWER_LABELS,
-  FOUND_ANSWERS,
-  FOUND_ASSISTANT_LABELS,
-  FOUND_ASSISTANTS,
   type FoundMessage,
   FoundMessageSchema,
   type FoundOutcome,
   type ReviewChoice,
   readTap,
-  tapValue,
 } from "@nearcited/shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { askingKeys, type FoundLink } from "./actions/review-requests";
 import type { AppEnv } from "./app";
-import { escaped, PAGE_HEADERS, page } from "./review-page";
+import { escaped, PAGE_HEADERS, page, questionPage } from "./review-page";
 import type { Store } from "./store/types";
 
 /**
@@ -42,37 +37,6 @@ export function reviewChoicePage({ form, expired }: ReviewChoice) {
 <p id="availability">${expired ? "Email expired at local midnight." : "Email is unavailable."} You can still review on Google without sharing an email address with Nearcited.</p>`,
     ),
     { headers: PAGE_HEADERS },
-  );
-}
-
-const button = (value: string, label: string) =>
-  `<button type="submit" name="answer" value="${escaped(value)}">${escaped(label)}</button>`;
-
-/**
- * The question, in the business's name and nothing else's: five answers, which assistant for the
- * first, and the way past it with the same weight. Every button is a post that goes on to the form.
- */
-export function questionPage(link: FoundLink): string {
-  const heading = `How did you find ${escaped(link.business)}?`;
-  const which = FOUND_ASSISTANTS.map((assistant) =>
-    button(tapValue({ answer: "assistant", assistant }), FOUND_ASSISTANT_LABELS[assistant]),
-  ).join("\n");
-  // Every answer but the assistant one, which leads with its own line, and the way past.
-  const others = FOUND_ANSWERS.filter((value) => value !== "assistant" && value !== "skipped")
-    .map((value) => button(value, FOUND_ANSWER_LABELS[value]))
-    .join("\n");
-  return page(
-    heading,
-    `<h1>${heading}</h1>
-<form method="post">
-${button("assistant", FOUND_ANSWER_LABELS.assistant)}
-<div class="which"><span>Which one?</span>
-${which}
-</div>
-${others}
-${button("skipped", "Skip to the review")}
-</form>
-<p class="note">Your answer is counted with others and not kept with your name.</p>`,
   );
 }
 
@@ -110,7 +74,7 @@ foundRoutes.get("/:token", async (c) => {
   const link = await linkOf(c);
   if (!link) return c.body(NOT_WORKING, 404, PAGE_HEADERS);
   // A mail scanner opens links nobody reads, which only makes the share going on look lower.
-  await queue(c, { found_opened: true });
+  if (!link.sample_data) await queue(c, { found_opened: true });
   return c.body(questionPage(link), 200, PAGE_HEADERS);
 });
 
@@ -123,7 +87,13 @@ foundRoutes.post("/:token", async (c) => {
   } catch {
     tapped = undefined;
   }
-  await queue(c, { found: { action_id: link.action_id, ...readTap(tapped) } });
+  await queue(c, {
+    found: {
+      action_id: link.action_id,
+      ...(link.sample_data && { sample_data: true }),
+      ...readTap(tapped),
+    },
+  });
   c.header("Cache-Control", "no-store");
   c.header("Referrer-Policy", "no-referrer");
   return c.redirect(link.form, 303);
@@ -144,5 +114,9 @@ export async function recordFound(
     return "opened";
   }
   const { action_id, answer, assistant } = message.found;
-  return store.recordFoundAnswer(action_id, { answer, assistant }, { sample: false });
+  return store.recordFoundAnswer(
+    action_id,
+    { answer, assistant },
+    { sample: message.found.sample_data === true },
+  );
 }

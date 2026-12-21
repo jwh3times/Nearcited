@@ -203,14 +203,16 @@ describe("review requests", () => {
     );
     const loc = await locationOf(merchant);
     await db.query("update public.locations set region='NC',country_code='US' where id=$1", [loc]);
-    const setup = (user: string, change?: object) =>
+    const setup = (user: string, change?: object, legacy = false) =>
       as(
         "authenticated",
         user,
         async () =>
           (
             await rows<{ value: Record<string, unknown> | null }>(
-              "select public.merchant_setup($1,$2) value",
+              legacy
+                ? "select public.merchant_setup($1,$2) value"
+                : "select public.merchant_email_setup($1,$2) value",
               [loc, change ? JSON.stringify(change) : null],
             )
           )[0]?.value,
@@ -274,7 +276,15 @@ describe("review requests", () => {
       accepted_at: expect.any(String),
     });
     expect(await setup(owner, { ...base, step: "test", code: "482615" })).toBeNull();
-    expect(await setup(owner, { ...base, step: "preview", approved: true })).toMatchObject({
+    const preview = { ...base, step: "preview", approved: true };
+    expect(await setup(owner, preview, true)).toMatchObject({ step: "test" });
+    expect(await setup(owner, { ...base, step: "test", code: "482615" }, true)).toMatchObject({
+      step: "pending",
+    });
+    expect(await setup(owner)).toMatchObject({ step: "preview", tested_at: null });
+    expect(await setup(owner, preview)).toBeNull();
+    expect(await setup(owner, { ...preview, wording: "previous" })).toBeNull();
+    expect(await setup(owner, { ...preview, wording: "2026-12-21" })).toMatchObject({
       step: "test",
     });
     expect(await setup(owner, { ...base, step: "test", code: "000000" })).toBeNull();
@@ -460,7 +470,7 @@ describe("review requests", () => {
     ).toEqual([{ status: "lapsed" }]);
     const handoff = (attempt = 1, response = "accepted", overrides = {}, id = initialAction?.id) =>
       rows(
-        "select public.sample_review_handoff($1,$2::jsonb || jsonb_build_object('checked_at',public.review_clock()) || $3::jsonb) sent",
+        "select public.sample_review_message($1,$2::jsonb || jsonb_build_object('checked_at',public.review_clock()) || $3::jsonb) is not null as sent",
         [
           id,
           JSON.stringify({
@@ -848,7 +858,13 @@ describe("review requests", () => {
       expect(await renewal(user)).toMatchObject({ state: "setup", notice: true });
       await setup(user, { ...destination, review_id });
       await setup(user, { ...agreement, review_id });
-      await setup(user, { ...base, review_id, step: "preview", approved: true });
+      await setup(user, {
+        ...base,
+        review_id,
+        step: "preview",
+        approved: true,
+        wording: "2026-12-21",
+      });
       await setup(user, { ...base, review_id, step: "test", code: "482615" });
       expect(await renewal(user)).toMatchObject({ state: "current", notice: false });
     }

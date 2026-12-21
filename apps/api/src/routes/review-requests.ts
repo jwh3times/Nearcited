@@ -260,7 +260,23 @@ reviewRequestRoutes.get("/locations/:locationId/found-answers", async (c) => {
   const organization = await store.getOrganization(location.organization_id);
   if (!organization) throw notFound("Location");
   const sampleData = simulation(c, organization);
+  const first = organization.is_test ? await store.firstReviewInvitationAt(location.id) : null;
+  const started = first ?? (await store.getLocationReviewRequests(location.id))?.connected_at;
+  let mentions: LocationFoundAnswers["mentions"];
+  if (started) {
+    const start = Date.parse(started);
+    const recent = await store.listRecentResults(location.id, SCAN_WINDOW, sampleData);
+    const totals = { before: { checks: 0, named: 0 }, since: { checks: 0, named: 0 } };
+    for (const answer of recent.flat()) {
+      if (!answer.shown) continue;
+      const period = Date.parse(answer.sampled_at) < start ? totals.before : totals.since;
+      period.checks++;
+      if (answer.mentioned) period.named++;
+    }
+    if (totals.before.checks || totals.since.checks) mentions = totals;
+  }
   return c.json({
+    mentions,
     months: await store.getLocationFoundAnswers(location.id, sampleData),
     sample_data: sampleData,
   } satisfies LocationFoundAnswers);

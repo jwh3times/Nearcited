@@ -1,4 +1,11 @@
-import { MERCHANT_SAMPLE_CODE, type MerchantChange, type MerchantSetup } from "@nearcited/shared";
+import {
+  MERCHANT_SAMPLE_CODE,
+  type MerchantChange,
+  type MerchantSetup,
+  REVIEW_EMAIL_VERSION,
+  REVIEW_SENDER,
+  reviewInvitation,
+} from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
@@ -250,7 +257,7 @@ function SetupStep({
           <button
             type="button"
             disabled={busy}
-            onClick={() => submit({ ...base, step, approved: true })}
+            onClick={() => submit({ ...base, step, approved: true, wording: REVIEW_EMAIL_VERSION })}
           >
             Approve previews
           </button>
@@ -313,25 +320,28 @@ function VerificationEmail() {
 }
 
 function ReviewEmail({ setup }: { setup: MerchantSetup }) {
+  const { business, reply_email, postal_address } = setup;
+  if (!reply_email || !postal_address || !setup.destination) return null;
+  const mail = reviewInvitation(
+    { business, reply_email, postal_address },
+    {
+      review: `${window.location.origin}/r/[personal link]`,
+      unsubscribe: `${window.location.origin}/opt-out/[personal link]`,
+      privacy: `${window.location.origin}/privacy`,
+    },
+  );
   return (
     <>
       <h4>Review email</h4>
+      <p>
+        Sample links are inactive. Customers can skip the optional question and go straight to{" "}
+        {setup.destination}.
+      </p>
       <p className="set-wording">
-        From {setup.business} via Nearcited · Reply to {setup.reply_email}
+        From {mail.from_name} &lt;{REVIEW_SENDER}&gt; · Reply to {mail.reply_to}
       </p>
-      <strong>Would you review {setup.business} on Google?</strong>
-      <p>You requested this email after your recent visit to {setup.business}.</p>
-      <p>
-        We welcome your honest feedback, positive or negative. Leaving a review is completely
-        optional.
-      </p>
-      <p className="set-wording">Leave a review · {setup.destination}</p>
-      <p>
-        Nearcited sent this review solicitation on behalf of {setup.business}. Replies go directly
-        to {setup.business}.
-      </p>
-      <p className="set-wording">{setup.postal_address}</p>
-      <p>Unsubscribe from review requests · Privacy</p>
+      <strong>{mail.subject}</strong>
+      <p className="set-wording">{mail.text}</p>
     </>
   );
 }

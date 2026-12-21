@@ -69,6 +69,7 @@ import type {
   ReviewPlace,
   ReviewStop,
   SampleHandoff,
+  SampleInvitation,
   Scan,
   ScanResult,
   ScanTrigger,
@@ -570,8 +571,8 @@ export interface Store {
   reviewCapacity(locationId: string): Promise<ReviewCapacity | null>;
   /** Synthetic worker only. A reservation records verification without charging usage. */
   sampleReviewPlace(token: string, change: ReviewPlace): Promise<boolean>;
-  /** True only when this attempt reached the synthetic provider. */
-  sampleReviewHandoff(action: string, simulation: SampleHandoff): Promise<boolean>;
+  /** Verified message fields only when this attempt reached the synthetic provider. */
+  sampleReviewHandoff(action: string, simulation: SampleHandoff): Promise<SampleInvitation | null>;
   reviewConsent(token: string, fingerprint: string): Promise<ReviewConsent | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
@@ -858,6 +859,7 @@ export interface Store {
     locationId: string,
     sampleData: boolean,
   ): Promise<LocationFoundAnswers["months"]>;
+  firstReviewInvitationAt(locationId: string): Promise<string | null>;
   /** The senders waiting with a receipt held that their owners were not told of. Worker only. */
   listSendersToTell(): Promise<SenderToTell[]>;
   /** Keeps that the owners were told these senders wait. Worker only. */

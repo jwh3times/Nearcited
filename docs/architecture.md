@@ -2012,33 +2012,37 @@ A decision about what the product may change on a business's site is in
 - **A customer is asked "How did you find us?" on the way to the review form, and only the worker
   counts the answer.** A request's link to the form is the product's, `/r/<token>` (issue #148,
   `docs/adr/0033-a-found-answer-is-counted-on-the-way-to-the-review-form.md`). The token is
-  `f1.<payload>.<signature>`: the payload is the request's action, the review form and the
+  `<version>.<payload>.<signature>`. The signed version distinguishes legacy links (`f1`) from
+  simulated invitations (`f2`). The payload is the request's action, the review form and the
   business's name as the email gave them, never the address, and the signature an HMAC under a key
   `askingKeys` derives for this use alone (`foundToken`, `readFoundToken`). A new format takes a new
   version and every earlier one is still read, since an email holding a link may be opened for
   years. The routes (`foundRoutes`, `apps/api/src/found.ts`) are mounted beside the API, need no
   sign-in and use no store. `GET /r/:token` checks the signature, queues `{ found_opened: true }`
-  and makes the page from the link alone (`questionPage`): plain HTML, "How did you find
+  only for legacy links and makes the page from the link alone (`questionPage` in
+  `apps/api/src/review-page.ts`). It serves plain HTML, "How did you find
   <business>?", one form whose buttons each post an answer (`tapValue`), the assistants named under
   the first, and "Skip to the review" styled as the answers are. No script, cookie or image,
   nothing of Nearcited's, `no-store`, `noindex`, `no-referrer`, and a `Content-Security-Policy` that
   allows inline style and a form post alone. `POST /r/:token` reads the tap (`readTap`: anything
   that is not one of the page's own values is `skipped`), queues
-  `{ found: { action_id, answer, assistant } }` and answers 303 to the form the link carries. A
+  `{ found: { action_id, answer, assistant } }` with `sample_data: true` inside `found` for
+  simulated invitations, and answers 303 to the form the link carries. A
   failed queue is logged and never keeps a customer from the form. A token this deployment did not
   sign, a cut-short one, or any token without `CONNECTIONS_KEY`, gets the same "This link is not
   working" page with 404, and queues nothing. The worker (`recordFound`) counts an opening through
   `record_found_opened()` and an answer through `record_found_answer()`, both worker only. The
-  latter counts a go-on for the deployment this month (UTC) in `found_question_counts`, then, the
+  latter counts a go-on only for non-sample taps this month (UTC) in `found_question_counts`, then, the
   first time for the action only (`found_answered`), the answer for the action's location in the
   location's month in `found_answers`; it reports `counted`, `already` or `gone` (no such review
-  request), and the customer reached the form either way. A request that went to nobody gets
+  request), and the customer reached the form either way. A generated legacy request gets
   `sampleFoundAnswer`, the same for the same request, counted as `sample_data` and not as a
   go-on. `GET /api/locations/:locationId/found-answers` reads the location's last six months
   (`FOUND_MONTHS_SHOWN`) through `location_found_answers()`, as the caller, real or made-up as the
   deployment and the organization are, and the location page's Website tab shows them as "How
   customers say they found you" (`apps/web/src/components/FoundAnswers.tsx`) where the review
-  requests are on or something was counted. The answers are never added to the visits, and nothing
+  requests are on, something was counted or a mention comparison is available.
+  The answers are never added to the visits, and nothing
   is worked out from them: anyone holding a link can tap anything. Only requests the product sends
   carry the question; the request an owner sends and the code they print keep the form's own link.
 - **One open action for a thing, and a no is remembered.** `subject` (what it is about) and `basis`
@@ -2763,7 +2767,7 @@ decision records the reviewer and evidence in `business_reviews`, outside the ac
 `operator_actions` records the decision ID and result without the submitted identity details.
 Verification never activates real intake or sending, and leaves direct review links available.
 
-**Automated review setup.** Settings reads and advances `merchant_setup()` through
+**Automated review setup.** Settings reads and advances `merchant_email_setup()` through
 `GET` and `PUT /api/locations/:locationId/merchant-setup`. The function checks the current
 business decision and ownership, excludes the operator and serializes writes on the location.
 When there are multiple owners, the operator must explicitly verify every current owner's
@@ -2777,9 +2781,14 @@ Activation stays pending even after a successful test.
 
 `merchant_setups` records step timestamps by business review, owner and version.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
-For material agreement or preview changes, bump the version in the shared schema and a
+For material agreement changes, bump the version in the shared schema and a
 new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
+For material email edits, change `REVIEW_EMAIL_VERSION` and migrate the preview
+and sender checks together. Archive earlier approvals and resume at preview with
+the original agreement date. A stale preview cannot approve the new wording.
 Earlier receipts remain with the review until organization deletion.
+During rollout the previous Worker can still use `merchant_setup()`. Its unversioned
+preview and test timestamps cannot authorize the current email.
 
 **Renewal.** `GET /api/locations/:locationId/merchant-renewal` reads the owner's
 `merchant_renewal()` result. Location tabs show an in-app notice starting 30 days before
@@ -2889,6 +2898,17 @@ twelve-month duplicate checks. Daily cleanup removes that match independently of
 the evidence retention period. The action reports uncertainty as a failure and
 the consent lookup distinguishes unknown and accepted responses. Both hold a
 place for 24 hours. The simulation never contacts a provider or charges usage.
+
+The Worker calls `sample_review_message` to read the verified merchant details,
+Google destination and unsubscribe receipt in the handoff transaction. Only an
+accepted response adds a message to the in-memory test inbox. The owner preview
+uses the same template with inactive placeholders for the signed links. The
+Website tab shows aggregate answers separately from the recent checks naming
+the location before and since the first completed sample invitation. Older setups
+use the date review requests were enabled. The simulated sender looks up the
+synthetic mailbox by verification receipt in memory. Signed `f2` links mark taps
+as sample answers and omit deployment opening counts. Existing `f1` links keep
+their original behavior.
 
 For test organizations with a location time zone, the Google review task reads
 `review_capacity` and refreshes the balance every 30 seconds while the tab is active.

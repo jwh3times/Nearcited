@@ -33,8 +33,9 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
   if (!found.data) return null;
 
   const shown = foundShown(found.data);
+  const mentions = found.data.mentions;
   const counted = shown.answered + shown.skipped;
-  if (!foundVisible(Boolean(asking.data?.settings), counted)) return null;
+  if (!mentions && !foundVisible(Boolean(asking.data?.settings), counted)) return null;
 
   return (
     <section className="card web-card" aria-labelledby="found-title">
@@ -72,6 +73,26 @@ export function FoundAnswers({ locationId, allowances }: FoundAnswersProps) {
       {found.data.sample_data && <p className="footnote">{FOUND_WORDS.sample}</p>}
       <p className="footnote">{FOUND_WORDS.tapped}</p>
       <p className="footnote">{FOUND_WORDS.anyone}</p>
+      {mentions && (
+        <>
+          <h3>Mentions in recent checks</h3>
+          <p>
+            Before review requests started,{" "}
+            {mentions.before.checks
+              ? `${mentions.before.named} of ${mentions.before.checks} results named you`
+              : "no results were available"}
+            . Since then,{" "}
+            {mentions.since.checks
+              ? `${mentions.since.named} of ${mentions.since.checks} results named you`
+              : "no results have been available"}
+            .
+          </p>
+          <p className="footnote">
+            These counts cover recent scans only. A change does not show that review requests caused
+            it.
+          </p>
+        </>
+      )}
       <p className="web-foot">{FOUND_WORDS.apart}</p>
     </section>
   );

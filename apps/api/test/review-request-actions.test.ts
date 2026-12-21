@@ -224,7 +224,12 @@ describe("a review request", () => {
         url: "https://g.page/r/joes-pizza/review",
       });
       await merchant.merchantSetup(id, { ...base, step: "agreement", accepted: true });
-      await merchant.merchantSetup(id, { ...base, step: "preview", approved: true });
+      await merchant.merchantSetup(id, {
+        ...base,
+        step: "preview",
+        approved: true,
+        wording: "2026-12-21",
+      });
       expect(
         await merchant.merchantSetup(id, { ...base, step: "test", code: "482615" }),
       ).toMatchObject({ step: "pending" });

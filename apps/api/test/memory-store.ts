@@ -75,6 +75,7 @@ import {
   PLAN_ASSISTANTS,
   qualifyingSites,
   RECEIPTS_LISTED,
+  REVIEW_EMAIL_VERSION,
   REVIEW_REQUESTS_ALLOWANCE,
   ReviewExclusionSchema,
   receiptAddress,
@@ -1325,20 +1326,22 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const link = reviewLink(id);
       const slot = link?.reservation;
       const action = db.actions.find((a) => a.id === id);
-      if (!link || !slot || !action || !(await eligibleReview(link))) return false;
+      if (!link || !slot || !action || !(await eligibleReview(link))) return null;
       const consent = db.reviewConsents.get(link.token)?.record;
       const choice = db.reviewChoices.get(slot.receipt);
       const org = organizationOf(link.locationId);
-      if (!choice || !consent || !org) return false;
+      const proof = db.verifiedContacts.get(link.approval ?? "");
+      const location = db.locations.find((l) => l.id === link.locationId);
+      if (!choice || !consent || !org || !proof || !location) return null;
       const record = await this.getAskingRecord(org.id, choice.fingerprint);
       // No awaits after reading the stops. Competing claims see this attempt.
       const now = nowIso();
       const instant = Date.parse(now);
       const start = Date.parse(slot.scheduled_at);
-      if (action.status !== "approved" || slot.released || instant < start) return false;
+      if (action.status !== "approved" || slot.released || instant < start) return null;
       if (!holdActive(slot.scheduled_at)) {
         releaseReview(link, "expire");
-        return false;
+        return null;
       }
       const checked = Date.parse(simulation.checked_at);
       if (
@@ -1382,7 +1385,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
             r.handoff.at > twelveMonthsBefore(now),
         )
       )
-        return false;
+        return null;
       action.attempts++;
       if (simulation.response === "accepted" || simulation.response === "unknown") {
         link.handoff = { business: choice.business, fingerprint: choice.fingerprint, at: now };
@@ -1401,7 +1404,14 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         });
         releaseReview(link, "fail");
       }
-      return true;
+      return {
+        business: location.name,
+        reply_email: proof.reply_email,
+        postal_address: proof.postal_address,
+        receipt: slot.receipt,
+        form: link.form,
+        wording: REVIEW_EMAIL_VERSION,
+      };
     },
     async sampleReviewPlace(token, change) {
       if (userId !== null) throw new Error("Worker only");
@@ -3600,6 +3610,22 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return "counted";
     },
 
+    async firstReviewInvitationAt(locationId) {
+      if (!readableLocation(locationId)) return null;
+      return (
+        db.actions
+          .flatMap((a) =>
+            a.location_id === locationId &&
+            a.status === "done" &&
+            a.kind === "review_request" &&
+            a.subject.startsWith("invitation:") &&
+            a.done_at
+              ? [a.done_at]
+              : [],
+          )
+          .sort()[0] ?? null
+      );
+    },
     // Mirrors location_found_answers(): as the caller reads, sample data and real apart.
     async getLocationFoundAnswers(locationId, sampleData) {
       const location = readableLocation(locationId);
