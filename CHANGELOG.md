@@ -14,6 +14,25 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.5.0] - 2026-12-22
+
+### Added
+
+- In a simulation, customers can manage their privacy choices for one business without an
+  account. A code sent to their mailbox comes before anything is shown. They can cancel a
+  request, stop review requests, or ask to see, correct or delete what is held about them.
+- Customers who opted out can resubscribe to one business on a separate, confirmed form.
+  Resubscribing sends nothing and brings back no earlier request. The twelve-month limit and
+  any stop after a failed delivery or a spam report stay in place.
+- The opt-out page links to these choices. The links in emails still work without a code.
+  Live delivery remains disabled. Outside a simulation the page collects nothing and names
+  the privacy contact.
+
+### Changed
+
+- An opt-out now holds when a customer resubscribes at the same moment, unless the
+  resubscription is recorded after it.
+
 ## [4.4.1] - 2026-12-22
 
 ### Changed
@@ -1762,7 +1781,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.4.1...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.5.0...HEAD
+[4.5.0]: https://github.com/jwh3times/Nearcited/compare/v4.4.1...v4.5.0
 [4.4.1]: https://github.com/jwh3times/Nearcited/compare/v4.4.0...v4.4.1
 [4.4.0]: https://github.com/jwh3times/Nearcited/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/jwh3times/Nearcited/compare/v4.2.0...v4.3.0
