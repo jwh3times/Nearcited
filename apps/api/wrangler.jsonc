@@ -28,9 +28,10 @@
     "run_worker_first": ["/api/*", "/r/*"]
   },
 
-  // Daily at 09:00 UTC: queue scans for locations that are due. Every 15 minutes: fail scans
-  // that were abandoned, so their locations can be scanned again. src/index.ts tells them apart.
-  "triggers": { "crons": ["0 9 * * *", "*/15 * * * *"] },
+  // Daily at 09:00 UTC: queue scans for locations that are due. Every 5 minutes: delete customer
+  // addresses past their deadline, and on each quarter of an hour fail scans that were abandoned,
+  // so their locations can be scanned again. src/index.ts tells them apart.
+  "triggers": { "crons": ["0 9 * * *", "*/5 * * * *"] },
 
   "queues": {
     "producers": [{ "queue": "nearcited-scans", "binding": "SCAN_QUEUE" }],

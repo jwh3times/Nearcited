@@ -11,8 +11,9 @@ same business closes its account and returns. Those purposes need different reco
 This decision changes the retention rules for review requests in
 [0011](0011-the-product-does-the-work-and-the-owner-approves.md) and
 [0031](0031-a-customer-contact-is-read-only-by-the-worker.md). Keep the rule that only
-the worker reads a full address. The timing below holds for the simulated consent flow and for
-the contacts of the older receipt flow.
+the worker reads a full address. The timing below is the target for the consent flow.
+The current receipt flow still keeps sent contacts for 30 days and can leave a masked
+address in action history and exports.
 
 ## What remains and why
 
@@ -31,16 +32,6 @@ declarations, any withdrawal or cancellation, and delivery outcome. Keep the wor
 each version available for a dispute. Omit names, purchase details and permanent IP history.
 A fingerprint can still match a supplied address. Restrict its use to the purpose for which
 it was kept. Document provider retention separately.
-
-Each readable address carries the fixed time it is deleted at the latest, so a missed or repeated
-cleanup, or a restored copy, never extends it. A documented hold can keep a consent record or the
-record of a resubscription, which are evidence. It never keeps a readable address, a duplicate check
-or another purpose's record.
-
-A backup keeps what was deleted until the backup itself expires. After a restore, end every request
-not yet sent and delete every readable address before the service runs. Only the customer can give
-consent again. Do not record those requests as cancelled, which would put a choice in the
-customer's mouth.
 
 Authorized business members may see verification status, consent date, approval status and
 delivery outcome while the contact is active. Afterwards retain only the operational history

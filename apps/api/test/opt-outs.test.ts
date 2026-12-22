@@ -367,9 +367,10 @@ describe("opting out of review requests", () => {
       });
     expect(await deliver()).toBe("again");
     db.now = "2026-11-04T15:10:00.000Z";
-    expect(await deliver()).toBe("failed");
+    expect(await deliver()).toBe("out_of_date");
     expect(withdrawn).toBe(true);
     expect(sent).toHaveLength(0);
+    expect(db.customerContacts).toEqual([]);
     await deliver();
     expect(sent).toHaveLength(0);
   });

@@ -200,7 +200,7 @@ async function handoff(action: string, response: string, attempt = 1) {
     ],
   );
 }
-const sweep = () => worker<number>("public.drop_spent_contacts()");
+const sweep = () => worker<number>("public.drop_review_addresses()");
 const addresses = () =>
   rows<{ address: string }>("select address from public.review_addresses order by address").then(
     (kept) => kept.map((row) => row.address),
@@ -290,6 +290,14 @@ describe("an address nobody has verified", () => {
     expect(await reserve(token, receipt)).toBe(false);
   });
 
+  it("is refused where the Worker deployed before this one sends none", async () => {
+    const token = await invite(joes.location);
+    const receipt = crypto.randomUUID();
+    expect(await place(token, { step: "prepare", receipt, fingerprint: JANE })).toBe(false);
+    expect(await reserve(token, receipt)).toBe(true);
+    expect(await addresses()).toEqual([]);
+  });
+
   it("is deleted when the customer cancels or stops, before they verify it", async () => {
     const first = await asked(joes.location, "jane@example.test", JANE);
     await asked(joes.location, "sam@example.test", SAM);
@@ -363,6 +371,66 @@ describe("a verified address", () => {
     expect(await sweep()).toBe(1);
     expect(await addresses()).toEqual([]);
   });
+});
+
+describe("a business whose review no longer stands", () => {
+  const endings: [string, () => Promise<unknown>][] = [
+    [
+      "the operator denies it",
+      () =>
+        as("authenticated", operator, async () => {
+          const { revision } = await one<{ revision: string }>(
+            "select public.business_review($1)->>'revision' as revision",
+            [joes.location],
+          );
+          const decision = { revision, outcome: "deny", business_ref: "NC-12345" };
+          expect(
+            await one("select public.business_review($1,$2) as review", [joes.location, decision]),
+          ).toMatchObject({ review: { status: "denied" } });
+        }),
+    ],
+    [
+      "its address changes",
+      () =>
+        db.query("update public.locations set region='SC',city='Greenville' where id=$1", [
+          joes.location,
+        ]),
+    ],
+  ];
+  it.each(endings)(
+    "ends its requests and deletes every address at once when %s",
+    async (_, end) => {
+      const other = await shopOf("Other group", "other");
+      const elsewhere = await verified(other.location, "elsewhere@example.test");
+      const waiting = await verified(joes.location);
+      await asked(joes.location, "sam@example.test", SAM);
+      await end();
+      expect(await addresses()).toEqual(["elsewhere@example.test"]);
+      expect(await outcomeOf(waiting)).toEqual({ status: "lapsed", lapse_reason: "out_of_date" });
+      expect(await outcomeOf(elsewhere)).toMatchObject({ status: "proposed" });
+    },
+  );
+
+  it("keeps no address that was stored while its review was being retired", async () => {
+    await verified(joes.location);
+    await db.exec("set local session_replication_role=replica");
+    await db.exec("update public.business_reviews set current_review=false");
+    await db.exec("set local session_replication_role=origin");
+    expect(await sweep()).toBe(1);
+    expect(await addresses()).toEqual([]);
+  });
+});
+
+it("deletes addresses past their deadline whatever becomes of the other clean-up", async () => {
+  await asked(joes.location, "jane@example.test", JANE);
+  await later(10);
+  await db.exec(`create function public.refuse() returns trigger language plpgsql as
+    $$ begin raise exception 'stuck'; end $$;
+    create trigger refuse before delete on public.review_mail_choices
+      for each statement execute function public.refuse()`);
+  await expect(worker("public.drop_spent_contacts()")).rejects.toThrow(/stuck/);
+  expect(await sweep()).toBe(1);
+  expect(await addresses()).toEqual([]);
 });
 
 /**
@@ -446,6 +514,8 @@ describe("a location that stops using review requests", () => {
     };
     expect(await place(next, { step: "available" })).toBe(false);
     expect(await place(next, prepare)).toBe(false);
+    // Nor a request whose receipt was never registered, as before this one took addresses.
+    expect(await reserve(next, prepare.receipt)).toBe(false);
     await worker("public.finish_connection_removal($1) is not null", [connection]);
     await verify(joes.org, joes.location);
     expect(await place(await invite(joes.location), prepare)).toBe(false);

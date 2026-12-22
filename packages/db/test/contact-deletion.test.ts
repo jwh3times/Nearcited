@@ -398,6 +398,54 @@ describe("deleting customer contacts once they are no longer needed", () => {
     );
   });
 
+  it("after a restore ends every request not yet sent, and gives back what one took from the month", async () => {
+    const org = await organizationOf("Restored Pizza Group");
+    const joes = await turnOn(await locationOf(org, "Joe's Pizza Restored"));
+    const sent = await contactOf(joes, "sent@example.org");
+    const between = await contactOf(joes, "between@example.org");
+    await propose(sent, "f-restored-sent");
+    await propose(between, "f-restored-between");
+    const done = await carriedOut(sent, "f-restored-sent", "done");
+    // Taken by a worker, which failed once and would have tried again.
+    const id = await approved(between);
+    await as("service_role", null, async () => {
+      await db.query("select public.claim_action($1)", [id]);
+      await db.query("select public.finish_action($1, 'again', 'Not yet.')", [id]);
+    });
+    const used = () =>
+      one<{ used: number }>(
+        "select sum(used)::int as used from public.allowance_use where organization_id = $1 and kind = 'review_requests'",
+        [org],
+      ).then((row) => row.used);
+    expect(await used()).toBe(2);
+    await db.query("select public.end_reviews_after_restore()");
+    expect(await used()).toBe(1);
+    expect(
+      await rows("select status from public.actions where id = any($1) order by status", [
+        [done, id],
+      ]),
+    ).toEqual([{ status: "done" }, { status: "lapsed" }]);
+  });
+
+  it("keeps a location's totals when the customers they count are deleted", async () => {
+    const org = await organizationOf("Totals Pizza Group");
+    const location = await locationOf(org, "Joe's Pizza Totals");
+    const contact = await contactOf(await turnOn(location), "counted@example.org");
+    await propose(contact, "f-counted");
+    await db.query(
+      "insert into public.found_answers (location_id, month, answer, count) values ($1, '2026-12-01', 'search', 3)",
+      [location],
+    );
+    await carriedOut(contact, "f-counted", "done");
+    expect(await kept(contact)).toBe(false);
+    await dropSpent();
+    expect(
+      await one("select answer, count from public.found_answers where location_id = $1", [
+        location,
+      ]),
+    ).toEqual({ answer: "search", count: 3 });
+  });
+
   it("removes an organization's contacts with it when its account is closed", async () => {
     const org = await organizationOf("Closing Pizza Group");
     const joes = await turnOn(await locationOf(org, "Joe's Pizza Closing"));

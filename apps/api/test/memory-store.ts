@@ -767,6 +767,13 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     for (const [receipt, kept] of db.reviewAddresses)
       if (at(kept.location)) db.reviewAddresses.delete(receipt);
   };
+  /** Mirrors end_retired_reviews(). */
+  const retireReview = (locationId: string) => {
+    for (const link of db.reviewLinks)
+      if (link.locationId === locationId) releaseReview(link, "fail");
+    for (const [receipt, kept] of db.reviewAddresses)
+      if (kept.location === locationId) db.reviewAddresses.delete(receipt);
+  };
   /** Mirrors reviews_turned_off(). */
   const reviewsTurnedOff = (locationId: string) => {
     const settings = db.reviewRequests.filter((kept) => kept.location_id === locationId);
@@ -1990,6 +1997,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           reviewed_at: nowIso(),
         });
         revision = revision.slice(0, 64) + token;
+        retireReview(id);
       }
       return isOperator ? { status, category, revision } : { status };
     },
@@ -4140,11 +4148,17 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       return forgetContacts((contact) => contact.status === "held" && contact.received_at < before);
     },
 
-    async dropSpentContacts() {
+    // Mirrors drop_review_addresses(). retireReview() leaves none for a review that was replaced.
+    async dropReviewAddresses() {
+      if (userId !== null) throw new StoreError("forbidden", "worker only");
       let addresses = 0;
       for (const [receipt, { delete_at }] of db.reviewAddresses)
         if (Date.parse(delete_at) <= Date.parse(nowIso()) && db.reviewAddresses.delete(receipt))
           addresses++;
+      return addresses;
+    },
+
+    async dropSpentContacts() {
       for (const link of db.reviewLinks) {
         if (link.handoff && link.handoff.at <= twelveMonthsBefore(nowIso())) delete link.handoff;
       }
@@ -4152,22 +4166,19 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
       db.privacyRequests = db.privacyRequests.filter((r) => r.expires_at > nowIso());
       const now = Date.parse(nowIso());
-      return (
-        addresses +
-        forgetContacts((contact) => {
-          const requests = db.actions.filter((action) => action.contact_id === contact.id);
-          if (requests.some(({ status }) => status === "proposed" || status === "approved"))
-            return false;
-          const zone = db.locations.find((l) => l.id === contact.location_id)?.time_zone ?? "UTC";
-          return (
-            requests.some(
-              (action) => action.status !== "failed" || Date.parse(action.lapses_at) <= now,
-            ) ||
-            (contact.status === "ready" &&
-              Date.parse(atLocalTime(addDays(contact.job_day, 7), "10:00", zone)) <= now)
-          );
-        })
-      );
+      return forgetContacts((contact) => {
+        const requests = db.actions.filter((action) => action.contact_id === contact.id);
+        if (requests.some(({ status }) => status === "proposed" || status === "approved"))
+          return false;
+        const zone = db.locations.find((l) => l.id === contact.location_id)?.time_zone ?? "UTC";
+        return (
+          requests.some(
+            (action) => action.status !== "failed" || Date.parse(action.lapses_at) <= now,
+          ) ||
+          (contact.status === "ready" &&
+            Date.parse(atLocalTime(addDays(contact.job_day, 7), "10:00", zone)) <= now)
+        );
+      });
     },
 
     async listSendersToTell() {
@@ -5277,6 +5288,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           throw new StoreError("limit", `This organization's plan covers ${allowed} locations.`);
         }
         other.paused_by_plan = true;
+        stopReviews((at) => at === other.id);
       }
       location.paused_by_plan = false;
       return shownLocation(location);

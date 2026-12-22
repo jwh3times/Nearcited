@@ -113,6 +113,8 @@ interface Target {
  * deployment lacks, which nobody can mend before the next try.
  */
 class CannotBeDone extends Error {}
+/** What it was for no longer holds, found out only as it was being done. It ends out of date. */
+class NoLongerWanted extends Error {}
 
 /** How one kind of action reads what is there now and makes its change. */
 interface ActionHandler {
@@ -354,7 +356,7 @@ const reviewRequest: ActionHandler = {
         customer.organization_id,
         customer.fingerprint,
       );
-      if (latest.opted_out || latest.asked_recently) throw new CannotBeDone(ASKED_MEANWHILE);
+      if (latest.opted_out || latest.asked_recently) throw new NoLongerWanted(ASKED_MEANWHILE);
       const accepted = asking.outbox(target.action.id, customer.fingerprint, {
         from_name: wording.email.sender,
         to: customer.address,
@@ -366,7 +368,7 @@ const reviewRequest: ActionHandler = {
         key: `review-request/${target.action.id}`,
         unsubscribe: `${app}/api/opt-out/${token}`,
       });
-      if (!accepted) throw new CannotBeDone(ASKED_MEANWHILE);
+      if (!accepted) throw new NoLongerWanted(ASKED_MEANWHILE);
     }
     await target.store.markAsked(target.action.id, customer.fingerprint);
     // Nobody follows a request that went to nobody, so its answer is made up and kept as such.
@@ -828,6 +830,10 @@ export async function carryOutAction(
     await store.finishAction(actionId, "done");
     return "done";
   } catch (error) {
+    if (error instanceof NoLongerWanted) {
+      await store.finishAction(actionId, "out_of_date");
+      return "out_of_date";
+    }
     // An email provider's or the database's error can quote the customer's address, which neither
     // the history, the owners' download nor a log line may carry. A reason given here never does.
     const quotes = action.kind === "review_request" && !(error instanceof CannotBeDone);

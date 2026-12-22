@@ -215,10 +215,10 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   use (at all once its request was sent, declined or lapsed or its location's review requests
   stopped, or past the week after the job otherwise), or its masked address left in an action's
   summary, a download or a notice after that; an address in `review_addresses` read by any path
-  but the worker's winning handoff, or kept past its `delete_at` by more than one 15-minute sweep;
+  but the worker's winning handoff, or kept past its `delete_at` by more than two of the five-minute sweeps;
   calling `end_reviews_after_restore()` through the API, or `privacy_request_hold()` as anyone but
   the service role; calling `receive_receipt()`,
-  `record_receipt_drop()`, `drop_expired_held_contacts()` or `drop_spent_contacts()` as anyone but
+  `record_receipt_drop()`, `drop_expired_held_contacts()`, `drop_spent_contacts()` or `drop_review_addresses()` as anyone but
   the worker; confirming or declining a sender through `confirm_receipt_sender()`,
   `decline_receipt_sender()` or `POST /api/receipt-senders/:senderId/confirm` and `/decline` as
   anyone but an owner or admin of its organization, the operator included; writing

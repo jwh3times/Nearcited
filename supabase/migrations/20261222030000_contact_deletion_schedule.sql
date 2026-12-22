@@ -69,6 +69,24 @@ create trigger stop_unincluded_reviews after update of allowances,closing_at on 
     or (old.closing_at is null and new.closing_at is not null))
   execute function public.stop_sample_reviews();
 
+-- A business review that no longer stands, whether denied, replaced or out of date, leaves nothing
+-- that may be sent. Its requests end, and so does every address typed for one of its invitations.
+create function public.end_retired_reviews() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  update public.actions a set status='lapsed',lapsed_at=public.review_clock(),lapse_reason='out_of_date'
+    from public.review_links r where r.review_id=new.id and r.action_id=a.id
+      and a.status in ('proposed','approved');
+  delete from public.review_addresses a using public.review_mail_choices c, public.review_links r
+    where c.receipt=a.receipt and r.token=c.invitation and r.review_id=new.id;
+  return null;
+end;
+$$;
+revoke execute on function public.end_retired_reviews() from public,anon,authenticated,service_role;
+create trigger end_retired_reviews after update of current_review on public.business_reviews
+  for each row when (old.current_review and not new.current_review)
+  execute function public.end_retired_reviews();
+
 -- Turning review requests off, or the plan pausing them, also ends the simulated requests, which
 -- name no connection. Otherwise as before.
 create or replace function public.stop_review_requests() returns trigger
@@ -135,6 +153,9 @@ begin
   -- Existing worker simulations never registered a receipt. Do not let them bypass a prepared link.
   if op='reserve' and not found then
     if exists(select 1 from public.review_mail_choices where invitation=link_token) then return false; end if;
+    perform 1 from public.organizations o join public.locations l on l.organization_id=o.id
+      join public.review_links r on r.location_id=l.id where r.token=link_token for update of o;
+    if public.reviews_turned_off(link_token) then return false; end if;
     return public.reserve_review_place(link_token,change);
   end if;
   fp := case when op='prepare' then change->>'fingerprint' else c.fingerprint end;
@@ -293,8 +314,13 @@ create function public.end_reviews_after_restore() returns integer
 language plpgsql security definer set search_path='' as $$
 declare ended integer;
 begin
+  -- What a request took from the month is given back, as finish_action() would.
+  perform public.release_allowance(l.organization_id,t.allowance,a.allowance_month)
+    from public.actions a join public.locations l on l.id=a.location_id
+      join public.action_kind_terms t on t.kind=a.kind
+    where a.kind='review_request' and a.status='approved' and a.allowance_month is not null;
   update public.actions set status='lapsed',lapsed_at=now(),lapse_reason='out_of_date',
-      due_at=null,carrying_since=null
+      due_at=null,carrying_since=null,allowance_month=null
     where kind='review_request' and status in ('proposed','approved');
   get diagnostics ended = row_count;
   delete from public.review_addresses;
@@ -305,13 +331,27 @@ end;
 $$;
 revoke execute on function public.end_reviews_after_restore() from public,anon,authenticated,service_role;
 
--- Runs with the quarter-hourly sweep. Returns how many addresses it deleted.
+-- Runs every five minutes, in a transaction of its own, so nothing else that fails brings an address
+-- back. It also takes one stored while its business review was being retired. Returns how many.
+create function public.drop_review_addresses() returns integer
+language sql security definer set search_path='' as $$
+  with dropped as (
+    delete from public.review_addresses a where delete_at<=public.review_clock()
+      or not exists(select from public.review_mail_choices c
+        join public.review_links r on r.token=c.invitation
+        join public.business_reviews b on b.id=r.review_id
+        where c.receipt=a.receipt and b.current_review)
+    returning 1
+  )
+  select count(*)::integer from dropped;
+$$;
+revoke execute on function public.drop_review_addresses() from public,anon,authenticated;
+grant execute on function public.drop_review_addresses() to service_role;
+
+-- Runs every quarter of an hour. Returns how many contacts it deleted.
 create or replace function public.drop_spent_contacts() returns integer
 language plpgsql security definer set search_path='' as $$
-declare dropped integer;
 begin
-  delete from public.review_addresses where delete_at<=public.review_clock();
-  get diagnostics dropped = row_count;
   update public.review_consents set sample_match=null
     where sample_match is not null and sample_at<=now()-interval '12 months';
   delete from public.review_mail_choices where expires_at<=now();
@@ -320,6 +360,6 @@ begin
     where verification_key is not null and verified_at<=now()-interval '3 years';
   delete from public.privacy_requests where expires_at<=now() and (hold_until is null or hold_until<=now());
   delete from public.business_holds where expires_at<=now();
-  return dropped+public.drop_spent_contacts_only();
+  return public.drop_spent_contacts_only();
 end;
 $$;

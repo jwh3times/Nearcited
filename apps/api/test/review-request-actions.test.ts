@@ -453,6 +453,28 @@ describe("a review request", () => {
     expect(LocationReceiptsSchema.parse(read).contacts).toEqual([]);
   });
 
+  it("forgets a customer who opted out as their request was being sent", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    await proposeReviewRequests({ store: worker(), asking: await asking() });
+    const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
+    await call(bob, "POST", `/actions/${id}/approve`, {});
+    db.now = "2026-11-04T15:00:00.000Z";
+    const outcome = await carryOutAction(id, {
+      store: worker(),
+      key: null,
+      now: new Date(db.now),
+      // The outbox reads the stops last, and refuses.
+      asking: { ...(await asking()), outbox: () => false },
+    });
+    expect(outcome).toBe("out_of_date");
+    expect((await actionsOf(location.id)).record).toMatchObject([
+      { status: "lapsed", summary: "Ask a customer for a review on Google" },
+    ]);
+    expect(db.customerContacts).toEqual([]);
+  });
+
   it("keeps the address out of the failure a member reads and out of the logs", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");

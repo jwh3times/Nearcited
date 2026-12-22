@@ -805,11 +805,16 @@ export interface Store {
    */
   dropExpiredHeldContacts(): Promise<number>;
   /**
-   * Deletes every address past its deadline, and every contact whose request failed or was never
-   * made once the week after the job is over. The rest went as their request ended. The
-   * fingerprints stay, except those past their own term. Returns how many. Worker only.
+   * Deletes every contact whose request failed or was never made once the week after the job is
+   * over. The rest went as their request ended. The fingerprints stay, except those past their own
+   * term. Returns how many. Worker only.
    */
   dropSpentContacts(): Promise<number>;
+  /**
+   * Deletes every address typed for a simulated review request that is past its deadline or whose
+   * business review no longer stands. Returns how many. Worker only.
+   */
+  dropReviewAddresses(): Promise<number>;
   /**
    * The ready customer contacts no review request was proposed for yet, where the plan includes
    * review requests and the location's are on, oldest first. Worker only.

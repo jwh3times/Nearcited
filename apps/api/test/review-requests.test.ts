@@ -161,12 +161,13 @@ async function finishSetup(location: { id: string }) {
   return { owner, operator };
 }
 
-it("limits simulated handoffs to the original local morning across clock changes", async () => {
-  for (const [day, morning] of [
-    ["2027-03-13", "2027-03-14T14:"],
-    ["2027-04-10", "2027-04-11T14:"],
-    ["2027-11-06", "2027-11-07T15:"],
-  ] as const) {
+it.each([
+  ["2027-03-13", "2027-03-14T14:"],
+  ["2027-04-10", "2027-04-11T14:"],
+  ["2027-11-06", "2027-11-07T15:"],
+] as const)(
+  "limits simulated handoffs to the original local morning, for a job on %s",
+  async (day, morning) => {
     db = createMemoryDb();
     db.now = day + "T18:00:00.000Z";
     const { location, owner } = await sampleMerchant();
@@ -385,7 +386,31 @@ it("limits simulated handoffs to the original local morning across clock changes
       });
       expect(kept()).toEqual([]);
     }
-  }
+  },
+);
+
+it("ends a verified request and forgets its address when the business is verified again", async () => {
+  db.now = "2026-12-22T18:00:00.000Z";
+  const { location, owner } = await sampleMerchant();
+  const token = await owner.issueReviewLink(location.id, crypto.randomUUID());
+  if (!token) throw new Error("Missing invitation");
+  const receipt = crypto.randomUUID();
+  const fingerprint = "a".repeat(64);
+  const address = "jane@example.test";
+  await worker().sampleReviewPlace(token, { step: "prepare", receipt, fingerprint, address });
+  const reserved = await worker().sampleReviewPlace(token, {
+    step: "reserve",
+    receipt,
+    address_key: "e".repeat(64),
+    requested_at: db.now,
+    consent_version: "2026-12-22",
+  });
+  expect(reserved).toBe(true);
+  await finishSetup(location);
+  expect(db.reviewAddresses.size).toBe(0);
+  expect(await owner.listLocationActions(location.id)).toMatchObject([
+    { status: "lapsed", lapse_reason: "out_of_date" },
+  ]);
 });
 
 it("ends a verified request and forgets its address when review requests are turned off", async () => {

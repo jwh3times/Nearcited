@@ -18,7 +18,11 @@ Everything below is the main one.
   which `apps/web/public/_headers` gives a one-hour cache and `Cross-Origin-Resource-Policy:
   cross-origin`; a site that loads it does not run the Worker. The reports it sends come back to
   the Worker at `POST /api/visits` (see "Visits from assistants").
-- **`scheduled`**: two Cron Triggers. Every 15 minutes it fails scans that have been queued or
+- **`scheduled`**: two Cron Triggers. Every run, five minutes apart, begins by deleting the addresses
+  typed for a review request that are past their deadline (`drop_review_addresses()`), in a
+  transaction of its own, so nothing that fails after it holds a promised deletion back. Every
+  15 minutes it deletes spent contacts, with the expired receipts, business holds, privacy requests
+  and consent records no hold keeps (`drop_spent_contacts()`). It fails scans that have been queued or
   running for more than 30 minutes, so an abandoned scan cannot block its location for long. It
   also fails audits still `queued` after 30 minutes (see "Shareable audits"), and queues again
   the removal of any connection asked for more than 15 minutes ago and not finished, the first
@@ -33,9 +37,6 @@ Everything below is the main one.
   account"), and tells the owners of each
   answer subdomain just paused when its pages stop being served as they are and when it will be
   removed (`tellPausedAnswerSubdomains`), so they hear the day it happens.
-  Every run begins by deleting the customer addresses past their deadline, with the expired
-  receipts, business holds, privacy requests and consent records no hold keeps
-  (`drop_spent_contacts()`), so nothing that fails after it holds a promised deletion back.
   Once a day, at 09:00 UTC, it also asks Postgres which locations are due
   (`locations_due_for_scan`; see "How a scan runs"), creates a
   `scheduled` scan row for each, and puts the scan IDs on the queue. It also queues a sync for each
@@ -1546,11 +1547,13 @@ five can break or pause in practice.
   once for each receipt it held since it was last named (`receipt_senders.untold`; see "Actions").
   Nothing readable about a customer outlives its use (issue #294, part of #146). A trigger on
   `actions` (`forget_asked_contact`) deletes a contact as its review request is done, declined or
-  lapses. A failed one is kept while a member can still ask for it again. Every scheduled run calls
-  `drop_spent_contacts()`, which deletes that one, and a ready contact nobody was asked about, once
+  lapses. A failed one is kept while a member can still ask for it again. Every 15 minutes
+  the worker calls `drop_spent_contacts()`, which deletes that one, and a ready contact nobody was asked about, once
   the week after the job is over. The request stays, with `contact_id` cleared, and a trigger on
   `customer_contacts` (`forget_masked_contact`) writes "a customer" over the masked address in its
-  summary, so the history, the owner's download and the daily notice keep no copy.
+  summary, so the history and the owner's download keep no copy. A stop is kept by fingerprint
+  alone and a contact holds none, so a waiting request's contact goes when the worker next reads the
+  stop, at the latest as it would have been sent, and not as the customer opts out.
   When a location's review requests stop, turned off by an owner or admin, paused by
   `fit_connections_to_plan()` because the plan no longer includes them, or removed with the
   location, a trigger on `connections` (`stop_review_requests`) deletes every contact of the
@@ -2837,13 +2840,17 @@ code was asked for, by receipt, with the moment it is deleted at the latest (`de
 
 | When | What happens to the address |
 | --- | --- |
-| A code is asked for | Held for the code's ten minutes, or until the local midnight ending the transaction day. The sweep that follows deletes it, within 15 minutes of the last permitted attempt |
-| The fifth wrong code | Deleted at once (`forget`) |
+| A code is asked for | Held for the code's ten minutes, or until the local midnight ending the transaction day. The sweep that follows deletes it, about five minutes after the last permitted attempt and at most 15 |
+| The fifth wrong code, or the right one when no place is left | Deleted at once (`forget`) |
 | The code is right | Held until 15 minutes after the reserved time, which the request cannot outlast |
 | The handoff is accepted | Given to the sender and deleted in the same transaction |
 | The handoff is refused for good, its outcome is unknown, or the third try fails | Deleted in the same transaction |
 | The customer cancels or stops, or the request is declined or expires | Deleted by a trigger |
 | Review requests are turned off, leave the plan or the location is paused by it, or the account starts closing | Every one of the location's is deleted and its waiting requests lapse as `turned_off` |
+| The business review stops standing: denied, held, replaced, or its details, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
+
+A merchant agreement that reaches its yearly deadline ends no request by itself. The handoff refuses
+it, and its address goes with the request the same morning.
 
 No API role can read the table and no function returns an address but the winning handoff, to the
 service role. After review requests were turned off at a location, its issued invitations take no
@@ -3181,7 +3188,7 @@ separately before publication.
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
 | Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days. Deleted with its mask once the request is sent, declined or lapses. Failed or never asked, after job week. Disable clears contacts. Delete location for sender records | Check receipts, customer contact grants, contact deletion and account export tests |
-| Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt or at local midnight if unverified. On acceptance, cancellation, expiry or disablement if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
+| Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt if unverified, which is never after local midnight. On acceptance, cancellation, expiry or disablement if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
 | Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The sweep deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
 | Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates | The verified mailbox through the simulated privacy center. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the sweep. A documented hold can keep a resubscription | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
@@ -3197,8 +3204,10 @@ vendors' published ones, read on 2026-12-22. The owner confirms the project's ow
 | Cloudflare Workers Logs | Counts and action IDs. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
 | Cloudflare Queues, the dead-letter queue included | IDs and keyed fingerprints | 4 days unless configured otherwise ([Cloudflare](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/)) |
 
-A restored backup brings deleted addresses and withdrawn consent back, so its first step is
-`docs/agents/merging.md` "Restoring a backup".
+A restored backup brings deleted addresses and withdrawn consent back, so nothing runs against it
+until `end_reviews_after_restore()` has
+([ADR 0040](adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md)). The steps are in the
+private companion.
 
 ## Downloading everything
 

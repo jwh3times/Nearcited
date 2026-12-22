@@ -9,13 +9,14 @@ async function exercise() {
   let now = Date.parse("2026-03-08T06:55:00Z");
   const sent: string[] = [];
   const places: ReviewPlace[] = [];
+  const refused = new Set<string>();
   const simulation = new SampleVerification(
     () => now,
     (_, message) => sent.push(message),
     {
       sampleReviewPlace: async (_, change) => {
         places.push(change);
-        return true;
+        return !refused.has(change.step);
       },
     },
     new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
@@ -71,6 +72,7 @@ async function exercise() {
     ask,
     sent,
     places,
+    refused,
     page: () =>
       simulation
         .respond(
@@ -139,7 +141,7 @@ it("stores the address only to verify it, and forgets it with the fifth mistake"
   const deadline = form.indexOf("we delete it within 15 minutes of your last chance");
   expect(deadline).toBeGreaterThan(-1);
   expect(deadline).toBeLessThan(form.indexOf('name="address"'));
-  expect(form).toContain("midnight at the latest");
+  expect(form).toContain("never later than midnight");
 
   const { check, code } = await ask("purchase", "Jane@example.test");
   const prepared = places.filter((change) => change.step === "prepare");
@@ -152,6 +154,16 @@ it("stores the address only to verify it, and forgets it with the fifth mistake"
   expect(forgotten()).toEqual([{ step: "forget", receipt: prepared[0]?.receipt }]);
   await check(wrong);
   expect(forgotten()).toHaveLength(1);
+});
+
+it("forgets the address when the code is right and no place is left", async () => {
+  const { ask, places, refused } = await exercise();
+  const { check } = await ask("purchase");
+  refused.add("reserve");
+  expect(await check()).not.toContain("Email verified");
+  const prepared = places.find((change) => change.step === "prepare");
+  expect(prepared).toBeDefined();
+  expect(places.at(-1)).toEqual({ step: "forget", receipt: prepared?.receipt });
 });
 
 it("throttles across invitations by mailbox, network and location and challenges bursts", async () => {

@@ -45,14 +45,15 @@ these bind as its own do: read this file before changing anything in this area.
   organizations with a recorded synthetic handoff qualify. A report never queues a retry.
 - **Give every readable address a fixed deadline.** A verification address lives only in
   `review_addresses`, with the moment it goes (`delete_at`), and only `@example.test` ones are
-  accepted. Delete it in the transaction that ends its use, and let the 15-minute sweep catch the
-  rest: keep `dropSpentContacts()` first in every scheduled run. Return it from nothing but the
+  accepted. Delete it in the transaction that ends its use, and let the sweep catch the rest: keep
+  `dropReviewAddresses()` first in every scheduled run, every five minutes, in a transaction of its
+  own. Return it from nothing but the
   winning handoff. Put no address or mask in an action's `failure`, a log line, a download or an
-  error the database raises. A new way for a request to end, or for a location to stop, deletes the
-  address too, with a test. Dispute evidence, duplicate checks, stops and business restrictions are
+  error the database raises. A new way for a request to end, for a location to stop or for a
+  business review to stop standing deletes the address too, with a test. Dispute evidence, duplicate checks, stops and business restrictions are
   separate records with their own terms: a hold on one never keeps another, or a readable address.
-  Never revive an ended request, including after a restore (`docs/agents/merging.md` "Restoring a
-  backup").
+  Never revive an ended request, including after a restore
+  (`docs/adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md`).
 - **Never edit a consent wording a customer has seen.** Add a version in
   `apps/api/src/review-verification.ts`, and keep the earlier ones for disputes.
 - **Keep marketing stops synthetic and independent.** Offer the broader stop only in mock

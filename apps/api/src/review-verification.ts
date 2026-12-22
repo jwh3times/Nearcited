@@ -61,12 +61,14 @@ ${body}</div>`,
 
 // Preserve each version for disputes. Substitute a placeholder for the business
 // display name, which is deliberately absent from the evidence.
+/** The wrong codes one invitation allows. */
+const MOST_MISTAKES = 5;
 const version = "2026-12-22";
 const wording = {
   "2026-12-18": entryWith("We discard your readable address after the code request."),
   "2026-12-22":
     entryWith(`If you don’t verify your address, we delete it within 15 minutes of your last chance to enter
-the code, and by midnight at the latest. If you do, we delete it when the request is sent, cancelled or expires.`),
+the code, which is never later than midnight. If you do, we delete it when the request is sent, cancelled or expires.`),
 };
 function entry(offer: SampleOffer, previous?: string, challenge = "") {
   return wording[version](offer, previous, challenge);
@@ -202,7 +204,7 @@ export class SampleVerification {
         (!existing ||
           (existing.addressKey === addressKey &&
             existing.sends < 3 &&
-            existing.failures < 5 &&
+            existing.failures < MOST_MISTAKES &&
             now - existing.requested >= MINUTE))
       ) {
         const receipt = existing?.receipt ?? crypto.randomUUID();
@@ -250,13 +252,13 @@ export class SampleVerification {
     if (
       !row ||
       row.attempt !== input.attempt ||
-      row.failures >= 5 ||
+      row.failures >= MOST_MISTAKES ||
       now - row.requested >= 10 * MINUTE
     )
       return prompt(input.attempt);
     if (row.codeKey !== codeKey) {
       // The last mistake ends the attempts, and with them any use of the address.
-      if (++row.failures === 5)
+      if (++row.failures === MOST_MISTAKES)
         await this.pool.sampleReviewPlace(token, { step: "forget", receipt: row.receipt });
       return prompt(input.attempt);
     }
@@ -274,8 +276,11 @@ export class SampleVerification {
         requested_at: new Date(row.requested).toISOString(),
         consent_version: version,
       }))
-    )
+    ) {
+      // The code is used up and no request was made, so nothing needs the address.
+      await this.pool.sampleReviewPlace(token, { step: "forget", receipt: receiptId });
       return closed();
+    }
     this.confirmed.set(token, false);
     return response(
       form,
