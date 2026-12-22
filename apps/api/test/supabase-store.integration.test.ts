@@ -2679,6 +2679,12 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     const visitor = createSupabaseStore(client(await token({ role: "anon" })));
     const stop = (scope: "cancel" | "business") =>
       visitor.recordReviewStop("s".repeat(64), { choice: receipt, scope });
+    expect(await visitor.marketingChoice("s".repeat(64), receipt, false)).toEqual({
+      marketing: "unavailable",
+    });
+    expect(
+      await visitor.marketingRelay("s".repeat(64), "x".repeat(64), { step: "pickup" }),
+    ).toBeNull();
     await Promise.all([owner.approveReviewRequests(loc.id), stop("cancel")]);
     expect(await worker.reviewConsent(next, loser.proof.address_key)).toMatchObject({
       outcome: "cancel",

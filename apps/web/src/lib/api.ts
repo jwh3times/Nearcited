@@ -34,6 +34,7 @@ import {
   LocationReviewRequestsSchema,
   LocationSchema,
   LocationVisitsSchema,
+  MarketingChoiceSchema,
   type MemberRole,
   MembersSchema,
   type MerchantChange,
@@ -128,6 +129,12 @@ export const api = {
    * A customer's click on the link to opt out of a business's review requests. Needs no sign-in:
    * the link's own signature is the say-so.
    */
+  marketingChoice: (token: string, submit = false) =>
+    json(
+      MarketingChoiceSchema,
+      submit ? "POST" : "GET",
+      `/opt-out/${encodeURIComponent(token)}/marketing`,
+    ),
   cancelReview: (token: string) => send("POST", `/opt-out/${encodeURIComponent(token)}/cancel`),
   optOut: (token: string) =>
     json(OptOutAnswerSchema, "POST", `/opt-out/${encodeURIComponent(token)}`),

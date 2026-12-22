@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StatusActions, StatusPage } from "../components/StatusPage";
 import { api } from "../lib/api";
 import { useNoIndex } from "../lib/no-index";
@@ -11,7 +11,27 @@ import { useTheme } from "../lib/theme";
  * click opts their address out of every location of the business that sent the email.
  */
 export function OptOut({ token }: { token: string }) {
+  return <EmailChoices key={token} token={token} />;
+}
+
+function EmailChoices({ token }: { token: string }) {
   const choice = token.startsWith("v2.");
+  const cache = useQueryClient();
+  const queryKey = ["marketing-choice", token];
+  const lookup = useQuery({
+    queryKey,
+    queryFn: () => api.marketingChoice(token),
+    enabled: choice,
+    retry: false,
+    gcTime: 0,
+  });
+  const request = useMutation({
+    mutationFn: () => api.marketingChoice(token, true),
+    onSuccess: async (result) => {
+      await cache.cancelQueries({ queryKey });
+      cache.setQueryData(queryKey, result);
+    },
+  });
   const optOut = useMutation({
     mutationFn: async (scope: "cancel" | "business") => {
       if (scope === "cancel") await api.cancelReview(token);
@@ -33,6 +53,37 @@ export function OptOut({ token }: { token: string }) {
 
   useTheme();
 
+  const state = lookup.data?.marketing;
+  if (state === "pending" || state === "completed" || request.isSuccess) {
+    return (
+      <StatusPage title="Review requests have stopped" logo>
+        <p>Sample request. No real marketing preferences have changed.</p>
+        {state === "completed" ? (
+          <p>The business confirmed it has stopped all marketing emails to you.</p>
+        ) : state === "pending" ? (
+          <p>Your request to stop other marketing emails is still pending with the business.</p>
+        ) : (
+          <p>
+            We couldn’t pass on your request to stop other marketing emails. Please contact the
+            business directly.
+          </p>
+        )}
+        {lookup.isError && <p role="alert">We couldn’t refresh the status. Try again.</p>}
+        {state === "pending" && (
+          <StatusActions>
+            <button
+              type="button"
+              disabled={lookup.isFetching}
+              onClick={() => void lookup.refetch()}
+            >
+              Check status
+            </button>
+          </StatusActions>
+        )}
+      </StatusPage>
+    );
+  }
+
   return (
     <StatusPage title={page.heading} logo>
       <p>
@@ -41,9 +92,21 @@ export function OptOut({ token }: { token: string }) {
           : page.body}
       </p>
       {choice && <p>We can’t recall an email the mail service has already accepted.</p>}
+      {state === "available" && (
+        <p>
+          Sample request. The business handles other marketing emails separately. You can check its
+          progress here.
+        </p>
+      )}
+      {request.isError && (
+        <p role="alert">
+          We couldn’t confirm the marketing request. Try again or stop just review emails.
+        </p>
+      )}
+      {request.isPending && <p role="status">Recording your choices…</p>}
       {page.button && (
         <StatusActions>
-          {choice && (
+          {choice && !request.isPending && (
             <button type="button" onClick={() => optOut.mutate("cancel")}>
               Cancel this request
             </button>
@@ -51,6 +114,11 @@ export function OptOut({ token }: { token: string }) {
           <button type="button" onClick={() => optOut.mutate("business")}>
             {choice ? "Stop these emails" : page.button}
           </button>
+          {state === "available" && !request.isPending && (
+            <button type="button" onClick={() => request.mutate()}>
+              Stop all marketing emails from this business
+            </button>
+          )}
         </StatusActions>
       )}
     </StatusPage>

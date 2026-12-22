@@ -246,6 +246,11 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   before the stop is durable, a cancellation affecting another request, a business stop affecting
   another identity, or direct API access to `review_mail_choices`, `business_review_stops` or
   `review_stop_config`.
+- Sample marketing stops. Report access to `/api/opt-out/:token/marketing` without a signed
+  verification link, a GET changing a choice, or a relay failure undoing a review opt-out.
+  Report live relay access, pickup or confirmation at `/api/marketing-stops` by the wrong
+  merchant, exposure of mailbox data or link tokens, direct API access to `marketing_routes`
+  or `marketing_stops`, or a sample handoff bypassing a compliance suspension.
 - "How did you find us?" on the way to the review form. `/r/:token` needs no sign-in, so the link's
   signature is its only guard. Each of these is a report: forging a link, or getting the route to
   send a customer anywhere but the review form a link the deployment signed carries; a link that

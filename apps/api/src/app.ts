@@ -3,6 +3,7 @@ import {
   type DraftKind,
   hostOf,
   isGoogleReviewForm,
+  MarketingUpdateSchema,
   type OptOutAnswer,
   type PlanAssistant,
   type Rates,
@@ -262,6 +263,42 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     }
     throw new ApiError(503, "stop_unavailable", "Please try again.");
   };
+  // Pull only. No merchant-supplied URLs, mailbox data or reusable link tokens.
+  app.post("/marketing-stops", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const key = c.env.REVIEW_STOP_KEY;
+    if (c.env.PROVIDER_MODE !== "mock" || !key) return noSuchRoute(c);
+    const secret = c.req.header("Authorization")?.match(/^Bearer (\S{32,128})$/)?.[1];
+    const denied = new ApiError(403, "forbidden", "Access denied.");
+    if (!secret) throw denied;
+    const change = MarketingUpdateSchema.safeParse(await c.req.json().catch(() => null));
+    if (!change.success) throw new ApiError(400, "invalid", "Invalid update.");
+    const result = await publicStoreFor(c.env)
+      .marketingRelay(key, secret, change.data)
+      .catch(() => {
+        throw new ApiError(503, "marketing_unavailable", "Please try again.");
+      });
+    if (!result) throw denied;
+    return c.json(result);
+  });
+
+  app.on(["GET", "POST"], "/opt-out/:token/marketing", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const keys = await askingKeys(c.env.CONNECTIONS_KEY, c.env.REVIEW_LINK_KEYS?.split(","));
+    const receipt = await keys?.readChoiceToken(c.req.param("token"));
+    if (!receipt) return noSuchRoute(c);
+    const submit = c.req.method === "POST";
+    // Commit the local stop independently. A failed relay must never roll it back.
+    if (submit) await persist(c.env, { choice: receipt, scope: "business" });
+    const key = c.env.REVIEW_STOP_KEY;
+    if (!key || c.env.PROVIDER_MODE !== "mock") return c.json({ marketing: "unavailable" });
+    try {
+      return c.json(await publicStoreFor(c.env).marketingChoice(key, receipt, submit));
+    } catch {
+      throw new ApiError(503, "marketing_unavailable", "Please try again.");
+    }
+  });
+
   app.post("/opt-out/:token/cancel", async (c) => {
     const keys = await askingKeys(c.env.CONNECTIONS_KEY, c.env.REVIEW_LINK_KEYS?.split(","));
     const choice = await keys?.readChoiceToken(c.req.param("token"));

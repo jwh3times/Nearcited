@@ -239,6 +239,100 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
       ).rejects.toThrow(/permission denied/);
   });
 
+  it("relays a durable sample stop only to its verified merchant and never reopens completion", async () => {
+    const key = "s".repeat(64);
+    const secret = "x".repeat(64);
+    const receipt = crypto.randomUUID();
+    const customer = crypto.randomUUID();
+    const shop = await organizationOf("Sample", owner);
+    await provision(key);
+    await db.query(
+      `insert into public.review_mail_choices(receipt,invitation,organization_id,business_key,fingerprint)
+      values ($1,gen_random_uuid(),$2,sha256(uuid_send($2)),repeat('e',64))`,
+      [receipt, shop],
+    );
+    const status = (submit = false, capability = key) =>
+      as("anon", null, () =>
+        rows("select public.marketing_choice($1,$2,$3) as state", [capability, receipt, submit]),
+      );
+    expect(await status()).toEqual([{ state: "unavailable" }]);
+    await expect(status(false, "w".repeat(64))).rejects.toThrow(/denied/);
+    for (const table of ["marketing_routes", "marketing_stops"])
+      await expect(
+        as("authenticated", stranger, () => rows("select * from public." + table)),
+      ).rejects.toThrow(/permission denied/);
+    await db.query(
+      `insert into public.marketing_routes(business_key,digest,verified_at,completion_window)
+      values (sha256(uuid_send($1)),sha256(convert_to($2,'UTF8')),now(),interval '1 hour'),
+      (sha256(uuid_send($3)),sha256(convert_to($4,'UTF8')),now(),interval '1 hour')`,
+      [shop, secret, org, "y".repeat(64)],
+    );
+    await db.query(
+      `insert into public.marketing_stops(business_key,fingerprint,customer)
+      values (sha256(uuid_send($1)),repeat('e',64),$2)`,
+      [shop, customer],
+    );
+    expect(await status()).toEqual([{ state: "unavailable" }]);
+    await db.query("update public.organizations set is_test=true where id=$1", [shop]);
+    await db.query(
+      "update public.marketing_routes set verified_at=null where business_key=sha256(uuid_send($1))",
+      [shop],
+    );
+    expect(await status(true)).toEqual([{ state: "unavailable" }]);
+    await db.query(
+      "update public.marketing_routes set verified_at=now() where business_key=sha256(uuid_send($1))",
+      [shop],
+    );
+    expect(await status()).toEqual([{ state: "available" }]);
+    await expect(status(true)).rejects.toThrow(/local stop/);
+    await as("anon", null, () =>
+      db.query("select public.record_review_stop($1,$2)", [
+        key,
+        JSON.stringify({ choice: receipt, scope: "business" }),
+      ]),
+    );
+    expect(await status(true)).toEqual([{ state: "pending" }]);
+    const relay = async (step: string, id?: string, token = secret) =>
+      as(
+        "anon",
+        null,
+        async () =>
+          (
+            await rows<{ result: { stop: { id: string } | null } | null }>(
+              "select public.marketing_relay($1,$2,$3) result",
+              [key, token, JSON.stringify({ step, id })],
+            )
+          )[0]?.result,
+      );
+    const [job] = await rows<{ id: string }>(
+      "select id from public.marketing_stops where customer=$1",
+      [customer],
+    );
+    expect(await relay("completed", job?.id)).toBeNull();
+    expect(await relay("pickup", undefined, "y".repeat(64))).toEqual({ stop: null });
+    const delivery = await relay("pickup");
+    expect(delivery).toEqual({ stop: { id: expect.any(String), customer } });
+    const id = delivery?.stop?.id;
+    expect(await relay("completed", id, "y".repeat(64))).toBeNull();
+    expect(await relay("received", id)).toEqual({ stop: null });
+    expect(await status(true)).toEqual([{ state: "pending" }]);
+    expect(await relay("pickup")).toEqual(delivery);
+    await relay("failed", id);
+    expect(await status()).toEqual([{ state: "pending" }]);
+    const localStop = () =>
+      rows(
+        "select 1 as stopped from public.business_review_stops where business_key=sha256(uuid_send($1)) and fingerprint=repeat('e',64)",
+        [shop],
+      );
+    expect(await localStop()).toEqual([{ stopped: 1 }]);
+    for (const step of ["completed", "completed", "failed", "received"]) {
+      expect(await relay(step, id)).toEqual({ stop: null });
+      expect(await status(true)).toEqual([{ state: "completed" }]);
+    }
+    expect(await relay("pickup")).toEqual({ stop: null });
+    expect(await localStop()).toEqual([{ stopped: 1 }]);
+  });
+
   it("keeps the single review stop digest inaccessible to every API role", async () => {
     await provision("d".repeat(64));
     await expect(
