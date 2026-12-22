@@ -234,12 +234,9 @@ beforeEach(() => {
 });
 
 describe("opting out of review requests", () => {
-  it("retries the same private handoff and waits for the right merchant to confirm completion", async () => {
+  async function marketingLink() {
     const receipt = crypto.randomUUID();
     const fingerprint = "f".repeat(64);
-    const customer = crypto.randomUUID();
-    const merchant = "p".repeat(64);
-    const other = "t".repeat(64);
     db.reviewChoices.set(receipt, {
       token: crypto.randomUUID(),
       org: alice,
@@ -247,6 +244,15 @@ describe("opting out of review requests", () => {
       fingerprint,
       cancelled: false,
     });
+    const keys = await askingKeys(SECRET);
+    return { fingerprint, path: `/opt-out/${await keys?.choiceToken(receipt)}/marketing` };
+  }
+
+  it("retries the same private handoff and waits for the right merchant to confirm completion", async () => {
+    const { path, fingerprint } = await marketingLink();
+    const customer = crypto.randomUUID();
+    const merchant = "p".repeat(64);
+    const other = "t".repeat(64);
     for (const [business, secret] of [
       ["pizza", merchant],
       ["tacos", other],
@@ -257,8 +263,6 @@ describe("opting out of review requests", () => {
         windowMs: 60000,
         customers: new Map([[fingerprint, customer]]),
       });
-    const keys = await askingKeys(SECRET);
-    const path = `/opt-out/${await keys?.choiceToken(receipt)}/marketing`;
     const choice = async (method = "GET") => (await call("", method, path)).json();
     const relay = (secret: string, body: unknown = { step: "pickup" }) =>
       call(secret, "POST", "/marketing-stops", body);
@@ -285,17 +289,7 @@ describe("opting out of review requests", () => {
   });
 
   it("only offers a verified merchant stop and preserves the local stop if processing goes offline", async () => {
-    const receipt = crypto.randomUUID();
-    const fingerprint = "a".repeat(64);
-    db.reviewChoices.set(receipt, {
-      token: crypto.randomUUID(),
-      org: alice,
-      business: "pizza",
-      fingerprint,
-      cancelled: false,
-    });
-    const keys = await askingKeys(SECRET);
-    const path = `/opt-out/${await keys?.choiceToken(receipt)}/marketing`;
+    const { path, fingerprint } = await marketingLink();
     const status = async () => (await call("", "GET", path)).json();
     expect(await status()).toEqual({ marketing: "unavailable" });
     db.marketingRoutes.set("pizza", {

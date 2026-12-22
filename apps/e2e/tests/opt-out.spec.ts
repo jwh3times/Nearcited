@@ -3,6 +3,28 @@ import { expect, test } from "@playwright/test";
 /** A link no review request ever carried. */
 const MADE_UP = "/opt-out/made-up-token-that-no-email-carried";
 
+test("can still stop review emails while the marketing request is stalled", async ({ page }) => {
+  await page.route("**/api/opt-out/v2.slow/marketing", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { marketing: "available" } });
+    // Leave the marketing POST unanswered until the page closes.
+  });
+  await page.route("**/api/opt-out/v2.slow", (route) =>
+    route.fulfill({ json: { opted_out: true } }),
+  );
+  await page.goto("/opt-out/v2.slow");
+  await page.getByRole("button", { name: "Stop all marketing emails from this business" }).click();
+  await expect(page.getByText(/Recording your choices/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel this request" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Stop all marketing emails from this business" }),
+  ).toHaveCount(0);
+  const narrow = page.getByRole("button", { name: "Stop these emails" });
+  await expect(narrow).toBeEnabled();
+  await narrow.click();
+  await expect(page.getByRole("heading", { name: "You won't be asked again" })).toBeVisible();
+});
+
 test("keeps the review stop available and distinguishes pending marketing work from completion", async ({
   page,
 }) => {

@@ -529,12 +529,28 @@ describe("review requests", () => {
       expect(await handoff(2)).toEqual([{ sent: true }]);
       await db.exec("rollback to pending_stop");
       await advance(60);
+      await db.query("select public.settle_sample_reviews()");
+      const stopped = async () => {
+        expect(
+          await rows("select release_reason from public.review_links where token=$1", [
+            link?.token,
+          ]),
+        ).toEqual([{ release_reason: "fail" }]);
+        expect(
+          await rows(
+            "select current_review from public.business_reviews where id=(select review_id from public.review_links where token=$1)",
+            [link?.token],
+          ),
+        ).toEqual([{ current_review: false }]);
+      };
+      await stopped();
       expect(await handoff(2)).toEqual([{ sent: false }]);
       await db.exec("rollback to pending_stop");
       await db.exec("update public.marketing_stops set failed_at=public.review_clock()");
       expect(await handoff(2)).toEqual([{ sent: false }]);
       await db.exec("update public.marketing_stops set completed_at=public.review_clock()");
-      expect(await handoff(2)).toEqual([{ sent: true }]);
+      await stopped();
+      expect(await handoff(2)).toEqual([{ sent: false }]);
       await db.exec("rollback to retry");
       const [snapshot] = await rows<{ checked_at: string }>(
         "select public.review_clock()::text checked_at",

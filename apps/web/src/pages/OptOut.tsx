@@ -104,9 +104,9 @@ function EmailChoices({ token }: { token: string }) {
         </p>
       )}
       {request.isPending && <p role="status">Recording your choices…</p>}
-      {page.button && !request.isPending && (
+      {page.button && (
         <StatusActions>
-          {choice && (
+          {choice && !request.isPending && (
             <button type="button" onClick={() => optOut.mutate("cancel")}>
               Cancel this request
             </button>
@@ -114,7 +114,7 @@ function EmailChoices({ token }: { token: string }) {
           <button type="button" onClick={() => optOut.mutate("business")}>
             {choice ? "Stop these emails" : page.button}
           </button>
-          {state === "available" && (
+          {state === "available" && !request.isPending && (
             <button type="button" onClick={() => request.mutate()}>
               Stop all marketing emails from this business
             </button>

@@ -159,6 +159,7 @@ export interface MemoryDb {
       facts: string;
       revision: string;
       key: string;
+      businessKey: string;
       status: BusinessReview["status"];
       reviewed_at: string;
     }
@@ -272,6 +273,7 @@ export interface MemoryDb {
       business: string;
       customer: string;
       state: "pending" | "received" | "failed" | "completed";
+      picked?: boolean;
       due: number;
     }
   >;
@@ -742,6 +744,24 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         lapsed_at: nowIso(),
         lapse_reason: reason === "expire" ? "expired" : "out_of_date",
       });
+  };
+  const enforceMarketingStop = (business: string) => {
+    const now = Date.parse(nowIso());
+    let suspended = false;
+    for (const stop of db.marketingStops.values()) {
+      if (stop.business !== business || stop.state === "completed") continue;
+      if (stop.due <= now) stop.state = "failed";
+      if (stop.state === "failed") suspended = true;
+    }
+    if (!suspended) return false;
+    for (const [id, review] of db.businessReviews) {
+      if (review.businessKey !== business || !organizationOf(id)?.is_test) continue;
+      db.businessReviews.delete(id);
+      for (const link of db.reviewLinks) {
+        if (link.locationId === id) releaseReview(link, "fail");
+      }
+    }
+    return true;
   };
   const cancelChoices = (match: (c: MailChoice) => boolean) => {
     for (const [id, c] of db.reviewChoices) {
@@ -1345,6 +1365,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
     async settleSampleReviews() {
       if (userId !== null) throw new Error("Worker only");
+      for (const business of db.marketingRoutes.keys()) enforceMarketingStop(business);
       const counts = new Map<string, number>();
       for (const link of db.reviewLinks) {
         if (!link.handoff) continue;
@@ -1386,14 +1407,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const instant = Date.parse(now);
       const start = Date.parse(slot.scheduled_at);
       if (action.status !== "approved" || slot.released || instant < start) return null;
-      for (const stop of db.marketingStops.values()) {
-        if (
-          stop.business === choice.business &&
-          stop.state !== "completed" &&
-          (stop.state === "failed" || stop.due <= instant)
-        )
-          return null;
-      }
+      if (enforceMarketingStop(choice.business)) return null;
       if (!holdActive(slot.scheduled_at)) {
         releaseReview(link, "expire");
         return null;
@@ -1489,7 +1503,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       }
       const business = db.businessReviews.get(row.locationId);
       if (!business || !row.zone) return false;
-      const business_key = await fingerprintOf(business.key);
+      const business_key = business.businessKey;
       if (!(await this.openReviewLink(token))?.sample_offer) return false;
       const capacity = reviewPool(row.locationId);
       if (!capacity?.remaining) return false;
@@ -1770,7 +1784,14 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               : "verified";
         const token = crypto.randomUUID();
         if (decision.outcome === "verify") db.verifiedContacts.set(token, decision);
-        db.businessReviews.set(id, { facts, revision: token, key, status, reviewed_at: nowIso() });
+        db.businessReviews.set(id, {
+          facts,
+          revision: token,
+          key,
+          businessKey: await fingerprintOf(key),
+          status,
+          reviewed_at: nowIso(),
+        });
         revision = revision.slice(0, 64) + token;
       }
       return isOperator ? { status, category, revision } : { status };
@@ -3579,13 +3600,16 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (stop.business !== route[0]) continue;
         if (update.step === "pickup") {
           if (stop.state === "completed") continue;
+          stop.picked = true;
           db.marketingStops.delete(identity);
           db.marketingStops.set(identity, stop);
           return { stop: { id: stop.id, customer: stop.customer } };
         }
-        if (stop.id !== update.id) continue;
+        if (stop.id !== update.id || !stop.picked) continue;
+        enforceMarketingStop(stop.business);
         if (stop.state !== "completed" && !(stop.state === "failed" && update.step === "received"))
           stop.state = update.step;
+        if (update.step === "failed") enforceMarketingStop(stop.business);
         return { stop: null };
       }
       return update.step === "pickup" ? { stop: null } : null;

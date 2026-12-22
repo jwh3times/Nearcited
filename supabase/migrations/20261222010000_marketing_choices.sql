@@ -62,6 +62,29 @@ $$;
 revoke execute on function public.marketing_choice(text,uuid,boolean) from public,authenticated,service_role;
 grant execute on function public.marketing_choice(text,uuid,boolean) to anon;
 
+-- A compliance suspension retires verification. Completing the request does
+-- not restore it. The operator must verify again, and only new transactions
+-- can use that review ID. Existing action triggers release reserved capacity.
+create function public.enforce_marketing_stop(business bytea) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+  perform 1 from public.marketing_routes where business_key=business for update;
+  if not found then return false; end if;
+  update public.marketing_stops set failed_at=due_at where business_key=business
+    and completed_at is null and failed_at is null and due_at<=public.review_clock();
+  if not exists(select from public.marketing_stops where business_key=business
+      and completed_at is null and failed_at is not null) then return false; end if;
+  update public.business_reviews b set current_review=false from public.organizations o
+    where b.business_key=business and b.current_review and o.id=b.organization_id and o.is_test;
+  update public.actions a set status='lapsed',lapsed_at=public.review_clock(),lapse_reason='out_of_date'
+    from public.review_links r join public.business_reviews b on b.id=r.review_id
+    join public.organizations o on o.id=b.organization_id and o.is_test
+    where b.business_key=business and r.action_id=a.id and a.status in ('proposed','approved');
+  return true;
+end;
+$$;
+revoke execute on function public.enforce_marketing_stop(bytea) from public,anon,authenticated,service_role;
+
 -- At-least-once pickup. Rotate outstanding requests so one lost response
 -- cannot starve later ones. Only the stable job ID and merchant reference leave.
 create function public.marketing_relay(capability text, merchant_secret text, change jsonb)
@@ -89,12 +112,15 @@ begin
       return jsonb_build_object('stop',jsonb_build_object('id',task.id,'customer',task.customer));
     end if;
   elsif step in ('received','completed','failed') then
+    -- A late confirmation must not conceal a missed deadline between sweeps.
+    perform public.enforce_marketing_stop(business);
     update public.marketing_stops set
       received_at=coalesce(received_at,instant),
       failed_at=case when step='failed' and completed_at is null then coalesce(failed_at,instant) else failed_at end,
       completed_at=case when step='completed' then coalesce(completed_at,instant) else completed_at end
       where business_key=business and id=(change->>'id')::uuid and picked_at is not null;
     if not found then return null; end if;
+    if step='failed' then perform public.enforce_marketing_stop(business); end if;
   else return null;
   end if;
   return jsonb_build_object('stop',null);
@@ -103,27 +129,47 @@ $$;
 revoke execute on function public.marketing_relay(text,text,jsonb) from public,authenticated,service_role;
 grant execute on function public.marketing_relay(text,text,jsonb) to anon;
 
--- Both Worker entry points keep their signatures. Do the final check after
--- waiting for the handoff locks, before committing any simulated attempt.
+-- Keep both Worker entry points. Check even when no new handoff is attempted.
+alter function public.settle_sample_reviews() rename to settle_sample_deliveries;
+revoke execute on function public.settle_sample_deliveries() from public,anon,authenticated,service_role;
+create function public.settle_sample_reviews() returns integer
+language plpgsql security definer set search_path='' as $$
+declare business bytea;
+begin
+  for business in select distinct business_key from public.marketing_stops
+    where completed_at is null and due_at<=public.review_clock() and failed_at is null
+    order by business_key
+  loop
+    perform public.enforce_marketing_stop(business);
+  end loop;
+  return public.settle_sample_deliveries();
+end;
+$$;
+revoke execute on function public.settle_sample_reviews() from public,anon,authenticated;
+grant execute on function public.settle_sample_reviews() to service_role;
+
 alter function public.sample_review_handoff(uuid,jsonb) rename to try_sample_handoff;
 revoke execute on function public.try_sample_handoff(uuid,jsonb) from public,anon,authenticated,service_role;
 create function public.sample_review_handoff(action uuid, simulation jsonb) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare business bytea;
 begin
-  if not public.try_sample_handoff(action,simulation) then return false; end if;
-  select c.business_key into strict business from public.review_links r join public.review_mail_choices c
+  select c.business_key into business from public.review_links r join public.review_mail_choices c
     on c.receipt=r.cancellation_receipt where r.action_id=action;
-  perform 1 from public.marketing_routes where business_key=business for share;
-  if exists(select from public.marketing_stops where business_key=business
-      and requested_at is not null and completed_at is null
-      and (failed_at is not null or due_at<=public.review_clock())) then
-    raise exception 'Marketing stop outstanding' using errcode='PMS01';
-  end if;
-  return true;
-exception when sqlstate 'PMS01' then
-  -- Roll back the simulated attempt, including its usage and delivery state.
-  return false;
+  -- Acquire the route lock before checking the send window and readiness.
+  if not found or public.enforce_marketing_stop(business) then return false; end if;
+  begin
+    if not public.try_sample_handoff(action,simulation) then return false; end if;
+    if exists(select from public.marketing_stops where business_key=business
+        and completed_at is null and due_at<=public.review_clock()) then
+      raise exception 'Deadline crossed during handoff' using errcode='PMS01';
+    end if;
+    return true;
+  exception when sqlstate 'PMS01' then
+    -- Roll back only the attempt. Keep the suspension and cancellations.
+    perform public.enforce_marketing_stop(business);
+    return false;
+  end;
 end;
 $$;
 revoke execute on function public.sample_review_handoff(uuid,jsonb) from public,anon,authenticated;

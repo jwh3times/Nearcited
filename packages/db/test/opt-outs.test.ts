@@ -319,11 +319,18 @@ describe("opting out, and stopping at a bounce or a complaint", () => {
     expect(await relay("pickup")).toEqual(delivery);
     await relay("failed", id);
     expect(await status()).toEqual([{ state: "pending" }]);
+    const localStop = () =>
+      rows(
+        "select 1 as stopped from public.business_review_stops where business_key=sha256(uuid_send($1)) and fingerprint=repeat('e',64)",
+        [shop],
+      );
+    expect(await localStop()).toEqual([{ stopped: 1 }]);
     for (const step of ["completed", "completed", "failed", "received"]) {
       expect(await relay(step, id)).toEqual({ stop: null });
       expect(await status(true)).toEqual([{ state: "completed" }]);
     }
     expect(await relay("pickup")).toEqual({ stop: null });
+    expect(await localStop()).toEqual([{ stopped: 1 }]);
   });
 
   it("keeps the single review stop digest inaccessible to every API role", async () => {
