@@ -41,6 +41,13 @@ these bind as its own do: read this file before changing anything in this area.
   Reconcile signed delivery events through that same write-only capability using the
   action and provider message IDs. A delivery report needs no address. Only test
   organizations with a recorded synthetic handoff qualify. A report never queues a retry.
+- **Keep marketing stops synthetic and independent.** Offer the broader stop only in mock
+  mode with a verified merchant route and matching sample customer. Commit the business
+  review stop first and keep it usable on its own. Require the stop capability for both
+  marketing functions and the merchant's own secret for pickup and updates. Relay only
+  opaque IDs. Keep the customer status pending until that merchant confirms completion.
+  Suspend sample delivery for the business on failure or timeout. Never revive lapsed
+  requests or restore verification on completion.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

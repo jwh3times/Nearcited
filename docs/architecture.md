@@ -2840,6 +2840,28 @@ and global stops are checked again on reservation. `business_review_stops` impor
 for verified sample businesses and preserves them independently of the account. Operational
 approval for live retention and delivery is separate.
 
+In mock mode, a signed verification link can offer a second choice to stop all marketing
+emails from the business. The anonymous Store calls `marketing_choice()` with
+`REVIEW_STOP_KEY`. A new request needs an unexpired receipt for a test organization,
+a verified route and a matching customer reference provisioned by the database owner.
+GET only checks status. POST commits the business review stop separately before asking
+for the broader stop. Repeating it keeps the same request and deadline.
+
+The simulated merchant polls `/api/marketing-stops`. `marketing_relay()` checks both
+the Worker capability and the merchant secret against their digests. Pickup rotates
+through unfinished requests for that business, returning only a stable ID and the
+merchant's opaque customer reference. Only that merchant can report progress after
+pickup. Acknowledged and failed requests remain pending on the customer's page and
+available for pickup until the merchant confirms completion. Completion is final.
+
+A reported failure or missed deadline suspends sample delivery across that business.
+`enforce_marketing_stop()` retires current business verification in test organizations
+and lapses proposed and approved requests, releasing reservations. Merchant progress
+updates check deadlines before accepting even a late completion. Scheduled settlement
+checks overdue requests even without traffic, and sample handoff checks again before
+and during the attempt. Completion alone restores neither verification nor old requests.
+Resuming requires fresh verification and new transactions.
+
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before
 recording verification and a reservation together on the transaction link. The link keeps
