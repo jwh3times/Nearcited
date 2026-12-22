@@ -40,6 +40,9 @@ import type {
   LocationInput,
   LocationReceipts,
   LocationVisits,
+  MarketingChoice,
+  MarketingPickup,
+  MarketingUpdate,
   Member,
   MemberRole,
   MerchantChange,
@@ -831,6 +834,12 @@ export interface Store {
   optOutAddress(organizationId: string, fingerprint: string): Promise<void>;
   /** Anonymous client with a dedicated write capability. No mailbox lookup. */
   recordReviewStop(key: string, message: ReviewStop): Promise<void>;
+  marketingChoice(key: string, receipt: string, submit: boolean): Promise<MarketingChoice>;
+  marketingRelay(
+    key: string,
+    secret: string,
+    update: MarketingUpdate,
+  ): Promise<MarketingPickup | null>;
   /**
    * Records that an address bounced hard or complained about a review request, by its keyed
    * fingerprint: no organization asks it again. Worker only.

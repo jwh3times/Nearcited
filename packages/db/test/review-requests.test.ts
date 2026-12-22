@@ -511,6 +511,31 @@ describe("review requests", () => {
       ]);
       expect(await handoff()).toEqual([{ sent: false }]);
       await db.exec("savepoint retry");
+      // A different customer at this business has an outstanding marketing stop.
+      await db.query(
+        `insert into public.marketing_routes(business_key,digest,verified_at,completion_window)
+        select business_key,sha256(uuid_send(receipt)),now(),interval '1 minute'
+        from public.review_mail_choices where invitation=$1`,
+        [link?.token],
+      );
+      await db.query(
+        `insert into public.marketing_stops(business_key,fingerprint,customer,requested_at,due_at)
+        select business_key,repeat('a',64),gen_random_uuid(),public.review_clock(),public.review_clock()+interval '1 minute'
+        from public.review_mail_choices where invitation=$1`,
+        [link?.token],
+      );
+      await db.exec("savepoint pending_stop");
+      await advance(59);
+      expect(await handoff(2)).toEqual([{ sent: true }]);
+      await db.exec("rollback to pending_stop");
+      await advance(60);
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("rollback to pending_stop");
+      await db.exec("update public.marketing_stops set failed_at=public.review_clock()");
+      expect(await handoff(2)).toEqual([{ sent: false }]);
+      await db.exec("update public.marketing_stops set completed_at=public.review_clock()");
+      expect(await handoff(2)).toEqual([{ sent: true }]);
+      await db.exec("rollback to retry");
       const [snapshot] = await rows<{ checked_at: string }>(
         "select public.review_clock()::text checked_at",
       );

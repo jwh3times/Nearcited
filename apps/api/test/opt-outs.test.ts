@@ -234,6 +234,85 @@ beforeEach(() => {
 });
 
 describe("opting out of review requests", () => {
+  it("retries the same private handoff and waits for the right merchant to confirm completion", async () => {
+    const receipt = crypto.randomUUID();
+    const fingerprint = "f".repeat(64);
+    const customer = crypto.randomUUID();
+    const merchant = "p".repeat(64);
+    const other = "t".repeat(64);
+    db.reviewChoices.set(receipt, {
+      token: crypto.randomUUID(),
+      org: alice,
+      business: "pizza",
+      fingerprint,
+      cancelled: false,
+    });
+    for (const [business, secret] of [
+      ["pizza", merchant],
+      ["tacos", other],
+    ] as const)
+      db.marketingRoutes.set(business, {
+        verified: true,
+        secret,
+        windowMs: 60000,
+        customers: new Map([[fingerprint, customer]]),
+      });
+    const keys = await askingKeys(SECRET);
+    const path = `/opt-out/${await keys?.choiceToken(receipt)}/marketing`;
+    const choice = async (method = "GET") => (await call("", method, path)).json();
+    const relay = (secret: string, body: unknown = { step: "pickup" }) =>
+      call(secret, "POST", "/marketing-stops", body);
+    expect(await choice("POST")).toEqual({ marketing: "pending" });
+    expect((await relay("invalid")).status).toBe(403);
+    expect(await (await relay(other)).json()).toEqual({ stop: null });
+    const first = (await (await relay(merchant)).json()) as { stop: { id: string } };
+    expect(first).toEqual({ stop: { id: expect.any(String), customer } });
+    expect(await choice("POST")).toEqual({ marketing: "pending" });
+    expect(await (await relay(merchant)).json()).toEqual(first);
+    const id = first.stop.id;
+    expect((await relay(other, { step: "completed", id })).status).toBe(403);
+    for (const step of ["received", "received", "failed"]) {
+      expect((await relay(merchant, { step, id })).status).toBe(200);
+      expect(await choice()).toEqual({ marketing: "pending" });
+    }
+    expect(await (await relay(merchant)).json()).toEqual(first);
+    for (const step of ["completed", "completed", "received", "failed"]) {
+      expect((await relay(merchant, { step, id })).status).toBe(200);
+      expect(await choice()).toEqual({ marketing: "completed" });
+    }
+    expect(await choice("POST")).toEqual({ marketing: "completed" });
+    expect(await (await relay(merchant)).json()).toEqual({ stop: null });
+  });
+
+  it("only offers a verified merchant stop and preserves the local stop if processing goes offline", async () => {
+    const receipt = crypto.randomUUID();
+    const fingerprint = "a".repeat(64);
+    db.reviewChoices.set(receipt, {
+      token: crypto.randomUUID(),
+      org: alice,
+      business: "pizza",
+      fingerprint,
+      cancelled: false,
+    });
+    const keys = await askingKeys(SECRET);
+    const path = `/opt-out/${await keys?.choiceToken(receipt)}/marketing`;
+    const status = async () => (await call("", "GET", path)).json();
+    expect(await status()).toEqual({ marketing: "unavailable" });
+    db.marketingRoutes.set("pizza", {
+      verified: true,
+      secret: "m".repeat(64),
+      windowMs: 60000,
+      customers: new Map([[fingerprint, crypto.randomUUID()]]),
+    });
+    expect(await status()).toEqual({ marketing: "available" });
+    expect((await call("", "POST", path.replace("v2.", "v2.x"))).status).toBe(404);
+    expect(db.businessReviewStops.size).toBe(0);
+    db.marketingRoutes.clear();
+    expect(await (await call("", "POST", path)).json()).toEqual({ marketing: "unavailable" });
+    expect(db.businessReviewStops.has(`pizza:${fingerprint}`)).toBe(true);
+    expect((await post(path.replace("/marketing", ""))).status).toBe(200);
+  });
+
   it("one click on a request's link stops the organization asking that address anywhere, and no other", async () => {
     const pizza = await shop(alice, "Raleigh Pizza Group");
     const north = await pizza.asks("Joe's Pizza North");

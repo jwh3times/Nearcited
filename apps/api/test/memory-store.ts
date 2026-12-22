@@ -265,6 +265,20 @@ export interface MemoryDb {
   listings: Listing[];
   businessReviewStops: Set<string>;
   reviewChoices: Map<string, MailChoice>;
+  marketingStops: Map<
+    string,
+    {
+      id: string;
+      business: string;
+      customer: string;
+      state: "pending" | "received" | "failed" | "completed";
+      due: number;
+    }
+  >;
+  marketingRoutes: Map<
+    string,
+    { verified: boolean; secret: string; customers: Map<string, string>; windowMs: number }
+  >;
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
   reviewLinks: {
     actionId?: string;
@@ -473,6 +487,8 @@ export function createMemoryDb(): MemoryDb {
     listings: [],
     reviewLinks: [],
     reviewChoices: new Map(),
+    marketingStops: new Map(),
+    marketingRoutes: new Map(),
     businessReviewStops: new Set(),
     reviewConsents: new Map(),
     promptPages: [],
@@ -1370,6 +1386,14 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const instant = Date.parse(now);
       const start = Date.parse(slot.scheduled_at);
       if (action.status !== "approved" || slot.released || instant < start) return null;
+      for (const stop of db.marketingStops.values()) {
+        if (
+          stop.business === choice.business &&
+          stop.state !== "completed" &&
+          (stop.state === "failed" || stop.due <= instant)
+        )
+          return null;
+      }
       if (!holdActive(slot.scheduled_at)) {
         releaseReview(link, "expire");
         return null;
@@ -3545,6 +3569,48 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         asked_recently: asked !== undefined && asked.asked_at > yearAgo,
         opted_out: db.optedOutAddresses.some(of) || stopped(fingerprint),
       };
+    },
+
+    async marketingRelay(key, secret, update) {
+      if (key !== "s".repeat(64)) throw new Error("Invalid stop key");
+      const route = [...db.marketingRoutes].find(([, r]) => r.verified && r.secret === secret);
+      if (!route) return null;
+      for (const [identity, stop] of db.marketingStops) {
+        if (stop.business !== route[0]) continue;
+        if (update.step === "pickup") {
+          if (stop.state === "completed") continue;
+          db.marketingStops.delete(identity);
+          db.marketingStops.set(identity, stop);
+          return { stop: { id: stop.id, customer: stop.customer } };
+        }
+        if (stop.id !== update.id) continue;
+        if (stop.state !== "completed" && !(stop.state === "failed" && update.step === "received"))
+          stop.state = update.step;
+        return { stop: null };
+      }
+      return update.step === "pickup" ? { stop: null } : null;
+    },
+
+    async marketingChoice(key, receipt, submit) {
+      if (key !== "s".repeat(64)) throw new Error("Invalid stop key");
+      const choice = db.reviewChoices.get(receipt);
+      if (!choice) return { marketing: "unavailable" };
+      const identity = `${choice.business}:${choice.fingerprint}`;
+      const stop = db.marketingStops.get(identity);
+      if (stop) return { marketing: stop.state === "completed" ? "completed" : "pending" };
+      const route = db.marketingRoutes.get(choice.business);
+      const customer = route?.customers.get(choice.fingerprint);
+      if (!route?.verified || !customer) return { marketing: "unavailable" };
+      if (!submit) return { marketing: "available" };
+      if (!db.businessReviewStops.has(identity)) throw new Error("Local stop required");
+      db.marketingStops.set(identity, {
+        id: crypto.randomUUID(),
+        business: choice.business,
+        customer,
+        state: "pending",
+        due: Date.parse(nowIso()) + route.windowMs,
+      });
+      return { marketing: "pending" };
     },
 
     async recordReviewStop(key, message) {

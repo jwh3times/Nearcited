@@ -26,6 +26,8 @@ import {
   LocationFoundAnswersSchema,
   LocationSchema,
   LocationVisitsSchema,
+  MarketingChoiceSchema,
+  MarketingPickupSchema,
   MemberRoleSchema,
   MemberSchema,
   MerchantRenewalSchema,
@@ -1152,6 +1154,22 @@ export function createSupabaseStore(
     async markAsked(actionId, fingerprint) {
       const { error } = await db.rpc("mark_asked", { action: actionId, fingerprint });
       if (error) fail("Record that a review request asked its address", error);
+    },
+
+    async marketingRelay(capability, merchant_secret, change) {
+      const { data, error } = await db.rpc("marketing_relay", {
+        capability,
+        merchant_secret,
+        change,
+      });
+      if (error) throw new Error("Marketing relay unavailable");
+      return data === null ? null : MarketingPickupSchema.parse(data);
+    },
+
+    async marketingChoice(capability, receipt_id, submit) {
+      const { data, error } = await db.rpc("marketing_choice", { capability, receipt_id, submit });
+      if (error) throw new Error("Marketing choice unavailable");
+      return MarketingChoiceSchema.parse({ marketing: data });
     },
 
     async recordReviewStop(capability, message) {

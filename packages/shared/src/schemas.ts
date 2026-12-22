@@ -2097,6 +2097,19 @@ export type ReviewStop = z.infer<typeof ReviewStopSchema>;
 /** The answer to a click on a link to opt out: the same for every address, on file or not. */
 export const OptOutAnswerSchema = z.object({ opted_out: z.literal(true) });
 export type OptOutAnswer = z.infer<typeof OptOutAnswerSchema>;
+export const MarketingChoiceSchema = z.object({
+  marketing: z.enum(["unavailable", "available", "pending", "completed"]),
+});
+export type MarketingChoice = z.infer<typeof MarketingChoiceSchema>;
+export const MarketingUpdateSchema = z.union([
+  z.strictObject({ step: z.literal("pickup") }),
+  z.strictObject({ step: z.enum(["received", "completed", "failed"]), id: z.uuid() }),
+]);
+export type MarketingUpdate = z.infer<typeof MarketingUpdateSchema>;
+export const MarketingPickupSchema = z.object({
+  stop: z.object({ id: z.uuid(), customer: z.uuid() }).nullable(),
+});
+export type MarketingPickup = z.infer<typeof MarketingPickupSchema>;
 
 /**
  * What a customer may tap for "How did you find us?" on the way from a review request to the
