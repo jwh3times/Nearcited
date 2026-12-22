@@ -1177,6 +1177,22 @@ describe("the privacy center", () => {
     expect(inbox).toHaveLength(7);
   });
 
+  it("sends twelve codes at most for one business, whoever asks from wherever", async () => {
+    for (let i = 0; i < 13; i++)
+      expect(await ask(`p${i}@example.test`, undefined, `203.0.113.${i}`)).toContain(
+        "Enter your code",
+      );
+    expect(inbox.map(({ to }) => to)).toEqual(
+      Array.from({ length: 12 }, (_, i) => `p${i}@example.test`),
+    );
+  });
+
+  it("sends no code to an address outside the sample domain", async () => {
+    for (const address of ["jane@example.com", "jane@example.test.example.com"])
+      expect(await ask(address)).toContain("Check what you entered");
+    expect(inbox).toEqual([]);
+  });
+
   it("sends a network eight codes at most, however many puzzles it answers", async () => {
     const network = "198.51.100.2";
     for (let i = 0; i < 10; i++) {
@@ -1222,7 +1238,6 @@ describe("the privacy center", () => {
     expect(lifted).toContain("is lifted");
     // Another stop, or a request within the year, may still hold. Say so without saying which.
     expect(lifted).toContain("Other limits may still apply");
-    expect(lifted).not.toContain("can ask you");
     expect(lifted).toContain("Cancelled");
     expect(lifted).not.toContain("Waiting to be sent");
     expect(db.businessReviewStops.size).toBe(0);

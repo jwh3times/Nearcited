@@ -2729,10 +2729,13 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
         worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit" }),
       ),
     );
-    expect(await worker.privacyCenter(fingerprint, place, { step: "stop" })).toMatchObject({
-      stopped: true,
-      filed: [{ kind: "correction", subject: "visit" }, { kind: "resubscribe" }],
-    });
+    const again = await worker.privacyCenter(fingerprint, place, { step: "stop" });
+    expect(again?.stopped).toBe(true);
+    // The pinned clock gives both the same time, so their order means nothing.
+    expect(again?.filed.map(({ kind, subject }) => [kind, subject]).sort()).toEqual([
+      ["correction", "visit"],
+      ["resubscribe", null],
+    ]);
     const final = await owner.issueReviewLink(loc.id, crypto.randomUUID());
     if (!final) throw new Error("Missing final invitation");
     const finalReceipt = crypto.randomUUID();

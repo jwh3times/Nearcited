@@ -290,6 +290,46 @@ describe("the privacy center", () => {
     ).toEqual([{ outcome: "cancel", withdrawn: true }]);
   });
 
+  it("neither shows, cancels nor follows a link once it has expired, before the cleanup runs", async () => {
+    const mine = await request(pizza, JANE);
+    await db.query(
+      "update public.review_mail_choices set expires_at=now()-interval '1 second' where receipt=$1",
+      [mine.receipt],
+    );
+    expect(await center(JANE, { receipt: mine.receipt })).toBeNull();
+    expect(await center(JANE, PIZZA, { step: "cancel", receipt: mine.receipt })).toMatchObject({
+      business: "Joe's Pizza",
+      requests: [],
+    });
+    expect(
+      await rows("select 1 as kept from public.review_mail_choices where cancelled_at is null"),
+    ).toEqual([{ kept: 1 }]);
+  });
+
+  it("offers cancellation only while a request can still be cancelled", async () => {
+    const cancellable = async () =>
+      (await center(JANE, PIZZA))?.requests.map((item) => item.cancellable);
+    const open = await request(pizza, JANE, false);
+    expect(await cancellable()).toEqual([true]);
+    await db.query(
+      "update public.review_links set transaction_day=transaction_day-1 where token=$1",
+      [open.token],
+    );
+    expect(await cancellable()).toEqual([false]);
+
+    await db.query("delete from public.review_mail_choices where receipt=$1", [open.receipt]);
+    const held = await request(pizza, JANE);
+    const due = (minutes: number) =>
+      db.query(
+        "update public.review_links set reserved_for=now()-make_interval(mins=>$2) where token=$1",
+        [held.token, minutes],
+      );
+    await due(10);
+    expect(await cancellable()).toEqual([true]);
+    await due(16);
+    expect(await cancellable()).toEqual([false]);
+  });
+
   it("stops the named business alone and cancels what was waiting there", async () => {
     await request(pizza, JANE);
     const elsewhere = await request(tacos, JANE);
@@ -362,6 +402,16 @@ describe("the privacy center", () => {
     expect((await center(JANE, PIZZA))?.filed).toHaveLength(1);
   });
 
+  it("keeps an earlier organization opt-out that also covers a location nobody verified", async () => {
+    await db.query(
+      `insert into public.locations (organization_id,name,city,time_zone)
+       values ($1,'Unreviewed','Raleigh','America/New_York')`,
+      [pizza.org],
+    );
+    await db.query("select public.opt_out_address($1,$2)", [pizza.org, JANE]);
+    expect(await center(JANE, PIZZA, RESUBSCRIBE)).toMatchObject({ stopped: true, filed: [] });
+  });
+
   it("keeps an earlier organization opt-out that also covers a business whose location is gone", async () => {
     const bakery = await location(pizza.org, "Joe's Bakery", "https://bakery.example", "bakery");
     await db.query("select public.opt_out_address($1,$2)", [pizza.org, JANE]);
@@ -411,6 +461,12 @@ describe("the privacy center", () => {
     await expect(center(JANE, PIZZA, { step: "correction" })).rejects.toThrow(/check constraint/);
     await db.exec("update public.privacy_requests set received_at=received_at-interval '1 day'");
     expect((await center(JANE, PIZZA, { step: "access" }))?.filed).toHaveLength(5);
+  });
+
+  it("stops showing a filed request once it has expired, before the cleanup runs", async () => {
+    expect((await center(JANE, PIZZA, { step: "access" }))?.filed).toHaveLength(1);
+    await db.query("update public.privacy_requests set expires_at=now()-interval '1 second'");
+    expect((await center(JANE, PIZZA))?.filed).toEqual([]);
   });
 
   it("answers only the worker, and lets no API role read what was filed", async () => {
