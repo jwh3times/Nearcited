@@ -60,6 +60,9 @@ import type {
   PlatformRole,
   PriceChange,
   PriceChangeNotice,
+  PrivacyChange,
+  PrivacyPlace,
+  PrivacyRecord,
   PromptPage,
   ProviderUsage,
   ReceiptDrop,
@@ -579,6 +582,15 @@ export interface Store {
   /** Verified message fields only when this attempt reached the synthetic provider. */
   sampleReviewHandoff(action: string, simulation: SampleHandoff): Promise<SampleInvitation | null>;
   reviewConsent(token: string, fingerprint: string): Promise<ReviewConsent | null>;
+  /**
+   * What the mailbox behind `fingerprint` may see of one business, after an optional choice.
+   * The caller must have verified that mailbox. Null where no business was identified. Worker only.
+   */
+  privacyCenter(
+    fingerprint: string,
+    place: PrivacyPlace,
+    change?: PrivacyChange,
+  ): Promise<PrivacyRecord | null>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**

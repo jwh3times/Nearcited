@@ -42,6 +42,9 @@ import {
   type PlatformRole,
   PlatformRoleSchema,
   PriceChangeSchema,
+  PrivacyChangeSchema,
+  PrivacyPlaceSchema,
+  PrivacyRecordSchema,
   PromptPageSchema,
   RECEIPT_DROPS,
   RECEIPTS_LISTED,
@@ -1553,6 +1556,15 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("review_consent", { link_token, fingerprint });
       if (error) fail("Read a review consent", error);
       return ReviewConsentSchema.nullable().parse(data);
+    },
+    async privacyCenter(fp, place, change) {
+      const { data, error } = await db.rpc("privacy_center", {
+        fp,
+        place: PrivacyPlaceSchema.parse(place),
+        change: change ? PrivacyChangeSchema.parse(change) : null,
+      });
+      if (error) fail("Answer a privacy request", error);
+      return PrivacyRecordSchema.nullable().parse(data);
     },
     async settleSampleReviews() {
       const { data, error } = await db.rpc("settle_sample_reviews");

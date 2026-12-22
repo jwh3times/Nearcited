@@ -48,6 +48,20 @@ these bind as its own do: read this file before changing anything in this area.
   opaque IDs. Keep the customer status pending until that merchant confirms completion.
   Suspend sample delivery for the business on failure or timeout. Never revive lapsed
   requests or restore verification on completion.
+- **Install the privacy center on no deployment.** `/api/privacy-center` takes a form only where a
+  synthetic exercise passes a `PrivacyCenter` (`AppDeps.privacy`) on mock data. Anywhere else GET
+  names the privacy contact and collects nothing, and POST is 404. It calls `privacy_center()`,
+  which answers only the worker, and `AGENTS.md` keeps the worker's access off request paths, so
+  serving it live needs that decided first. Show nothing before a code proves control of the
+  mailbox, answer alike whether or not a mailbox or business is on file, and limit what follows to
+  that mailbox at the one business named. Match a website, and name a business, only from details
+  whose review is current. Keep, echo and log no address or fingerprint: `privacy_requests` holds
+  no words of the customer's and no API role reads it. Resubscribing takes its own confirmed form
+  and lifts one business's stop, with an `opted_out_addresses` row only where that covers this
+  business alone; where it covers more, lift nothing. It never touches `stopped_addresses`,
+  `asked_addresses`, consent evidence or a marketing stop, and never revives or makes a request. A
+  new wording takes a new version, and every earlier one is kept. Take the mailbox's lock before
+  recording or lifting an opt-out. The links in emails keep working without a code.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

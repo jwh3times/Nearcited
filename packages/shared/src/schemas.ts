@@ -452,6 +452,74 @@ export const ReviewVerificationSchema = z.discriminatedUnion("step", [
 ]);
 export type ReviewChoice = z.infer<typeof ReviewChoiceSchema>;
 
+/** The one business a customer named, by a link from an email or by its website's host. */
+export const PrivacyPlaceSchema = z.union([
+  z.strictObject({ receipt: Id }),
+  z.strictObject({ website: z.string().min(1).max(253) }),
+]);
+export type PrivacyPlace = z.infer<typeof PrivacyPlaceSchema>;
+/** What a customer can say is wrong. A choice, so nobody types personal details here. */
+export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
+/** The wording a customer confirms to lift an opt-out. A new wording takes a new version. */
+export const RESUBSCRIBE_VERSION = "2026-12-22";
+export const PrivacyChangeSchema = z.discriminatedUnion("step", [
+  z.strictObject({ step: z.literal("cancel"), receipt: Id }),
+  z.strictObject({ step: z.literal("stop") }),
+  z.strictObject({ step: z.literal("resubscribe"), version: z.literal(RESUBSCRIBE_VERSION) }),
+  z.strictObject({ step: z.literal("access") }),
+  z.strictObject({ step: z.literal("correction"), subject: z.enum(CORRECTION_SUBJECTS) }),
+  z.strictObject({ step: z.literal("deletion") }),
+]);
+export type PrivacyChange = z.infer<typeof PrivacyChangeSchema>;
+/** Worker only: what one verified mailbox may see of the one business it named. */
+export const PrivacyRecordSchema = z.strictObject({
+  business: z.string().nullable(),
+  stopped: z.boolean(),
+  requests: z.array(
+    z.strictObject({
+      receipt: Id,
+      consent_at: z.iso.datetime({ offset: true }).nullable(),
+      status: z.enum([...ReviewConsentSchema.shape.outcome.options, "unverified", "ended"]),
+      cancellable: z.boolean(),
+    }),
+  ),
+  filed: z.array(
+    z.strictObject({
+      id: Id,
+      kind: z.enum(["access", "correction", "deletion", "resubscribe"]),
+      subject: z.enum(CORRECTION_SUBJECTS).nullable(),
+      received_at: z.iso.datetime({ offset: true }),
+    }),
+  ),
+});
+export type PrivacyRecord = z.infer<typeof PrivacyRecordSchema>;
+/** The privacy center's own form. A session follows a verified code and names no mailbox. */
+export const PrivacyFormSchema = z.discriminatedUnion("step", [
+  z.strictObject({
+    step: z.literal("request"),
+    address: z.email().max(254).toLowerCase().endsWith("@example.test"),
+    website: z.string().max(2048).optional(),
+    link: z.string().max(200).optional(),
+    challenge: z.string().max(120).optional(),
+  }),
+  z.strictObject({ step: z.literal("verify"), code: z.string().regex(/^\d{6}$/), attempt: Id }),
+  z.strictObject({ step: z.literal("cancel"), session: Id, receipt: Id }),
+  z.strictObject({ step: z.literal("stop"), session: Id }),
+  z.strictObject({
+    step: z.literal("resubscribe"),
+    session: Id,
+    version: z.literal(RESUBSCRIBE_VERSION),
+    confirm: z.literal("yes"),
+  }),
+  z.strictObject({ step: z.literal("access"), session: Id }),
+  z.strictObject({
+    step: z.literal("correction"),
+    session: Id,
+    subject: z.enum(CORRECTION_SUBJECTS),
+  }),
+  z.strictObject({ step: z.literal("deletion"), session: Id }),
+]);
+
 /** Currency of review prerequisites only. Never an authorization to send. */
 export const MerchantRenewalSchema = z.object({
   state: z.enum(["unstarted", "review", "restricted", "expired", "agreement", "setup", "current"]),

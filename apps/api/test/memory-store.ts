@@ -21,6 +21,7 @@ import type {
   PlanAssistant,
   PriceChange,
   PriceChangeNotice,
+  PrivacyRecord,
   PromptPage,
   ProviderUsage,
   ReceiptDrop,
@@ -282,6 +283,12 @@ export interface MemoryDb {
     { verified: boolean; secret: string; customers: Map<string, string>; windowMs: number }
   >;
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
+  /** The `privacy_requests` table. */
+  privacyRequests: (PrivacyRecord["filed"][number] & {
+    business: string;
+    fingerprint: string;
+    expires_at: string;
+  })[];
   reviewLinks: {
     actionId?: string;
     approver?: string;
@@ -493,6 +500,7 @@ export function createMemoryDb(): MemoryDb {
     marketingRoutes: new Map(),
     businessReviewStops: new Set(),
     reviewConsents: new Map(),
+    privacyRequests: [],
     promptPages: [],
     visitLines: new Map(),
     visits: [],
@@ -1362,6 +1370,127 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       )
         return null;
       return { ...item.record };
+    },
+    // Mirrors privacy_center(), but keeps one review a location and never ends one on an edit.
+    // What depends on a location's earlier reviews is tested against the function itself.
+    async privacyCenter(fingerprint, place, change) {
+      if (userId !== null) throw new Error("Worker only");
+      const verified = [...db.businessReviews].flatMap(([id, review]) => {
+        const location = db.locations.find((l) => l.id === id);
+        return location && review.status === "verified" && organizationOf(id)?.is_test
+          ? [{ location, ...review }]
+          : [];
+      });
+      const named =
+        "receipt" in place
+          ? [db.reviewChoices.get(place.receipt)?.business]
+          : verified
+              .filter((v) => hostOf(v.location.website) === place.website)
+              .map((v) => v.businessKey);
+      const [business, ...others] = new Set(named);
+      if (!business || others.length) return null;
+      const at = verified.filter((v) => v.businessKey === business);
+      const orgs = new Set(at.map((v) => v.location.organization_id));
+      const identity = `${business}:${fingerprint}`;
+      const mine = (c: MailChoice) => c.business === business && c.fingerprint === fingerprint;
+      const legacy = (o: { organization_id: string; fingerprint: string }) =>
+        orgs.has(o.organization_id) && o.fingerprint === fingerprint;
+      const isStopped = () =>
+        db.businessReviewStops.has(identity) || db.optedOutAddresses.some(legacy);
+      const file = (
+        kind: PrivacyRecord["filed"][number]["kind"],
+        subject: "visit" | "declarations" | "choice" | null = null,
+      ) => {
+        const expires = new Date(nowIso());
+        expires.setUTCFullYear(expires.getUTCFullYear() + 3);
+        db.privacyRequests.push({
+          id: crypto.randomUUID(),
+          business,
+          fingerprint,
+          kind,
+          subject,
+          received_at: nowIso(),
+          expires_at: expires.toISOString(),
+        });
+      };
+      const filed = () =>
+        db.privacyRequests.filter(
+          (r) =>
+            r.business === business && r.fingerprint === fingerprint && r.expires_at > nowIso(),
+        );
+      if (change?.step === "cancel") {
+        const choice = db.reviewChoices.get(change.receipt);
+        if (choice && mine(choice)) cancelChoices((c) => c === choice);
+      } else if (change?.step === "stop") {
+        db.businessReviewStops.add(identity);
+        cancelChoices(mine);
+      } else if (change?.step === "resubscribe") {
+        const wider = db.optedOutAddresses
+          .filter(legacy)
+          .some((o) =>
+            db.locations.some(
+              (l) =>
+                l.organization_id === o.organization_id && !at.some((v) => v.location.id === l.id),
+            ),
+          );
+        if (!wider && isStopped()) {
+          cancelChoices(mine);
+          db.businessReviewStops.delete(identity);
+          db.optedOutAddresses = db.optedOutAddresses.filter((o) => !legacy(o));
+          file("resubscribe");
+        }
+      } else if (change) {
+        const subject = change.step === "correction" ? change.subject : null;
+        const recent = filed().some(
+          (r) =>
+            r.kind === change.step &&
+            r.subject === subject &&
+            Date.parse(r.received_at) > Date.parse(nowIso()) - 86400000,
+        );
+        if (!recent) file(change.step, subject);
+      }
+      return {
+        business:
+          (
+            at.find((v) =>
+              "receipt" in place
+                ? db.reviewLinks.some(
+                    (l) =>
+                      l.locationId === v.location.id &&
+                      l.token === db.reviewChoices.get(place.receipt)?.token,
+                  )
+                : hostOf(v.location.website) === place.website,
+            ) ?? at[0]
+          )?.location.name ?? null,
+        stopped: isStopped(),
+        requests: [...db.reviewChoices].flatMap(([receipt, choice]) => {
+          if (!mine(choice)) return [];
+          const link = db.reviewLinks.find((l) => l.token === choice.token);
+          const slot = link?.reservation?.receipt === receipt ? link.reservation : undefined;
+          const evidence = slot && db.reviewConsents.get(choice.token)?.record;
+          return [
+            {
+              receipt,
+              consent_at: evidence?.consent_at ?? null,
+              status:
+                evidence?.outcome ??
+                (choice.cancelled ? "cancel" : link ? ("unverified" as const) : ("ended" as const)),
+              cancellable:
+                !choice.cancelled &&
+                link !== undefined &&
+                (slot
+                  ? !slot.released && !link.handoff && holdActive(slot.scheduled_at)
+                  : !link.reservation && !!link.zone && invitationDay(link.zone) === link.day),
+            },
+          ];
+        }),
+        filed: filed().map(({ id, kind, subject, received_at }) => ({
+          id,
+          kind,
+          subject,
+          received_at,
+        })),
+      };
     },
     async settleSampleReviews() {
       if (userId !== null) throw new Error("Worker only");
@@ -3621,6 +3750,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!choice) return { marketing: "unavailable" };
       const identity = `${choice.business}:${choice.fingerprint}`;
       const stop = db.marketingStops.get(identity);
+      if (stop && !db.businessReviewStops.has(identity)) {
+        if (submit) throw new Error("Local stop required");
+        return { marketing: "unavailable" };
+      }
       if (stop) return { marketing: stop.state === "completed" ? "completed" : "pending" };
       const route = db.marketingRoutes.get(choice.business);
       const customer = route?.customers.get(choice.fingerprint);
@@ -3945,6 +4078,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       }
       for (const [token, { record }] of db.reviewConsents)
         if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
+      db.privacyRequests = db.privacyRequests.filter((r) => r.expires_at > nowIso());
       const now = Date.parse(db.now ?? timestamp());
       const sentBefore = now - 30 * 86_400_000;
       const spent = (contactId: string) => {

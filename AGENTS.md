@@ -196,8 +196,8 @@ anything in it.
   `PAGE_FETCHERS`, `packages/shared/src/structured-details.ts`), read
   `docs/agents/sites-and-pages.md`.
 - Before touching receipts, customer contacts, review requests, opt-outs or found answers
-  (`customer_contacts`, the Worker's `email` handler, `/api/opt-out`, `/api/resend/webhook`, `/r`,
-  `found_answers`), read `docs/agents/review-requests.md`.
+  (`customer_contacts`, the Worker's `email` handler, `/api/opt-out`, `/api/privacy-center`,
+  `/api/resend/webhook`, `/r`, `found_answers`), read `docs/agents/review-requests.md`.
 - Before touching how the web app looks (`apps/web/src/styles.css`, colours, corners, type, focus,
   touch targets, tables, a confirmation or the `Dialog` component), read `docs/agents/ui.md`.
 

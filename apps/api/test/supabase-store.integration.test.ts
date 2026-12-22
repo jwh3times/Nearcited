@@ -2701,6 +2701,41 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(
       await worker.sampleReviewPlace(later ?? "", { ...prepare, receipt: crypto.randomUUID() }),
     ).toBe(false);
+    // The privacy center: the worker alone, one mailbox at one business.
+    const place = { receipt };
+    for (const outsider of [visitor, owner, operator])
+      await expect(outsider.privacyCenter(fingerprint, place)).rejects.toThrow();
+    const kept = await worker.privacyCenter(fingerprint, place);
+    expect(kept).toMatchObject({ business: loc.name, stopped: true, filed: [] });
+    expect(kept?.requests).toHaveLength(2);
+    expect(kept?.requests).toContainEqual(
+      expect.objectContaining({ receipt, status: "cancel", cancellable: false }),
+    );
+    expect(await worker.privacyCenter("9".repeat(64), place)).toMatchObject({
+      stopped: false,
+      requests: [],
+    });
+    expect(await worker.privacyCenter(fingerprint, { website: "nowhere.example" })).toBeNull();
+    const before = await owner.listLocationActions(loc.id);
+    const lifted = await worker.privacyCenter(fingerprint, place, {
+      step: "resubscribe",
+      version: "2026-12-22",
+    });
+    expect(lifted).toMatchObject({ stopped: false, filed: [{ kind: "resubscribe" }] });
+    expect(lifted?.requests.filter((r) => r.cancellable)).toEqual([]);
+    expect(await owner.listLocationActions(loc.id)).toEqual(before);
+    await Promise.all(
+      [1, 2].map(() =>
+        worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit" }),
+      ),
+    );
+    const again = await worker.privacyCenter(fingerprint, place, { step: "stop" });
+    expect(again?.stopped).toBe(true);
+    // The pinned clock gives both the same time, so their order means nothing.
+    expect(again?.filed.map(({ kind, subject }) => [kind, subject]).sort()).toEqual([
+      ["correction", "visit"],
+      ["resubscribe", null],
+    ]);
     const final = await owner.issueReviewLink(loc.id, crypto.randomUUID());
     if (!final) throw new Error("Missing final invitation");
     const finalReceipt = crypto.randomUUID();
