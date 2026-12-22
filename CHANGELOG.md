@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.5.1] - 2026-12-22
+
+### Changed
+
+- The local testing notes list everything the store integration setup loads, warn that its fixed
+  clock gives rows the same time, and give the command that tests one package at a time.
+
 ## [4.5.0] - 2026-12-22
 
 ### Added
@@ -1781,7 +1788,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.5.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.5.1...HEAD
+[4.5.1]: https://github.com/jwh3times/Nearcited/compare/v4.5.0...v4.5.1
 [4.5.0]: https://github.com/jwh3times/Nearcited/compare/v4.4.1...v4.5.0
 [4.4.1]: https://github.com/jwh3times/Nearcited/compare/v4.4.0...v4.4.1
 [4.4.0]: https://github.com/jwh3times/Nearcited/compare/v4.3.0...v4.4.0
