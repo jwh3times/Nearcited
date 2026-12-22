@@ -119,8 +119,8 @@ on the host network, as CI does. The Windows machine has neither, so run both in
 - Load what `scripts/integration-db.sh` loads, in its order, by piping each file to `psql` inside
   the container (`docker exec -i <pg> psql -U postgres -v ON_ERROR_STOP=1 < <file>`):
   `packages/db/test/supabase-shim.sql`, every file in `supabase/migrations/` in name order, then the
-  script's closing insert of the three test users. The SQL shim creates the roles PostgREST needs
-  before the migrations run.
+  script's closing SQL: the fixed `review_clock()`, the stop key's digest and the test users. The
+  SQL shim creates the roles PostgREST needs before the migrations run.
 - Then start `postgrest/postgrest:v13.0.4` on the same network, with its port mapped to 41402
   (`-p 41402:3000`), `PGRST_DB_URI=postgres://authenticator:postgres@<pg>:5432/postgres`
   (`<pg>` is the Postgres container's name), `PGRST_DB_SCHEMAS=public`, `PGRST_DB_ANON_ROLE=anon` and a
@@ -134,6 +134,9 @@ on the host network, as CI does. The Windows machine has neither, so run both in
 
   Without `--testTimeout`, Vitest's 5-second default times out the round-trip test through Docker,
   and the paging test then fails on the rows it left.
+- That `review_clock()` gives the same time all day, so rows a test files one after another share it
+  and a list sorted by time falls back to its random id. Compare such a list without its order: an
+  assertion on it passed here three times and failed 5 of 10 runs on fresh databases (#531).
 - Remove both containers (`docker rm -f`, as `docs/agents/workspace.md` "Dev stack" says) and the
   network afterwards.
 

@@ -113,6 +113,7 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
 - **`packages/shared`'s `test/drafts.test.ts` can time out at 5 s in a full `pnpm check` under load**
   and pass alone (`pnpm --filter @nearcited/shared exec vitest run test/drafts.test.ts`). When only
   that file fails that way, run it alone, rerun `pnpm check`, and name it as a known flake in the PR.
+  `pnpm -r --workspace-concurrency=1 test` runs the packages one at a time and avoids it.
   If it fails alone or in CI, it is a bug.
 
 ## Production steps
