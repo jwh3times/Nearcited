@@ -30,7 +30,8 @@ const STYLE = `
 body{margin:0;font:17px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff;color:#1c1c1c}
 main{max-width:30rem;margin:0 auto;padding:2rem 1rem}
 h1{font-size:1.5rem;line-height:1.25;margin:0 0 1.25rem}
-details p{margin:.75rem 0}input:not([type=checkbox]){box-sizing:border-box;display:block;width:100%;font:inherit;padding:.65rem}label{display:block;padding:.7rem 0}form,.choices{display:grid;gap:.6rem}
+h2{font-size:1.15rem;margin:1.75rem 0 .5rem}li{margin:.5rem 0}form+form,li form{margin-top:.6rem}
+details p{margin:.75rem 0}input:not([type=checkbox]),select{box-sizing:border-box;display:block;width:100%;font:inherit;padding:.65rem}label{display:block;padding:.7rem 0}form,.choices{display:grid;gap:.6rem}
 button,.choices a,.choices summary{box-sizing:border-box;font:inherit;width:100%;padding:.8rem 1rem;border:1px solid #9a9a9a;border-radius:.5rem;background:#fff;color:inherit;text-align:left;cursor:pointer;text-decoration:none}
 .choices button:disabled{cursor:not-allowed;opacity:1}
 .which{display:flex;flex-wrap:wrap;gap:.4rem;margin:-.2rem 0 .3rem 1rem;align-items:center;font-size:.9rem}

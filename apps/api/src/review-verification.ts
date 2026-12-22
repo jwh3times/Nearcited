@@ -1,9 +1,8 @@
 import { ReviewVerificationSchema, type SampleOffer } from "@nearcited/shared";
 import { type AskingKeys, askingKeys } from "./actions/review-requests";
+import { CodeLimits, drawCode, ephemeralKey, MINUTE, readFields, signText } from "./mailbox-code";
 import { escaped, PAGE_HEADERS, page } from "./review-page";
 import type { Store } from "./store/types";
-
-const MINUTE = 60_000;
 
 /** Simulate an authenticated reply to the original message. The deployed
  * inbound handler still refuses all mail before inspecting its headers. */
@@ -45,15 +44,6 @@ type Pending = {
   failures: number;
   sends: number;
 };
-
-function drawCode() {
-  // Discard the short final range rather than biasing the first digits.
-  let n: number;
-  do {
-    n = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-  } while (n >= 4294000000);
-  return String(n % 1000000).padStart(6, "0");
-}
 
 function response(form: string, body: string) {
   return new Response(
@@ -106,11 +96,6 @@ function promptCode(attempt: string) {
 <p>If eligible, a new code replaces the previous code. Wait at least 60 seconds before requesting another.</p>`;
 }
 
-async function signText(key: Promise<CryptoKey>, text: string) {
-  const bytes = await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
-}
-
 /** Worker capability for a separately authorized case. Never install on a request route. */
 export class ReviewPrivacy {
   private readonly key;
@@ -141,15 +126,8 @@ export class ReviewPrivacy {
 export class SampleVerification {
   private readonly pending = new Map<string, Pending>();
   private readonly confirmed = new Map<string, boolean>();
-  private readonly key = crypto.subtle.importKey(
-    "raw",
-    crypto.getRandomValues(new Uint8Array(32)),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  private history: { at: number; network: string; addressKey: string; location: string }[] = [];
-  private readonly challenges = new Map<string, { answer: string; until: number }>();
+  private readonly key = ephemeralKey();
+  private readonly limits = new CodeLimits();
   constructor(
     private readonly clock: () => number,
     /** A fake mailbox with shared state must check the receipt synchronously at acceptance. */
@@ -166,21 +144,6 @@ export class SampleVerification {
   cancelled(token: string) {
     return this.confirmed.get(token);
   }
-  private challenge(network: string, answer: string | undefined, now: number) {
-    this.history = this.history.filter((event) => now - event.at < 15 * MINUTE);
-    for (const [key, value] of this.challenges) if (value.until <= now) this.challenges.delete(key);
-    const volume = this.history.filter((event) => event.network === network).length;
-    if (volume < 4 || volume >= 8) return { volume };
-    const expected = this.challenges.get(network);
-    this.challenges.delete(network);
-    if (expected && expected.answer === answer) return { volume };
-    const pair = new Uint8Array(2);
-    do {
-      crypto.getRandomValues(pair);
-    } while (pair[0] === pair[1]);
-    this.challenges.set(network, { answer: String(Math.max(...pair)), until: now + 2 * MINUTE });
-    return { volume, puzzle: `Enter the larger number: ${pair[0]} or ${pair[1]}.` };
-  }
   async respond(request: Request, token: string, form: string, offer?: SampleOffer) {
     const today = () =>
       offer &&
@@ -190,15 +153,7 @@ export class SampleVerification {
     const available = () => this.pool.sampleReviewPlace(token, { step: "available" });
     if (request.method === "GET")
       return offer && today() && (await available()) ? response(form, entry(offer)) : closed();
-    if (!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
-      return closed();
-    const params = new URLSearchParams(await request.text());
-    const fields: Record<string, string> = {};
-    for (const [key, value] of params) {
-      if (key in fields) return closed();
-      fields[key] = value;
-    }
-    const parsed = ReviewVerificationSchema.safeParse(fields);
+    const parsed = ReviewVerificationSchema.safeParse(await readFields(request));
     if (!parsed.success) return closed();
     const input = parsed.data;
     // Closing the offer at midnight must not revoke an existing cancellation receipt.
@@ -222,16 +177,14 @@ export class SampleVerification {
       const now = this.clock();
       const existing = this.pending.get(token);
       if (!today()) return closed();
-      const { volume, puzzle } = this.challenge(network, input.challenge, now);
+      const { volume, puzzle } = this.limits.challenge(network, input.challenge, now);
       if (puzzle)
         return response(
           form,
           entry(offer, input.previous, `<label>${puzzle}<input name="challenge" required></label>`),
         );
       const location = offer.location_id;
-      const limited = () =>
-        this.history.filter((event) => event.addressKey === addressKey).length >= 3 ||
-        this.history.filter((event) => event.location === location).length >= 12;
+      const limited = () => this.limits.limited(addressKey, location);
       if (volume >= 8 || limited()) return prompt(attempt);
       if (
         !this.confirmed.has(token) &&
@@ -250,7 +203,7 @@ export class SampleVerification {
           this.pending.get(token) !== existing ||
           this.confirmed.has(token) ||
           limited() ||
-          this.history.filter((event) => event.network === network).length !== volume
+          this.limits.volume(network) !== volume
         )
           return prompt(attempt);
         this.pending.set(token, {
@@ -263,7 +216,7 @@ export class SampleVerification {
           failures: existing?.failures ?? 0,
           sends: (existing?.sends ?? 0) + 1,
         });
-        this.history.push({ network, location, addressKey, at: now });
+        this.limits.record({ network, place: location, addressKey, at: now });
         const origin = new URL(request.url).origin;
         this.outbox(
           input.address,

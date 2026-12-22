@@ -24,6 +24,7 @@ import { type Email, sendEmail } from "./email/report";
 import type { Env } from "./env";
 import { ApiError } from "./errors";
 import { foundRoutes, reviewChoicePage } from "./found";
+import { type PrivacyCenter, privacyContactPage } from "./privacy-center";
 import { usesSampleData } from "./providers";
 import type { SampleVerification } from "./review-verification";
 import { actionRoutes } from "./routes/actions";
@@ -65,6 +66,8 @@ export type AppEnv = {
 export interface AppDeps {
   /** Only supplied by a synthetic exercise. The deployment has no verification outbox. */
   verification?: SampleVerification;
+  /** Only supplied by a synthetic exercise, for the same reason. */
+  privacy?: PrivacyCenter;
   authenticate: Authenticate;
   /**
    * A store for a caller who is not signed in. It reads the price list and an audit by its
@@ -163,6 +166,14 @@ export function createApp(deps: AppDeps = { authenticate: authenticateWithSupaba
     }
     if (c.req.method === "POST") throw new ApiError(404, "not_found", "Email is unavailable.");
     return reviewChoicePage(choice);
+  });
+
+  // The customer privacy center. No sign-in: a code sent to the mailbox comes before anything is
+  // shown. A deployment installs no center, so it collects no address and names the contact.
+  app.on(["GET", "POST"], "/privacy-center", (c) => {
+    if (deps.privacy && usesSampleData(c.env)) return deps.privacy.respond(c.req.raw);
+    if (c.req.method === "POST") return noSuchRoute(c);
+    return privacyContactPage();
   });
 
   // A shareable audit. No sign-in: holding the link is the permission, and the database function

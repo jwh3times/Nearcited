@@ -14,6 +14,7 @@ import { createApp } from "../src/app";
 import { removeConnection } from "../src/connections";
 import type { Env } from "../src/env";
 import { readFoundMessage, recordFound } from "../src/found";
+import { PrivacyCenter } from "../src/privacy-center";
 import { ReviewPrivacy, SampleVerification, sampleStopReply } from "../src/review-verification";
 import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
 import { signed, WEBHOOK_SECRET } from "./signed-review";
@@ -114,9 +115,11 @@ it("withdraws direct invitations on deletion or closure and handles unknown loca
   expect((await call(null, "GET", path)).status).toBe(404);
 });
 
-async function sampleMerchant() {
+async function sampleMerchant(website?: string) {
   db.testAccounts.add(alice);
-  const { location } = await withLocation({ details: { country_code: "US" } });
+  const { location } = await withLocation({
+    details: { country_code: "US", ...(website ? { website } : {}) },
+  });
   const operator = memoryStore(db, erin);
   const owner = memoryStore(db, alice);
   const revision = (await operator.businessReview(location.id))?.revision ?? "";
@@ -1017,5 +1020,333 @@ describe("turning review requests off", () => {
     );
     expect(moved.status).toBe(422);
     expect((await errorOf(moved)).code).toBe("not_matched_by_hand");
+  });
+});
+
+describe("the privacy center", () => {
+  const JANE = "jane@example.test";
+  const SAM = "sam@example.test";
+  const SITE = "https://www.joes-pizza.example/menu";
+  const PATH = "/api/privacy-center";
+  let inbox: { to: string; text: string }[];
+  let simulated: ReturnType<typeof createApp>;
+  let keys: NonNullable<Awaited<ReturnType<typeof askingKeys>>>;
+  let shop: Awaited<ReturnType<typeof sampleMerchant>>;
+
+  beforeEach(async () => {
+    db.now = "2026-12-22T18:00:00.000Z";
+    env.CONNECTIONS_KEY = btoa("p".repeat(32));
+    env.REVIEW_STOP_KEY = "s".repeat(64);
+    const made = await askingKeys(env.CONNECTIONS_KEY);
+    if (!made) throw new Error("Missing signing key");
+    keys = made;
+    inbox = [];
+    shop = await sampleMerchant(SITE);
+    simulated = createApp({
+      authenticate: async () => null,
+      publicStore: () => memoryStore(db, "nobody"),
+      // The payment webhook alone may use the worker's store on a request.
+      workerStore: () => {
+        throw new Error("The worker's store was used on a request");
+      },
+      privacy: new PrivacyCenter(
+        () => Date.parse(db.now ?? ""),
+        (to, text) => inbox.push({ to, text }),
+        memoryStore(db, null),
+        keys,
+      ),
+    });
+  });
+
+  const post = async (fields: Record<string, string>, network = "192.0.2.7") => {
+    const response = await simulated.request(
+      PATH,
+      {
+        method: "POST",
+        headers: { "CF-Connecting-IP": network },
+        body: new URLSearchParams(fields),
+      },
+      env,
+    );
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const html = await response.text();
+    // No page repeats an address, the internal keys or the wrong mailbox's.
+    expect(html).not.toMatch(/\w@example\.test|[a-f0-9]{64}/);
+    return html;
+  };
+  const hidden = (html: string, name: string) =>
+    html.match(new RegExp(`name="${name}" value="([^"]+)"`))?.[1] ?? "";
+  const code = () => inbox.at(-1)?.text.match(/\d{6}/)?.[0] ?? "";
+  const ask = (address: string, place: Record<string, string> = { website: SITE }, ip?: string) =>
+    post({ step: "request", address, ...place }, ip);
+  const enter = async (address: string, place?: Record<string, string>, ip?: string) => {
+    const prompt = await ask(address, place, ip);
+    const html = await post({ step: "verify", attempt: hidden(prompt, "attempt"), code: code() });
+    return { html, session: hidden(html, "session") };
+  };
+  /** A verified invitation waiting for tomorrow, and the signed link its email carried. */
+  const waiting = async (address: string) => {
+    const token = await shop.owner.issueReviewLink(shop.location.id, crypto.randomUUID());
+    if (!token) throw new Error("Missing invitation");
+    const receipt = crypto.randomUUID();
+    const store = worker();
+    const fingerprint = await keys.fingerprint(address);
+    expect(await store.sampleReviewPlace(token, { step: "prepare", receipt, fingerprint })).toBe(
+      true,
+    );
+    expect(
+      await store.sampleReviewPlace(token, {
+        step: "reserve",
+        receipt,
+        address_key: "e".repeat(64),
+        requested_at: db.now ?? "",
+        consent_version: "2026-12-18",
+      }),
+    ).toBe(true);
+    return { receipt, link: await keys.choiceToken(receipt) };
+  };
+
+  it("discloses nothing before a code from the mailbox, and then only its own requests", async () => {
+    const { link } = await waiting(JANE);
+    const known = await ask(JANE);
+    const unknown = await ask("nobody@example.test", { website: "https://nowhere.example" });
+    const shape = (html: string) => html.replaceAll(/[0-9a-f-]{36}/g, "id");
+    expect(shape(known)).toBe(shape(unknown).replace("https://nowhere.example", SITE));
+    expect(known).not.toMatch(/Joe|Waiting/);
+    expect(inbox.map(({ to }) => to)).toEqual([JANE, "nobody@example.test"]);
+    // The email goes to an address anyone can type, so it names no business.
+    expect(inbox[0]?.text).not.toMatch(/Joe|pizza/i);
+
+    const { html } = await enter(JANE);
+    expect(html).toContain("Joe&#39;s Pizza");
+    expect(html).toContain("Waiting to be sent");
+
+    // Someone else holding Jane's link proves their own mailbox and sees nothing of hers.
+    const other = await enter(SAM, { link }, "192.0.2.8");
+    expect(other.html).toContain("Joe&#39;s Pizza");
+    expect(other.html).toContain("No review requests");
+    expect(other.html).not.toContain("Waiting to be sent");
+    const nowhere = await enter(SAM, { website: "https://nowhere.example" }, "192.0.2.9");
+    expect(nowhere.html).toContain("couldn’t identify that business");
+    expect(nowhere.session).toBe("");
+  });
+
+  it("refuses a wrong, reused or late code and an ended session", async () => {
+    const attempt = hidden(await ask(JANE), "attempt");
+    const wrong = code() === "000000" ? "111111" : "000000";
+    const verify = (value: string) => post({ step: "verify", attempt, code: value });
+    for (let i = 0; i < 5; i++) expect(hidden(await verify(wrong), "session")).toBe("");
+    expect(hidden(await verify(code()), "session")).toBe("");
+
+    db.now = "2026-12-22T18:01:00.000Z";
+    const second = hidden(await ask(JANE), "attempt");
+    const accepted = await post({ step: "verify", attempt: second, code: code() });
+    const session = hidden(accepted, "session");
+    expect(session).not.toBe("");
+    const again = await post({ step: "verify", attempt: second, code: code() });
+    expect(hidden(again, "session")).toBe("");
+    expect(await post({ step: "stop", session: crypto.randomUUID() })).toContain("has ended");
+    db.now = "2026-12-22T18:11:00.000Z";
+    expect(await post({ step: "stop", session })).toContain("has ended");
+    expect(db.businessReviewStops.size).toBe(0);
+
+    const late = hidden(await ask(JANE), "attempt");
+    db.now = "2026-12-22T18:21:00.000Z";
+    expect(hidden(await post({ step: "verify", attempt: late, code: code() }), "session")).toBe("");
+  });
+
+  it("limits codes by mailbox and network without saying so", async () => {
+    for (let i = 0; i < 4; i++)
+      expect(await ask(JANE, undefined, "192.0.2." + i)).toContain("Enter your code");
+    expect(inbox).toHaveLength(3);
+    for (let i = 0; i < 4; i++) await ask(i + "@example.test", undefined, "198.51.100.1");
+    expect(inbox).toHaveLength(7);
+    const challenged = await ask("5@example.test", undefined, "198.51.100.1");
+    expect(challenged).toContain("Enter the larger number");
+    expect(challenged).toContain(`value="${SITE}"`);
+    expect(inbox).toHaveLength(7);
+  });
+
+  it("sends a network eight codes at most, however many puzzles it answers", async () => {
+    const network = "198.51.100.2";
+    for (let i = 0; i < 10; i++) {
+      const place = { website: `https://shop${i}.example` };
+      const html = await ask(`n${i}@example.test`, place, network);
+      const puzzle = html.match(/Enter the larger number: (\d+) or (\d+)\./);
+      if (puzzle)
+        await ask(
+          `n${i}@example.test`,
+          { ...place, challenge: String(Math.max(Number(puzzle[1]), Number(puzzle[2]))) },
+          network,
+        );
+    }
+    expect(inbox.map(({ to }) => to)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `n${i}@example.test`),
+    );
+    // A request with no network source is refused rather than left unlimited.
+    const response = await simulated.request(
+      PATH,
+      {
+        method: "POST",
+        body: new URLSearchParams({ step: "request", address: JANE, website: SITE }),
+      },
+      env,
+    );
+    expect(await response.text()).not.toContain("Enter your code");
+    expect(inbox).toHaveLength(8);
+  });
+
+  it("stops, then lifts the stop only on the separate confirmed form, and sends nothing", async () => {
+    const { link } = await waiting(JANE);
+    const { session } = await enter(JANE);
+    const stopped = await post({ step: "stop", session });
+    expect(stopped).toContain("won’t email you review requests");
+    expect(stopped).toContain("Cancelled");
+    const resubscribe = { step: "resubscribe", session, version: "2026-12-22" };
+    expect(await post(resubscribe)).not.toContain("can ask you");
+    expect(db.businessReviewStops.size).toBe(1);
+
+    const actions = structuredClone(db.actions);
+    const lifted = await post({ ...resubscribe, confirm: "yes" });
+    expect(lifted).toContain("can ask you");
+    expect(lifted).toContain("Cancelled");
+    expect(lifted).not.toContain("Waiting to be sent");
+    expect(db.businessReviewStops.size).toBe(0);
+    expect(db.actions).toEqual(actions);
+    expect(inbox).toHaveLength(1);
+    expect(db.privacyRequests).toMatchObject([{ kind: "resubscribe" }]);
+
+    // The link in the email needs no code, before or after.
+    expect((await simulated.request(`/api/opt-out/${link}`, { method: "POST" }, env)).status).toBe(
+      200,
+    );
+    expect(db.businessReviewStops.size).toBe(1);
+  });
+
+  it("does not claim to have resubscribed anyone while a wider opt-out holds", async () => {
+    const organization = db.organizations[0];
+    if (!organization) throw new Error("Missing organization");
+    const fingerprint = await keys.fingerprint(JANE);
+    await worker().optOutAddress(organization.id, fingerprint);
+    await memoryStore(db, alice).createLocation(organization.id, {
+      ...shop.location,
+      name: "Another",
+      website: null,
+    });
+    const { session } = await enter(JANE);
+    const html = await post({
+      step: "resubscribe",
+      session,
+      version: "2026-12-22",
+      confirm: "yes",
+    });
+    expect(html).not.toContain("can ask you");
+    expect(html).toContain("covers more than this business");
+    expect(db.optedOutAddresses).toHaveLength(1);
+  });
+
+  it("cancels one request, and files what the customer asks for with a reference", async () => {
+    const first = await waiting(JANE);
+    await waiting(JANE);
+    const sams = await waiting(SAM);
+    const { session } = await enter(JANE);
+    await post({ step: "cancel", session, receipt: sams.receipt });
+    const html = await post({ step: "cancel", session, receipt: first.receipt });
+    expect(html).toContain("Cancelled");
+    expect(html).toContain("Waiting to be sent");
+    expect(
+      [...db.reviewChoices].filter(([, choice]) => choice.cancelled).map(([id]) => id),
+    ).toEqual([first.receipt]);
+
+    const asked: Record<string, string>[] = [
+      { step: "access" },
+      { step: "deletion" },
+      { step: "correction", subject: "declarations" },
+    ];
+    for (const fields of asked) await post({ session, ...fields });
+    const filed = await post({ step: "access", session });
+    expect(db.privacyRequests.map(({ kind }) => kind)).toEqual([
+      "access",
+      "deletion",
+      "correction",
+    ]);
+    for (const { id } of db.privacyRequests) expect(filed).toContain(id);
+    expect(db.businessReviewStops.size).toBe(0);
+    // An unknown correction, an extra field or a repeated one changes nothing.
+    for (const body of [
+      "step=correction&subject=other&session=" + session,
+      "step=deletion&note=hello&session=" + session,
+      `step=stop&session=${session}&session=${session}`,
+    ])
+      await simulated.request(
+        PATH,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+        },
+        env,
+      );
+    expect(db.privacyRequests).toHaveLength(3);
+    expect(db.businessReviewStops.size).toBe(0);
+  });
+
+  it("never says a choice was kept when it could not be saved", async () => {
+    const store = memoryStore(db, null);
+    let down = false;
+    const center = new PrivacyCenter(
+      () => Date.parse(db.now ?? ""),
+      (to, text) => inbox.push({ to, text }),
+      {
+        privacyCenter: async (...args) => {
+          if (down) throw new Error("Unavailable for " + args[0]);
+          return store.privacyCenter(...args);
+        },
+      },
+      keys,
+    );
+    simulated = createApp({ authenticate: async () => null, privacy: center });
+    const { session } = await enter(JANE);
+    down = true;
+    const failed = await simulated.request(
+      PATH,
+      { method: "POST", body: new URLSearchParams({ step: "stop", session }) },
+      env,
+    );
+    expect(failed.status).toBe(503);
+    const html = await failed.text();
+    expect(html).toContain("couldn’t save that");
+    expect(html).not.toMatch(/[a-f0-9]{64}/);
+
+    down = false;
+    const prompt = await ask(SAM);
+    down = true;
+    const verified = await post({
+      step: "verify",
+      attempt: hidden(prompt, "attempt"),
+      code: code(),
+    });
+    expect(verified).toContain("couldn’t open your choices");
+  });
+
+  it("collects no address where the exercise is not installed, or on live data", async () => {
+    for (const [target, mode] of [
+      [app, "mock"],
+      [simulated, "live"],
+    ] as const) {
+      env.PROVIDER_MODE = mode;
+      const page = await target.request(PATH, {}, env);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain("privacy@nearcited.com");
+      expect(html).not.toMatch(/<form|<input/);
+      const sent = await target.request(
+        PATH,
+        { method: "POST", body: new URLSearchParams({ step: "request", address: JANE }) },
+        env,
+      );
+      expect(sent.status).toBe(404);
+    }
+    expect(inbox).toEqual([]);
   });
 });
