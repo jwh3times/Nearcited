@@ -40,7 +40,8 @@ Everything below is the main one.
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
   (`drop_expired_seen()`), deletes the customer contacts held seven days with nobody confirming
   their sender (`drop_expired_held_contacts()`), removes spent contacts, expired business
-  holds and expired consent records without an active hold (`drop_spent_contacts()`),
+  holds, expired privacy requests and expired consent records without an active hold
+  (`drop_spent_contacts()`),
   and tells each organization's
   owners what was done and what is newly waiting (`sendActionNotices`; see "Actions"). It also starts the removal of each connection that
   has been paused for thirty days, an answer subdomain for 120 (`expirePausedConnections`) and reminds, once, the owners and
@@ -1985,7 +1986,8 @@ A decision about what the product may change on a business's site is in
 - **The route waits for a durable stop before acknowledging it.**
   Neither route requires sign-in or discloses address records. The link to opt out opens the
   page `/opt-out/:token` (`apps/web/src/pages/OptOut.tsx`), which is not indexed and records
-  nothing until explicit confirmation, since a mail scanner may open it. A business stop, or a
+  nothing until explicit confirmation, since a mail scanner may open it. For a verification link
+  it also links to the privacy center (see "Tenancy"). A business stop, or a
   mail client's one click, posts to `POST /api/opt-out/:token`, which checks the token's signature
   and saves the stop before answering `{ opted_out: true }`. A token this
   deployment did not sign is 404. `GET` on the same path, a mail client opening the header's link
@@ -2477,7 +2479,7 @@ complained about any organization's review request, have row-level security on, 
 grant for any API role, the operator included. The restricted stop RPC and worker functions
 `mark_asked()`,
 `opt_out_address()`, `stop_address()`, `asking_record()` and `propose_review_request()` reach them
-(see "Actions"). `stopped_addresses` belongs to no organization and is kept when one is deleted.
+(see "Actions"), as does `privacy_center()`, which reads and lifts opt-outs alone. `stopped_addresses` belongs to no organization and is kept when one is deleted.
 `standing_permissions` is read by the organization's members and the operator and written by no API
 role, only by `give_standing_permission()` and `end_standing_permission()`, which answer an owner or
 admin alone, and by the database's own functions when a take-back or the plan ends one (see "Actions").
@@ -2845,7 +2847,9 @@ emails from the business. The anonymous Store calls `marketing_choice()` with
 `REVIEW_STOP_KEY`. A new request needs an unexpired receipt for a test organization,
 a verified route and a matching customer reference provisioned by the database owner.
 GET only checks status. POST commits the business review stop separately before asking
-for the broader stop. Repeating it keeps the same request and deadline.
+for the broader stop. Repeating it keeps the same request and deadline. Once a
+resubscription lifts the review stop, a marketing stop already asked for reads as
+`unavailable` until the customer stops again. The marketing stop itself is unchanged.
 
 The simulated merchant polls `/api/marketing-stops`. `marketing_relay()` checks both
 the Worker capability and the merchant secret against their digests. Pickup rotates
@@ -2862,6 +2866,38 @@ checks overdue requests even without traffic, and sample handoff checks again be
 and during the attempt. Completion alone restores neither verification nor old requests.
 Resuming requires fresh verification and new transactions.
 
+The privacy center (`apps/api/src/privacy-center.ts`) serves HTML at `/api/privacy-center`
+with no sign-in and no script. Only a test harness in mock mode can install `PrivacyCenter`,
+since a deployment has no mailbox to send its codes from. Without one GET names the privacy
+contact and has no form, and POST is 404 before the form is read. In a simulation the customer
+gives an @example.test address and names one business, by its website or by the signed link the
+opt-out page passes on. Until a six-digit code from the mailbox is entered, no page says whether
+the mailbox or the business is on file. The code and the session after it last ten minutes
+each. They hold the address's keyed fingerprint in memory and never the address.
+
+After the code, `Store.privacyCenter` calls `privacy_center()`, which only the service role may
+call and which returns and changes nothing but that mailbox's records at that business. No request
+path may hold the admin client (above), so a deployment cannot serve the form until that is
+decided. A website identifies a business only through a location whose review is current, and
+none where two verified businesses have used it. An unexpired link identifies the business it
+was issued for. The page names the business only from a location still as reviewed, and
+otherwise says "this business". From there the customer can cancel one request, opt out of the
+business, resubscribe, or ask for access, a correction or deletion.
+
+Resubscribing is a form of its own with an empty checkbox, and `RESUBSCRIBE` keeps each version
+of its wording. It lifts the `business_review_stops` row, and an older `opted_out_addresses` row
+where that covers this business alone. Where one covers any other business, or a location
+nobody verified, nothing is lifted and the page says so. It leaves `stopped_addresses`,
+`asked_addresses`, consent evidence and marketing stops alone, sends nothing, and leaves
+cancelled whatever waited under the stop. Every opt-out takes the mailbox's advisory lock before
+it is recorded, so a simultaneous resubscription cannot undo one already acknowledged.
+
+`privacy_requests` records each request filed and each opt-out lifted, for three years, a term
+proposed and pending counsel. It holds a business key, the fingerprint, the kind, a correction
+subject from a fixed list, the wording's version and dates, and belongs to no account. Asking for
+the same thing twice in a day files it once. Only `privacy_center()` reads it: nothing notifies
+the operator of a request or carries it out.
+
 The simulation checks for a place before offering email. Only the synthetic worker can call
 `sample_review_place`. It locks the organization and rechecks eligibility and capacity before
 recording verification and a reservation together on the transaction link. The link keeps
@@ -2874,7 +2910,8 @@ For an authorized dispute the synthetic Worker uses `ReviewPrivacy.lookup` with 
 invitation and supplied mailbox. It needs the same dedicated 32-byte key as verification.
 The address stays in the Worker. Only the invitation and its scoped HMAC reach
 `review_consent`. The Worker retrieves the form by version with a placeholder for the
-business name. Keep earlier templates when adding versions. No HTTP route, account
+business name. Keep earlier templates when adding versions. The simulated privacy center
+shows a verified mailbox its own consent date and outcome. No other HTTP route, account
 export, member or operator view exposes the evidence.
 
 The simulation proposes three UTC calendar years from verification, subject to counsel
@@ -2959,7 +2996,10 @@ Codes expire after ten minutes or at local midnight. Each invitation allows five
 three sends at least a minute apart and one success. Over a rolling fifteen minutes the
 simulation allows three sends per mailbox, twelve per location and eight per source IP.
 After four sends from one IP it asks the customer to enter the larger of two distinct
-numbers. These simulation limits and the challenge have no effect on deployed traffic.
+numbers. The privacy center applies the same rolling limits and challenge
+(`apps/api/src/mailbox-code.ts`), counting by business named instead of by location, and allows
+five mistakes for each code. These simulation limits and the challenge have no effect on
+deployed traffic.
 
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
@@ -3100,7 +3140,7 @@ separately before publication.
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see the status. Owners also see the review date and renewal state, and during setup the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
 | Review link token, transaction ID, location, form, local day, zone, creation time and optional review ID | Members can issue. Anyone with a token sees only the current form and email expiry. No direct table access | Deleted with the location | Retry the same declaration, use a copy after midnight and replace the form |
-| Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
+| Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
@@ -3112,7 +3152,8 @@ separately before publication.
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
 | Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days, sent 30 days, ended unsent after job week. Disable clears contacts. Delete location for sender records. Review any ready contacts without actions | Check receipts, customer contact grants, contact deletion and account export tests |
-| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. The daily cleanup deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
+| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The daily cleanup deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
+| Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates | The verified mailbox through the simulated privacy center. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the daily cleanup | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
 | Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
 
