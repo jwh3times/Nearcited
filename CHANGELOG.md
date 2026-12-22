@@ -14,6 +14,20 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.4.0] - 2026-12-22
+
+### Added
+
+- In a simulation, customers can ask a business with a verified process to stop all
+  marketing emails. Review requests stop immediately across its locations. The page
+  shows the wider request as pending until the business confirms completion.
+- If the business reports a failure or misses its deadline, pending review invitations
+  are cancelled. Sending again requires fresh verification and new customer consent.
+
+### Changed
+
+- Customers can still stop just review emails while a wider request is in progress.
+
 ## [4.3.0] - 2026-12-21
 
 ### Added
@@ -1742,7 +1756,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.3.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.4.0...HEAD
+[4.4.0]: https://github.com/jwh3times/Nearcited/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/jwh3times/Nearcited/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/jwh3times/Nearcited/compare/v4.1.2...v4.2.0
 [4.1.2]: https://github.com/jwh3times/Nearcited/compare/v4.1.1...v4.1.2
