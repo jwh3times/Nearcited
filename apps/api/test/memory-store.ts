@@ -267,6 +267,8 @@ export interface MemoryDb {
   listings: Listing[];
   businessReviewStops: Set<string>;
   reviewChoices: Map<string, MailChoice>;
+  /** The `review_addresses` table, by receipt. */
+  reviewAddresses: Map<string, { address: string; location: string; delete_at: string }>;
   marketingStops: Map<
     string,
     {
@@ -496,6 +498,7 @@ export function createMemoryDb(): MemoryDb {
     listings: [],
     reviewLinks: [],
     reviewChoices: new Map(),
+    reviewAddresses: new Map(),
     marketingStops: new Map(),
     marketingRoutes: new Map(),
     businessReviewStops: new Set(),
@@ -737,9 +740,48 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       db.reviewConsents.get(r.token)?.record.outcome === "sample_unsent"
     );
   };
+  /** Mirrors forget_masked_contact(): the masked address goes from the history with its contact. */
+  const forgetContacts = (gone: (contact: MemoryDb["customerContacts"][number]) => boolean) => {
+    const dropped = db.customerContacts.filter(gone);
+    db.customerContacts = db.customerContacts.filter((contact) => !dropped.includes(contact));
+    for (const action of db.actions) {
+      const contact = dropped.find((c) => action.subject === `contact:${c.id}`);
+      if (!contact) continue;
+      action.summary = action.summary.replace(contact.masked, "a customer");
+      action.contact_id = null;
+    }
+    return dropped.length;
+  };
+  /** Mirrors forget_asked_contact(): done, declined and lapsed need the customer no more. */
+  const forgetAsked = (action: MemoryDb["actions"][number]) => {
+    if (action.contact_id) forgetContacts((contact) => contact.id === action.contact_id);
+  };
+  /** Mirrors end_sample_reviews(), and what stop_review_requests() deletes. */
+  const stopReviews = (at: (locationId: string) => boolean) => {
+    for (const link of db.reviewLinks) {
+      const a = db.actions.find((a) => a.id === link.actionId);
+      if (!at(link.locationId) || (a?.status !== "proposed" && a?.status !== "approved")) continue;
+      releaseReview(link, "fail");
+      a.lapse_reason = "turned_off";
+    }
+    for (const [receipt, kept] of db.reviewAddresses)
+      if (at(kept.location)) db.reviewAddresses.delete(receipt);
+  };
+  /** Mirrors reviews_turned_off(). */
+  const reviewsTurnedOff = (locationId: string) => {
+    const settings = db.reviewRequests.filter((kept) => kept.location_id === locationId);
+    return (
+      settings.length > 0 &&
+      !settings.some((kept) => {
+        const status = db.connections.find((c) => c.id === kept.connection_id)?.status ?? "removed";
+        return kept.released_at === null && !["paused", "removing", "removed"].includes(status);
+      })
+    );
+  };
   const releaseReview = (r: Link, reason: "decline" | "expire" | "fail" | "cancel") => {
     if (!r.reservation || r.reservation.released || r.handoff) return;
     r.reservation.released = reason;
+    db.reviewAddresses.delete(r.reservation.receipt);
     const record = db.reviewConsents.get(r.token)?.record;
     if (record) {
       record.outcome = reason;
@@ -775,6 +817,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     for (const [id, c] of db.reviewChoices) {
       if (!match(c)) continue;
       c.cancelled = true;
+      db.reviewAddresses.delete(id);
       const link = db.reviewLinks.find((r) => r.token === c.token && r.reservation?.receipt === id);
       if (link) releaseReview(link, "cancel");
     }
@@ -1064,6 +1107,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
   };
   /** Mirrors fit_connections_to_plan(): pause what is no longer included, bring back what is. */
   const fitConnections = (organizationId: string) => {
+    if (!db.organizations.find((o) => o.id === organizationId)?.allowances.review_requests)
+      stopReviews((at) => organizationOf(at)?.id === organizationId);
     const now = db.now ?? new Date().toISOString();
     for (const connection of db.connections) {
       if (connection.organization_id !== organizationId) continue;
@@ -1530,6 +1575,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const proof = db.verifiedContacts.get(link.approval ?? "");
       const location = db.locations.find((l) => l.id === link.locationId);
       if (!choice || !consent || !org || !proof || !location) return null;
+      if (!db.reviewAddresses.has(slot.receipt) && holdActive(slot.scheduled_at)) return null;
       const record = await this.getAskingRecord(org.id, choice.fingerprint);
       // No awaits after reading the stops. Competing claims see this attempt.
       const now = nowIso();
@@ -1585,6 +1631,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       )
         return null;
       action.attempts++;
+      const address = db.reviewAddresses.get(slot.receipt)?.address ?? null;
+      if (simulation.response !== "temporary" || action.attempts === 3)
+        db.reviewAddresses.delete(slot.receipt);
       if (simulation.response === "accepted" || simulation.response === "unknown") {
         link.handoff = { business: choice.business, fingerprint: choice.fingerprint, at: now };
         action.review_delivery = simulation.response;
@@ -1606,6 +1655,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         releaseReview(link, "fail");
       }
       return {
+        address: simulation.response === "accepted" ? address : null,
         business: location.name,
         reply_email: proof.reply_email,
         postal_address: proof.postal_address,
@@ -1618,6 +1668,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (userId !== null) throw new Error("Worker only");
       const row = db.reviewLinks.find((r) => r.token === token);
       if (!row) return false;
+      if (change.step === "forget")
+        return row.reservation?.receipt !== change.receipt
+          ? db.reviewAddresses.delete(change.receipt)
+          : false;
       if (change.step !== "reserve" && change.step !== "available" && change.step !== "prepare") {
         const slot = row.reservation;
         if (
@@ -1636,7 +1690,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!(await this.openReviewLink(token))?.sample_offer) return false;
       const capacity = reviewPool(row.locationId);
       if (!capacity?.remaining) return false;
-      if (row.reservation) return false;
+      if (row.reservation || reviewsTurnedOff(row.locationId)) return false;
       if (change.step === "available") return true;
       const org = organizationOf(row.locationId)?.id;
       if (!org) return false;
@@ -1654,17 +1708,31 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       )
         return false;
       if (change.step === "prepare") {
-        if (choice) return choice.fingerprint === fingerprint;
-        db.reviewChoices.set(change.receipt, {
-          business: business_key,
-          token,
-          org,
-          fingerprint: change.fingerprint,
-          cancelled: false,
+        if (choice && choice.fingerprint !== fingerprint) return false;
+        if (!choice)
+          db.reviewChoices.set(change.receipt, {
+            business: business_key,
+            token,
+            org,
+            fingerprint: change.fingerprint,
+            cancelled: false,
+          });
+        const midnight = Date.parse(
+          atLocalTime(addDays(invitationDay(row.zone), 1), "00:00", row.zone),
+        );
+        db.reviewAddresses.set(change.receipt, {
+          address: change.address,
+          location: row.locationId,
+          delete_at: new Date(Math.min(Date.parse(nowIso()) + 600_000, midnight)).toISOString(),
         });
         return true;
       }
-      if (change.consent_version !== "2026-12-18") return false;
+      if (change.consent_version !== "2026-12-18" && change.consent_version !== "2026-12-22")
+        return false;
+      const held = db.reviewAddresses.get(change.receipt);
+      if (choice && (!held || Date.parse(held.delete_at) <= Date.parse(nowIso()))) return false;
+      if (held)
+        held.delete_at = new Date(Date.parse(capacity.scheduled_at) + 900_000).toISOString();
       const expires = new Date(nowIso());
       const month = expires.getUTCMonth();
       expires.setUTCFullYear(expires.getUTCFullYear() + 3);
@@ -2119,6 +2187,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       db.drafts = db.drafts.filter((draft) => !at.has(draft.location_id));
       db.listings = db.listings.filter((listing) => !at.has(listing.location_id));
       db.reviewLinks = db.reviewLinks.filter((link) => !at.has(link.locationId));
+      for (const [receipt, kept] of db.reviewAddresses)
+        if (at.has(kept.location)) db.reviewAddresses.delete(receipt);
       db.promptPages = db.promptPages.filter((page) => !at.has(page.location_id));
       db.visits = db.visits.filter((visit) => !at.has(visit.location_id));
       db.hostedPages = db.hostedPages.filter((page) => !at.has(page.location_id));
@@ -2546,6 +2616,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         decline_reason: reason?.trim() || null,
       });
       if (link) releaseReview(link, "decline");
+      forgetAsked(action);
       return sentAction(action);
     },
 
@@ -2856,6 +2927,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (outcome === "out_of_date") {
         Object.assign(action, { status: "lapsed", lapsed_at: now, lapse_reason: "out_of_date" });
       }
+      if (outcome === "done" || outcome === "out_of_date") forgetAsked(action);
       if (outcome === "again") action.failure = why ?? null;
       return true;
     },
@@ -2929,6 +3001,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         Object.assign(action, { status: "lapsed", lapsed_at: now, lapse_reason: "expired" });
         const link = reviewLink(action.id);
         if (link) releaseReview(link, "expire");
+        forgetAsked(action);
       }
       return due.length;
     },
@@ -3106,6 +3179,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const connection = db.connections.find((candidate) => candidate.id === id);
       if (!connection || !managesOrg(connection.organization_id)) return null;
       if (connection.status === "removing" || connection.status === "removed") return connection;
+      if (connection.kind === "review_requests")
+        stopReviews((at) => connection.matches.some((match) => match.location_id === at));
       return Object.assign(connection, {
         status: "removing",
         removal_reason: "asked",
@@ -3602,9 +3677,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         decided_at: db.now ?? timestamp(),
         decided_by_email: db.emails.get(userId ?? "") ?? null,
       });
-      db.customerContacts = db.customerContacts.filter(
-        (contact) => !(contact.sender_id === id && contact.status === "held"),
-      );
+      forgetContacts((contact) => contact.sender_id === id && contact.status === "held");
       const { organization_id: _org, untold: _untold, ...sent } = sender;
       return sent;
     },
@@ -3998,7 +4071,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const zone = db.locations.find((l) => l.id === contact.location_id)?.time_zone ?? "UTC";
       const now = db.now ?? new Date().toISOString();
       const forget = () => {
-        db.customerContacts = db.customerContacts.filter((kept) => kept.id !== contactId);
+        forgetContacts((kept) => kept.id === contactId);
       };
       const lapsesAt = atLocalTime(addDays(contact.job_day, 7), "10:00", zone);
       if (Date.parse(lapsesAt) <= Date.parse(now)) {
@@ -4064,40 +4137,37 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const before = new Date(
         new Date(db.now ?? timestamp()).getTime() - 7 * 86_400_000,
       ).toISOString();
-      const kept = db.customerContacts.filter(
-        (contact) => !(contact.status === "held" && contact.received_at < before),
-      );
-      const dropped = db.customerContacts.length - kept.length;
-      db.customerContacts = kept;
-      return dropped;
+      return forgetContacts((contact) => contact.status === "held" && contact.received_at < before);
     },
 
     async dropSpentContacts() {
+      let addresses = 0;
+      for (const [receipt, { delete_at }] of db.reviewAddresses)
+        if (Date.parse(delete_at) <= Date.parse(nowIso()) && db.reviewAddresses.delete(receipt))
+          addresses++;
       for (const link of db.reviewLinks) {
         if (link.handoff && link.handoff.at <= twelveMonthsBefore(nowIso())) delete link.handoff;
       }
       for (const [token, { record }] of db.reviewConsents)
         if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
       db.privacyRequests = db.privacyRequests.filter((r) => r.expires_at > nowIso());
-      const now = Date.parse(db.now ?? timestamp());
-      const sentBefore = now - 30 * 86_400_000;
-      const spent = (contactId: string) => {
-        const requests = db.actions.filter((action) => action.contact_id === contactId);
-        const live = requests.some(
-          (action) =>
-            action.status === "proposed" ||
-            action.status === "approved" ||
-            (action.status === "done" && Date.parse(action.done_at ?? "") > sentBefore),
-        );
-        const over = requests.some(
-          (action) => action.status === "done" || Date.parse(action.lapses_at) <= now,
-        );
-        return over && !live;
-      };
-      const kept = db.customerContacts.filter((contact) => !spent(contact.id));
-      const dropped = db.customerContacts.length - kept.length;
-      db.customerContacts = kept;
-      return dropped;
+      const now = Date.parse(nowIso());
+      return (
+        addresses +
+        forgetContacts((contact) => {
+          const requests = db.actions.filter((action) => action.contact_id === contact.id);
+          if (requests.some(({ status }) => status === "proposed" || status === "approved"))
+            return false;
+          const zone = db.locations.find((l) => l.id === contact.location_id)?.time_zone ?? "UTC";
+          return (
+            requests.some(
+              (action) => action.status !== "failed" || Date.parse(action.lapses_at) <= now,
+            ) ||
+            (contact.status === "ready" &&
+              Date.parse(atLocalTime(addDays(contact.job_day, 7), "10:00", zone)) <= now)
+          );
+        })
+      );
     },
 
     async listSendersToTell() {
@@ -5267,6 +5337,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (!seesLocation(id)) return false;
       db.locations = db.locations.filter((location) => location.id !== id);
       db.reviewLinks = db.reviewLinks.filter((link) => link.locationId !== id);
+      for (const [receipt, kept] of db.reviewAddresses)
+        if (kept.location === id) db.reviewAddresses.delete(receipt);
       db.visitLines.delete(id);
       db.visits = db.visits.filter((counted) => counted.location_id !== id);
       // Mirrors the triggers on locations: its answer subdomain and its review requests are

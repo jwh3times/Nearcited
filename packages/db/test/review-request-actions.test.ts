@@ -385,7 +385,10 @@ describe("review requests as actions", () => {
       as("authenticated", member, () => db.query("select 1 from public.approve_action($1)", [id])),
     ).rejects.toThrow(/no longer waiting for a yes/);
     await as("service_role", null, () => db.query("select public.lapse_actions()"));
-    expect(await actionOf(contact)).toMatchObject({ status: "lapsed", due_at: null });
+    expect(await one("select status, due_at from public.actions where id = $1", [id])).toEqual({
+      status: "lapsed",
+      due_at: null,
+    });
   });
 
   it("proposes nothing where the plan does not include review requests, and keeps the contact", async () => {

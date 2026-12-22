@@ -434,6 +434,60 @@ describe("a review request", () => {
     expect(sent).toEqual([]);
   });
 
+  it("keeps no masked address in the history once a request is sent or declined", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    expect(await sendAll(location.id, "2026-11-04T15:00:00.000Z")).toEqual(["done"]);
+    await receipt(settings.receipt_address, location.id, "sam@example.org");
+    await proposeReviewRequests({ store: worker(), asking: await asking() });
+    const [waiting] = (await actionsOf(location.id)).waiting;
+    expect(waiting?.summary).toBe("Ask s•••@example.org for a review on Google");
+    expect((await call(bob, "POST", `/actions/${waiting?.id}/decline`, {})).status).toBe(200);
+    const { record } = await actionsOf(location.id);
+    expect(record.map(({ summary }) => summary)).toEqual([
+      "Ask a customer for a review on Google",
+      "Ask a customer for a review on Google",
+    ]);
+    const read = await (await call(alice, "GET", `/locations/${location.id}/receipts`)).json();
+    expect(LocationReceiptsSchema.parse(read).contacts).toEqual([]);
+  });
+
+  it("keeps the address out of the failure a member reads and out of the logs", async () => {
+    const { location, settings } = await joes();
+    await receipt(settings.receipt_address, location.id, "jane@example.org");
+    db.now = "2026-11-04T03:31:00.000Z";
+    await proposeReviewRequests({ store: worker(), asking: await asking() });
+    const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
+    await call(bob, "POST", `/actions/${id}/approve`, {});
+    db.now = "2026-11-04T15:00:00.000Z";
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const outcome = await carryOutAction(id, {
+      store: worker(),
+      key: null,
+      now: new Date(db.now),
+      asking: {
+        ...(await asking()),
+        outbox: () => {
+          throw new Error("550 no such mailbox: jane@example.org", {
+            cause: { details: "Failing row contains (jane@example.org)" },
+          });
+        },
+      },
+    });
+    expect(outcome).toBe("again");
+    const [action] = (await actionsOf(location.id)).record;
+    expect(action?.failure).toBe("The review request could not be sent.");
+    const lines = logged.mock.calls
+      .flat()
+      .map((part) =>
+        part instanceof Error ? `${part.message} ${JSON.stringify(part.cause)}` : String(part),
+      );
+    logged.mockRestore();
+    expect(lines.join("\n")).toContain(id);
+    expect(lines.join("\n")).not.toContain("example.org");
+  });
+
   it("keeps legacy contacts out of live proposals while allowing expiry", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");

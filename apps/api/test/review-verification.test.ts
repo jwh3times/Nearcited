@@ -1,3 +1,4 @@
+import type { ReviewPlace } from "@nearcited/shared";
 import { expect, it } from "vitest";
 import { askingKeys } from "../src/actions/review-requests";
 import { ReviewPrivacy, SampleVerification } from "../src/review-verification";
@@ -7,10 +8,16 @@ async function exercise() {
   if (!keys) throw new Error("Missing signing key");
   let now = Date.parse("2026-03-08T06:55:00Z");
   const sent: string[] = [];
+  const places: ReviewPlace[] = [];
   const simulation = new SampleVerification(
     () => now,
     (_, message) => sent.push(message),
-    { sampleReviewPlace: async () => true },
+    {
+      sampleReviewPlace: async (_, change) => {
+        places.push(change);
+        return true;
+      },
+    },
     new ReviewPrivacy(crypto.getRandomValues(new Uint8Array(32))),
     keys,
   );
@@ -63,6 +70,21 @@ async function exercise() {
   return {
     ask,
     sent,
+    places,
+    page: () =>
+      simulation
+        .respond(
+          new Request("https://example.test"),
+          "purchase",
+          "https://g.page/r/example/review",
+          {
+            business: "Sample",
+            zone: "America/New_York",
+            transaction_day: "2026-03-08",
+            location_id: "shop",
+          },
+        )
+        .then((response) => response.text()),
     advance: (ms: number) => {
       now += ms;
     },
@@ -109,6 +131,27 @@ it("enforces ten minutes, five mistakes, three sends and the local midnight cuto
   expect(await late.check()).not.toContain("Email verified");
   await ask("tomorrow");
   expect(sent).toHaveLength(4);
+});
+
+it("stores the address only to verify it, and forgets it with the fifth mistake", async () => {
+  const { ask, places, page } = await exercise();
+  const form = await page();
+  const deadline = form.indexOf("we delete it within 15 minutes of your last chance");
+  expect(deadline).toBeGreaterThan(-1);
+  expect(deadline).toBeLessThan(form.indexOf('name="address"'));
+  expect(form).toContain("midnight at the latest");
+
+  const { check, code } = await ask("purchase", "Jane@example.test");
+  const prepared = places.filter((change) => change.step === "prepare");
+  expect(prepared).toEqual([expect.objectContaining({ address: "jane@example.test" })]);
+  const wrong = code === "000000" ? "111111" : "000000";
+  const forgotten = () => places.filter((change) => change.step === "forget");
+  for (let i = 0; i < 4; i++) await check(wrong);
+  expect(forgotten()).toEqual([]);
+  await check(wrong);
+  expect(forgotten()).toEqual([{ step: "forget", receipt: prepared[0]?.receipt }]);
+  await check(wrong);
+  expect(forgotten()).toHaveLength(1);
 });
 
 it("throttles across invitations by mailbox, network and location and challenges bursts", async () => {

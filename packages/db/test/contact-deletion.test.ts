@@ -4,9 +4,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
- * Deleting customer contacts once they are no longer needed (issue #294, part of #146): thirty
- * days after a request was sent, once the week of one that ended unsent is over, and at once when
- * review requests are turned off or the plan stops including them. Whom an organization asked,
+ * Deleting customer contacts once they are no longer needed (issue #294, ADR 0037): as soon as a
+ * request is sent, declined or lapses, once the week of one that failed or was never made is over,
+ * and at once when review requests are turned off or the plan stops including them. The masked
+ * address goes from the action's history with it. Whom an organization asked,
  * and who opted out, stay as fingerprints, so turning review requests on again asks nobody twice.
  * Every migration runs first.
  */
@@ -130,7 +131,8 @@ async function contactOf(connection: string, customer: string) {
 const propose = (contact: string, fingerprint: string) =>
   as("service_role", null, () =>
     one<{ outcome: string }>(
-      "select public.propose_review_request($1, $2, 'Ask a customer for a review', 'The wording') as outcome",
+      `select public.propose_review_request($1, $2, 'Ask ' || c.masked || ' for a review on Google', 'The wording') as outcome
+       from public.customer_contacts c where c.id = $1`,
       [contact, fingerprint],
     ),
   ).then((row) => row.outcome);
@@ -173,6 +175,12 @@ const dropSpent = () =>
     one<{ dropped: number }>("select public.drop_spent_contacts() as dropped"),
   ).then((row) => row.dropped);
 
+/** What the owner reads of a request in the location's history. */
+const summaryOf = (id: string) =>
+  as("authenticated", owner, () =>
+    one<{ summary: string }>("select summary from public.actions where id = $1", [id]),
+  ).then((row) => row.summary);
+
 const kept = async (contact: string) =>
   (await rows("select 1 from public.customer_contacts where id = $1", [contact])).length > 0;
 
@@ -193,45 +201,46 @@ describe("deleting customer contacts once they are no longer needed", () => {
     await db.close();
   });
 
-  it("deletes a contact thirty days after its request was sent, and asks the address no second time", async () => {
+  it("deletes a contact and its masked address as soon as its request is sent, and asks the address no second time", async () => {
     const org = await organizationOf("Raleigh Pizza Group");
     const joes = await turnOn(await locationOf(org, "Joe's Pizza"));
     const sent = await contactOf(joes, "jane@example.org");
-    const recent = await contactOf(joes, "recent@example.org");
+    const waiting = await contactOf(joes, "waiting@example.org");
     await propose(sent, "f-jane");
-    await propose(recent, "f-recent");
+    await propose(waiting, "f-waiting");
+    expect(await summaryOf(await requestOf(sent))).toBe(
+      "Ask j•••@example.org for a review on Google",
+    );
     const id = await carriedOut(sent, "f-jane", "done");
-    await carriedOut(recent, "f-recent", "done");
-
-    // Sent 29 days ago: kept. Sent 30 days ago: gone.
-    await db.query("update public.actions set done_at = now() - interval '29 days' where id = $1", [
-      id,
-    ]);
-    expect(await dropSpent()).toBe(0);
-    expect(await kept(sent)).toBe(true);
-    await db.query("update public.actions set done_at = now() - interval '30 days' where id = $1", [
-      id,
-    ]);
-    expect(await dropSpent()).toBe(1);
     expect(await kept(sent)).toBe(false);
-    expect(await kept(recent)).toBe(true);
+    expect(await kept(waiting)).toBe(true);
     // The request stays on record, with nothing of the customer's.
-    expect(await one("select status, contact_id from public.actions where id = $1", [id])).toEqual({
+    expect(
+      await one("select status, contact_id, summary from public.actions where id = $1", [id]),
+    ).toEqual({
       status: "done",
       contact_id: null,
+      summary: "Ask a customer for a review on Google",
     });
+    expect(await summaryOf(await requestOf(waiting))).toContain("w•••@example.org");
+    const { text } = await as("authenticated", owner, () =>
+      one<{ text: string }>("select public.export_organization($1)::text as text", [org]),
+    );
+    expect(text).toContain("Ask a customer for a review on Google");
+    expect(text).not.toContain("j•••");
 
     // The same customer's next receipt asks nobody.
     const again = await contactOf(joes, "jane@example.org");
     expect(await propose(again, "f-jane")).toBe("asked_before");
   });
 
-  it("deletes a contact whose request ended unsent once the week after the job is over, and not while it could be asked for again", async () => {
+  it("deletes a contact whose request was declined or lapsed at once, and keeps a failed one while it can be asked for again", async () => {
     const org = await organizationOf("Durham Pizza Group");
     const joes = await turnOn(await locationOf(org, "Joe's Pizza Durham"));
     const declined = await contactOf(joes, "declined@example.org");
     const failed = await contactOf(joes, "failed@example.org");
-    const waiting = await contactOf(joes, "waiting@example.org");
+    // Masked as the declined one is, so only the right request may lose its mask.
+    const waiting = await contactOf(joes, "dot@example.org");
     for (const [contact, fingerprint] of [
       [declined, "f-declined"],
       [failed, "f-failed"],
@@ -243,19 +252,54 @@ describe("deleting customer contacts once they are no longer needed", () => {
     await as("authenticated", member, () =>
       db.query("select 1 from public.decline_action($1, null)", [no]),
     );
-    await carriedOut(failed, "f-failed", "failed");
+    expect(await kept(declined)).toBe(false);
+    expect(await summaryOf(no)).toBe("Ask a customer for a review on Google");
+    const no2 = await carriedOut(failed, "f-failed", "failed");
+    const late = await requestOf(waiting);
+    expect(await summaryOf(late)).toBe("Ask d•••@example.org for a review on Google");
 
-    // Within its week a failed request can be asked for again, so all three are kept.
+    // Within its week a failed request can be asked for again.
     expect(await dropSpent()).toBe(0);
+    expect(await kept(failed)).toBe(true);
 
-    // Once the week is over, the declined, the failed and the lapsed are each gone.
     await db.query(
       "update public.actions set lapses_at = now() - interval '1 minute' where contact_id = any($1)",
-      [[declined, failed, waiting]],
+      [[failed, waiting]],
     );
     await as("service_role", null, () => db.query("select public.lapse_actions()"));
-    expect(await dropSpent()).toBe(3);
-    for (const contact of [declined, failed, waiting]) expect(await kept(contact)).toBe(false);
+    expect(await kept(waiting)).toBe(false);
+    expect(await dropSpent()).toBe(1);
+    expect(await kept(failed)).toBe(false);
+    for (const id of [no2, late])
+      expect(await summaryOf(id)).toBe("Ask a customer for a review on Google");
+  });
+
+  it("deletes a contact nobody was ever asked about once the week after the job is over", async () => {
+    const org = await organizationOf("Garner Pizza Group");
+    const joes = await turnOn(await locationOf(org, "Joe's Pizza Garner"));
+    const contact = await contactOf(joes, "never@example.org");
+    // One whose sender is unconfirmed is held for seven days from its receipt, by its own rule.
+    const { id: held } = await as("service_role", null, async () => {
+      await db.query("select public.receive_receipt($1, 'till@square.example', $2, $3::date)", [
+        joes,
+        "held@example.org",
+        await localDay(0),
+      ]);
+      return one<{ id: string }>(
+        "select id from public.customer_contacts where address = 'held@example.org' and status = 'held'",
+      );
+    });
+    const age = async (days: number) =>
+      db.query("update public.customer_contacts set job_day = $2::date where id = any($1)", [
+        [contact, held],
+        await localDay(days),
+      ]);
+    await age(-6);
+    expect(await dropSpent()).toBe(0);
+    await age(-8);
+    expect(await dropSpent()).toBe(1);
+    expect(await kept(contact)).toBe(false);
+    expect(await kept(held)).toBe(true);
   });
 
   it("turned off, lapses the location's waiting requests and deletes every contact of it at once, and asks nobody twice when turned on again", async () => {

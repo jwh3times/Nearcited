@@ -212,8 +212,12 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   For historical and sample contacts, report reading a customer contact's full
   address by any path but the worker's (`customer_contacts.address` is granted to no API role, the
   operator included, and no route, response, export or log line carries it); a contact kept past its
-  use (a day past thirty days after its request was sent, or past the week after the job once its
-  request ended unsent, or at all once its location's review requests stopped); calling `receive_receipt()`,
+  use (at all once its request was sent, declined or lapsed or its location's review requests
+  stopped, or past the week after the job otherwise), or its masked address left in an action's
+  summary, a download or a notice after that; an address in `review_addresses` read by any path
+  but the worker's winning handoff, or kept past its `delete_at` by more than one 15-minute sweep;
+  calling `end_reviews_after_restore()` through the API, or `privacy_request_hold()` as anyone but
+  the service role; calling `receive_receipt()`,
   `record_receipt_drop()`, `drop_expired_held_contacts()` or `drop_spent_contacts()` as anyone but
   the worker; confirming or declining a sender through `confirm_receipt_sender()`,
   `decline_receipt_sender()` or `POST /api/receipt-senders/:senderId/confirm` and `/decline` as

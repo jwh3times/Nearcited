@@ -109,7 +109,7 @@ export default {
   fetch: app.fetch,
 
   /**
-   * Cron. Every run clears abandoned scans and unfinished audits, and asks again for any
+   * Cron. Every run deletes the customer addresses past their deadline, clears abandoned scans and unfinished audits, and asks again for any
    * connection's removal or first sync that has not been finished, any approved action nobody
    * is carrying out that is due, any draft nobody is writing and any closing of an account nobody
    * finished, checks again every answer subdomain still waiting for its record, and proposes a
@@ -123,6 +123,9 @@ export default {
    */
   async scheduled(controller, env) {
     const store = createSupabaseStore(createAdminClient(env));
+    // First, so nothing that fails below holds back a deletion a customer was promised.
+    const spent = await store.dropSpentContacts();
+    if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
     const abandoned = await failStaleScans(store);
     if (abandoned > 0) console.log(`Failed ${abandoned} abandoned scans`);
     const unfinished = await failStaleAudits(store);
@@ -171,8 +174,6 @@ export default {
     if (dropped > 0) console.log(`Dropped what ${dropped} actions replaced`);
     const held = await store.dropExpiredHeldContacts();
     if (held > 0) console.log(`Deleted ${held} customer contacts held seven days unconfirmed`);
-    const spent = await store.dropSpentContacts();
-    if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
     // The day's message to each organization's owners: what was done, and what is waiting.
     const noticed = await sendActionNotices({
       store,

@@ -385,7 +385,11 @@ describe("review requests", () => {
     };
     await as("service_role", null, async () => {
       expect(
-        await place("prepare", { receipt: proof.receipt, fingerprint: "b".repeat(64) }),
+        await place("prepare", {
+          receipt: proof.receipt,
+          fingerprint: "b".repeat(64),
+          address: "jane@example.test",
+        }),
       ).toEqual([{ ok: true }]);
       expect(await place("reserve", proof)).toEqual([{ ok: true }]);
       expect(await place("reserve", proof)).toEqual([{ ok: false }]);
@@ -670,7 +674,7 @@ describe("review requests", () => {
       );
       const receipt = crypto.randomUUID();
       for (const change of [
-        { step: "prepare", receipt, fingerprint: "b".repeat(64) },
+        { step: "prepare", receipt, fingerprint: "b".repeat(64), address: "jane@example.test" },
         { ...proof, step: "reserve", receipt },
       ]) {
         expect(

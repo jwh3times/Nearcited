@@ -1760,8 +1760,9 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       dropped: {},
     });
     expect(await receiving.dropExpiredHeldContacts()).toBe(0);
-    // No request was sent thirty days ago, and none ended unsent with its week over.
-    expect(await receiving.dropSpentContacts()).toBe(0);
+    // Its customer was never asked and the week after the job is over, so it goes.
+    expect(await receiving.dropSpentContacts()).toBe(1);
+    expect((await aliceStore.getLocationReceipts(asking.id, "2026-01-01")).contacts).toEqual([]);
 
     // Review requests: the worker lists the ready contacts, proposes asking one, reads whom it
     // asks, and records the address asked once the email went. The job is today's, so its week
@@ -2569,19 +2570,32 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
           receipt: crypto.randomUUID(),
           address_key: key.repeat(64),
           requested_at: new Date().toISOString(),
-          consent_version: "2026-12-18",
+          consent_version: "2026-12-22",
         },
       })),
     );
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
     expect(await operator.reviewCapacity(loc.id)).toBeNull();
     expect(await (await storeFor(alice)).reviewCapacity(loc.id)).toBeNull();
+    const address = "jane@example.test";
+    // An address whose attempts are used up, and one past its deadline, are each deleted.
+    const unused = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+    if (!unused) throw new Error("Missing unused invitation");
+    const spent = { receipt: crypto.randomUUID(), fingerprint: "7".repeat(64), address };
+    expect(await worker.sampleReviewPlace(unused, { step: "prepare", ...spent })).toBe(true);
+    const forget = { step: "forget", receipt: spent.receipt } as const;
+    await expect(owner.sampleReviewPlace(unused, forget)).rejects.toThrow();
+    expect(await worker.sampleReviewPlace(unused, forget)).toBe(true);
+    expect(await worker.sampleReviewPlace(unused, forget)).toBe(false);
+    expect(await worker.sampleReviewPlace(unused, { step: "prepare", ...spent })).toBe(true);
+    expect(await worker.dropSpentContacts()).toBe(1);
     for (const { id, proof } of links) {
       expect(
         await worker.sampleReviewPlace(id, {
           step: "prepare",
           receipt: proof.receipt,
           fingerprint: proof.address_key,
+          address,
         }),
       ).toBe(true);
     }
@@ -2626,7 +2640,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       worker.sampleReviewHandoff(approved.id, attempt),
     ]);
     expect(claims.filter(Boolean)).toMatchObject([
-      { receipt: winner.proof.receipt, wording: "2026-12-21" },
+      { receipt: winner.proof.receipt, wording: "2026-12-21", address: null },
     ]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,
@@ -2670,7 +2684,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     if (!next) throw new Error("Missing invitation");
     const receipt = crypto.randomUUID();
     const fingerprint = "e".repeat(64);
-    const prepare = { step: "prepare" as const, receipt, fingerprint };
+    const prepare = { step: "prepare" as const, receipt, fingerprint, address };
     expect(await worker.sampleReviewPlace(next, prepare)).toBe(true);
     expect(await worker.sampleReviewPlace(next, { ...loser.proof, receipt })).toBe(true);
     await expect(

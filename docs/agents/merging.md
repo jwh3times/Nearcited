@@ -127,6 +127,27 @@ believing its output: a bare command targets a local stack, which on a shared ma
 project's. A login stored on the machine means a hosted command can act with no credentials in the
 environment, so a missing variable is no safeguard.
 
+## Restoring a backup
+
+A restored database holds what customers have since withdrawn: addresses already deleted, and
+requests they cancelled or stopped after the backup was taken. The maintainer restores it, in this
+order, and no Worker runs against it before step 3 is done.
+
+1. Stop the schedule and the queue consumer of the main Worker, and keep them stopped.
+2. Restore the backup.
+3. In the SQL editor, as the database's owner: `select public.end_reviews_after_restore();`. It
+   lapses every review request not yet sent as out of date, deletes every customer address, runs the
+   expiry sweep, and returns how many requests ended. Only a customer can ask again. No API role may
+   call it.
+4. Record again the opt-outs, bounces and complaints that arrived after the backup. The database
+   cannot know of them. Resend's delivery events cover bounces and complaints. **Nothing here can
+   rebuild an opt-out made in that gap**, so while any may be missing keep review requests off for
+   the businesses affected.
+5. Start the Worker again.
+
+If step 3 is missed, the first scheduled run still deletes each address past its deadline, which is
+kept as a fixed time. It does not end the requests.
+
 ## Dependabot catch-up
 
 `gh pr comment <n> --body "@dependabot rebase"` — never `gh pr update-branch`, whose merge commit
