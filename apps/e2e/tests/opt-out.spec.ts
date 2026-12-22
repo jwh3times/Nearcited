@@ -266,7 +266,7 @@ test("verifies a mailbox before showing one business's records, and resubscribes
   expect(db.businessReviewStops.size).toBe(1);
   await confirm.check();
   await page.getByRole("button", { name: "Resubscribe" }).click();
-  await expect(page.getByRole("status")).toContainText("can ask you for a review again");
+  await expect(page.getByRole("status")).toContainText("Your opt-out for Joe's Pizza is lifted.");
   await expect(page.getByText("Waiting to be sent")).toHaveCount(0);
   expect(db.actions).toHaveLength(0);
 

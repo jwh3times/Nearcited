@@ -1371,7 +1371,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         return null;
       return { ...item.record };
     },
-    // Mirrors privacy_center().
+    // Mirrors privacy_center(), but keeps one review a location and never ends one on an edit.
+    // What depends on a location's earlier reviews is tested against the function itself.
     async privacyCenter(fingerprint, place, change) {
       if (userId !== null) throw new Error("Worker only");
       const verified = [...db.businessReviews].flatMap(([id, review]) => {
@@ -1429,8 +1430,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           .some((o) =>
             db.locations.some(
               (l) =>
-                l.organization_id === o.organization_id &&
-                db.businessReviews.get(l.id)?.businessKey !== business,
+                l.organization_id === o.organization_id && !at.some((v) => v.location.id === l.id),
             ),
           );
         if (!wider && isStopped()) {
@@ -1450,7 +1450,18 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (!recent) file(change.step, subject);
       }
       return {
-        business: at[0]?.location.name ?? null,
+        business:
+          (
+            at.find((v) =>
+              "receipt" in place
+                ? db.reviewLinks.some(
+                    (l) =>
+                      l.locationId === v.location.id &&
+                      l.token === db.reviewChoices.get(place.receipt)?.token,
+                  )
+                : hostOf(v.location.website) === place.website,
+            ) ?? at[0]
+          )?.location.name ?? null,
         stopped: isStopped(),
         requests: [...db.reviewChoices].flatMap(([receipt, choice]) => {
           if (!mine(choice)) return [];

@@ -55,9 +55,9 @@ function EmailChoices({ token }: { token: string }) {
 
   // The page works without a code. The privacy center behind this link asks for one.
   const more = choice && (
-    <p>
+    <StatusActions>
       <a href={`/api/privacy-center?link=${encodeURIComponent(token)}`}>More privacy choices</a>
-    </p>
+    </StatusActions>
   );
   const state = lookup.data?.marketing;
   if (state === "pending" || state === "completed" || request.isSuccess) {

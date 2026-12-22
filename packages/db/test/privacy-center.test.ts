@@ -218,6 +218,51 @@ describe("the privacy center", () => {
     expect(await center(JANE, PIZZA)).toBeNull();
   });
 
+  it("names the location a customer came from, and only as it was reviewed", async () => {
+    const durham = await location(pizza.org, "Joe's Durham", "https://durham.example", "pizza");
+    const mine = await request(durham, JANE);
+    expect(await center(JANE, { receipt: mine.receipt })).toMatchObject({
+      business: "Joe's Durham",
+    });
+    expect(await center(JANE, { website: "durham.example" })).toMatchObject({
+      business: "Joe's Durham",
+      requests: [{ receipt: mine.receipt }],
+    });
+    expect(await center(JANE, PIZZA)).toMatchObject({ business: "Joe's Pizza" });
+  });
+
+  it("never gives a renamed location's new name or site to the business reviewed before", async () => {
+    const mine = await request(pizza, JANE);
+    await db.query(
+      "update public.locations set name='Successor',website='https://next.example' where id=$1",
+      [pizza.location],
+    );
+    // The link still reaches the business it was sent for. The new details are nobody's yet.
+    const unnamed = { business: null, requests: [{ receipt: mine.receipt }] };
+    expect(await center(JANE, { receipt: mine.receipt })).toMatchObject(unnamed);
+    expect(await center(JANE, { website: "next.example" })).toBeNull();
+
+    await db.query(
+      `insert into public.business_reviews
+         (organization_id,location_id,business_key,status,restricted,facts,evidence)
+       values ($1,$2,sha256('next'::bytea),'verified',false,'\\x00','{}')`,
+      [pizza.org, pizza.location],
+    );
+    expect(await center(JANE, { receipt: mine.receipt })).toMatchObject(unnamed);
+    expect(await center(JANE, { website: "next.example" })).toBeNull();
+  });
+
+  it("does not let another business take or block a site by typing it in", async () => {
+    await db.query("update public.locations set website='https://joes.example' where id=$1", [
+      tacos.location,
+    ]);
+    expect(await center(JANE, PIZZA)).toMatchObject({ business: "Joe's Pizza" });
+    await db.query("update public.locations set website='https://other.example' where id=$1", [
+      pizza.location,
+    ]);
+    expect(await center(JANE, PIZZA)).toBeNull();
+  });
+
   it("cancels only the mailbox's own request at the named business", async () => {
     const mine = await request(pizza, JANE);
     const later = await request(pizza, JANE);

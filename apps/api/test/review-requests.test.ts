@@ -1045,7 +1045,7 @@ describe("the privacy center", () => {
     simulated = createApp({
       authenticate: async () => null,
       publicStore: () => memoryStore(db, "nobody"),
-      // The payment webhook alone may use the worker's store on a request.
+      // No route may take the worker's store. The exercise hands its center one directly.
       workerStore: () => {
         throw new Error("The worker's store was used on a request");
       },
@@ -1155,6 +1155,16 @@ describe("the privacy center", () => {
     expect(hidden(await post({ step: "verify", attempt: late, code: code() }), "session")).toBe("");
   });
 
+  it("keeps the business a link named through a mistyped code or address", async () => {
+    const { link } = await waiting(JANE);
+    const attempt = hidden(await ask(JANE, { link }), "attempt");
+    const wrong = code() === "000000" ? "111111" : "000000";
+    expect(hidden(await post({ step: "verify", attempt, code: wrong }), "link")).toBe(link);
+    expect(hidden(await ask("not an address", { link }), "link")).toBe(link);
+    // A forged link is not put back into the page.
+    expect(hidden(await ask("not an address", { link: "v2.forged" }), "link")).toBe("");
+  });
+
   it("limits codes by mailbox and network without saying so", async () => {
     for (let i = 0; i < 4; i++)
       expect(await ask(JANE, undefined, "192.0.2." + i)).toContain("Enter your code");
@@ -1203,12 +1213,16 @@ describe("the privacy center", () => {
     expect(stopped).toContain("won’t email you review requests");
     expect(stopped).toContain("Cancelled");
     const resubscribe = { step: "resubscribe", session, version: "2026-12-22" };
-    expect(await post(resubscribe)).not.toContain("can ask you");
+    expect(stopped).toContain("at every location");
+    expect(await post(resubscribe)).not.toContain("is lifted");
     expect(db.businessReviewStops.size).toBe(1);
 
     const actions = structuredClone(db.actions);
     const lifted = await post({ ...resubscribe, confirm: "yes" });
-    expect(lifted).toContain("can ask you");
+    expect(lifted).toContain("is lifted");
+    // Another stop, or a request within the year, may still hold. Say so without saying which.
+    expect(lifted).toContain("Other limits may still apply");
+    expect(lifted).not.toContain("can ask you");
     expect(lifted).toContain("Cancelled");
     expect(lifted).not.toContain("Waiting to be sent");
     expect(db.businessReviewStops.size).toBe(0);
@@ -1240,7 +1254,7 @@ describe("the privacy center", () => {
       version: "2026-12-22",
       confirm: "yes",
     });
-    expect(html).not.toContain("can ask you");
+    expect(html).not.toContain("is lifted");
     expect(html).toContain("covers more than this business");
     expect(db.optedOutAddresses).toHaveLength(1);
   });

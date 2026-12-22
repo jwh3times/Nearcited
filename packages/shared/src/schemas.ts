@@ -460,10 +460,12 @@ export const PrivacyPlaceSchema = z.union([
 export type PrivacyPlace = z.infer<typeof PrivacyPlaceSchema>;
 /** What a customer can say is wrong. A choice, so nobody types personal details here. */
 export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
+/** The wording a customer confirms to lift an opt-out. A new wording takes a new version. */
+export const RESUBSCRIBE_VERSION = "2026-12-22";
 export const PrivacyChangeSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.literal("cancel"), receipt: Id }),
   z.strictObject({ step: z.literal("stop") }),
-  z.strictObject({ step: z.literal("resubscribe"), version: z.literal("2026-12-22") }),
+  z.strictObject({ step: z.literal("resubscribe"), version: z.literal(RESUBSCRIBE_VERSION) }),
   z.strictObject({ step: z.literal("access") }),
   z.strictObject({ step: z.literal("correction"), subject: z.enum(CORRECTION_SUBJECTS) }),
   z.strictObject({ step: z.literal("deletion") }),
@@ -506,7 +508,7 @@ export const PrivacyFormSchema = z.discriminatedUnion("step", [
   z.strictObject({
     step: z.literal("resubscribe"),
     session: Id,
-    version: z.literal("2026-12-22"),
+    version: z.literal(RESUBSCRIBE_VERSION),
     confirm: z.literal("yes"),
   }),
   z.strictObject({ step: z.literal("access"), session: Id }),

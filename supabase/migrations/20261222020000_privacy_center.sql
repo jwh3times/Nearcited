@@ -39,11 +39,15 @@ begin
     select business_key into business from public.review_mail_choices
       where receipt=(place->>'receipt')::uuid and expires_at>now();
   else
-    -- A site that has belonged to two verified businesses identifies neither.
+    -- Only a site the operator reviewed counts. An edit ends the review, so typing in
+    -- another business's site neither takes nor blocks it. A site at locations that
+    -- two verified businesses have used identifies neither.
     select decode(min(encode(b.business_key,'hex')),'hex') into business from public.business_reviews b
-      join public.locations l on l.id=b.location_id
-      join public.organizations o on o.id=b.organization_id and o.is_test
-      where b.status='verified' and public.site_host(l.website)=place->>'website'
+      where b.status='verified' and b.location_id in (select c.location_id
+        from public.business_reviews c join public.locations l on l.id=c.location_id
+        join public.organizations o on o.id=c.organization_id and o.is_test
+        where c.current_review and c.status='verified'
+          and public.site_host(l.website)=place->>'website')
       having count(distinct b.business_key)=1;
   end if;
   if business is null then return null; end if;
@@ -98,10 +102,17 @@ begin
   end if;
 
   return jsonb_build_object(
+    -- The name as reviewed, from the location the customer named where it still has one.
+    -- A location that changed hands never lends its new name to the business before it.
     'business',(select l.name from public.business_reviews b
       join public.locations l on l.id=b.location_id
-      where b.business_key=business and b.status='verified' and b.organization_id=any(orgs)
-      order by l.created_at,l.id limit 1),
+      where b.business_key=business and b.status='verified' and b.current_review
+        and b.organization_id=any(orgs)
+      order by coalesce(public.site_host(l.website)=place->>'website',false) desc,
+        exists(select from public.review_mail_choices m
+          join public.review_links r on r.token=m.invitation and r.location_id=l.id
+          where m.receipt=(place->>'receipt')::uuid) desc,
+        l.created_at,l.id limit 1),
     'stopped',exists(select from public.business_review_stops s
         where s.business_key=business and s.fingerprint=fp)
       or exists(select from public.opted_out_addresses s
