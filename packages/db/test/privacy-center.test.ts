@@ -586,6 +586,34 @@ describe("the privacy center", () => {
     expect(await rows("select kind from public.privacy_requests")).toEqual([]);
   });
 
+  it("lets a hold be renewed by its own case, taken up once it lapsed, and never revive what expired", async () => {
+    const mine = await request(pizza, JANE);
+    await signedStop(mine.receipt);
+    await center(JANE, PIZZA, RESUBSCRIBE);
+    const { id: proof } = await one<{ id: string }>("select id from public.privacy_requests");
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    const hold = (reference: string, until: string) =>
+      as("service_role", null, () =>
+        one<{ ok: boolean }>("select public.privacy_request_hold($1,$2,$3) as ok", [
+          proof,
+          reference,
+          until,
+        ]),
+      ).then((row) => row.ok);
+    const lapse = () => db.exec("update public.privacy_requests set hold_until=now()");
+    expect(await hold(first, "2098-01-01")).toBe(true);
+    expect(await hold(first, "2099-01-01")).toBe(true);
+    await lapse();
+    expect(await hold(second, "2098-01-01")).toBe(true);
+    // Past its own term, the hold is all that keeps it, and can still be renewed.
+    await db.exec("update public.privacy_requests set expires_at=now()");
+    expect(await hold(second, "2099-01-01")).toBe(true);
+    await lapse();
+    expect(await hold(second, "2099-01-01")).toBe(false);
+    await as("service_role", null, () => db.query("select public.drop_spent_contacts()"));
+    expect(await rows("select 1 from public.privacy_requests")).toEqual([]);
+  });
+
   it("offers the ordinary stop again after resubscribing, whatever the wider marketing stop says", async () => {
     const mine = await request(pizza, JANE);
     await db.query(

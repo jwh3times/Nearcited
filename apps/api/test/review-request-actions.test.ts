@@ -475,6 +475,41 @@ describe("a review request", () => {
     expect(db.customerContacts).toEqual([]);
   });
 
+  it.each(["opted_out", "asked_recently"] as const)(
+    "sends nothing where the last look before sending finds the customer %s",
+    async (found) => {
+      const { location, settings } = await joes();
+      await receipt(settings.receipt_address, location.id, "jane@example.org");
+      db.now = "2026-11-04T03:31:00.000Z";
+      await proposeReviewRequests({ store: worker(), asking: await asking() });
+      const id = (await actionsOf(location.id)).waiting[0]?.id ?? "";
+      await call(bob, "POST", `/actions/${id}/approve`, {});
+      db.now = "2026-11-04T15:00:00.000Z";
+      const store = worker();
+      const deps = await asking();
+      const { getAskingRecord } = store;
+      const { foundToken } = deps.keys;
+      // It becomes true while the links are being signed, after every earlier look.
+      deps.keys.foundToken = async (link) => {
+        store.getAskingRecord = async (organization, fingerprint) => ({
+          ...(await getAskingRecord(organization, fingerprint)),
+          [found]: true,
+        });
+        return foundToken(link);
+      };
+      const outbox = vi.fn(() => true);
+      const outcome = await carryOutAction(id, {
+        store,
+        key: null,
+        now: new Date(db.now),
+        asking: { ...deps, outbox },
+      });
+      expect(outcome).toBe("out_of_date");
+      expect(outbox).not.toHaveBeenCalled();
+      expect(db.customerContacts).toEqual([]);
+    },
+  );
+
   it("keeps the address out of the failure a member reads and out of the logs", async () => {
     const { location, settings } = await joes();
     await receipt(settings.receipt_address, location.id, "jane@example.org");

@@ -20,6 +20,9 @@ const member = "c0000000-0000-4000-8000-000000000003";
 
 const ZONE = "America/New_York";
 
+/** The migration under test, which finds rows the ones before it left. */
+const SCHEDULED = "20261222030000_contact_deletion_schedule.sql";
+
 type Role = "anon" | "authenticated" | "service_role";
 
 let db: PGlite;
@@ -184,19 +187,55 @@ const summaryOf = (id: string) =>
 const kept = async (contact: string) =>
   (await rows("select 1 from public.customer_contacts where id = $1", [contact])).length > 0;
 
-describe("deleting customer contacts once they are no longer needed", () => {
-  beforeAll(async () => {
-    db = new PGlite();
-    await db.exec(shim);
-    for (const file of readdirSync(migrationsDir).sort()) {
-      await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
-    }
-    await db.query(
-      `insert into auth.users (id, email) values
-        ($1, 'owner@example.com'), ($2, 'member@example.com')`,
-      [owner, member],
-    );
+/** Runs the migrations `wanted` picks, in order. */
+async function migrate(wanted: (file: string) => boolean) {
+  for (const file of readdirSync(migrationsDir).sort().filter(wanted))
+    await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
+}
+/** A database of its own, with the migrations `wanted` picks and the two people. */
+async function databaseWith(wanted: (file: string) => boolean) {
+  db = new PGlite();
+  await db.exec(shim);
+  await migrate(wanted);
+  await db.query(
+    `insert into auth.users (id, email) values
+      ($1, 'owner@example.com'), ($2, 'member@example.com')`,
+    [owner, member],
+  );
+}
+
+describe("what requests that ended before the schedule left behind", () => {
+  beforeAll(() => databaseWith((file) => file < SCHEDULED));
+  afterAll(async () => {
+    await db.close();
   });
+
+  it("is cleaned up by the migration and the first sweep, and what still waits is not", async () => {
+    const org = await organizationOf("Earlier Pizza Group");
+    const joes = await turnOn(await locationOf(org, "Joe's Pizza Earlier"));
+    const gone = await contactOf(joes, "gone@example.org");
+    const sent = await contactOf(joes, "sent@example.org");
+    const waiting = await contactOf(joes, "waiting@example.org");
+    for (const contact of [gone, sent, waiting]) await propose(contact, `f-${contact}`);
+    const goneId = await carriedOut(gone, `f-${gone}`, "done");
+    const sentId = await carriedOut(sent, `f-${sent}`, "done");
+    const waitingId = await requestOf(waiting);
+    await db.query("delete from public.customer_contacts where id = $1", [gone]);
+    expect(await summaryOf(goneId)).toBe("Ask g•••@example.org for a review on Google");
+    expect(await kept(sent)).toBe(true);
+
+    await migrate((file) => file >= SCHEDULED);
+    expect(await summaryOf(goneId)).toBe("Ask a customer for a review on Google");
+    expect(await dropSpent()).toBe(1);
+    expect(await kept(sent)).toBe(false);
+    expect(await summaryOf(sentId)).toBe("Ask a customer for a review on Google");
+    expect(await kept(waiting)).toBe(true);
+    expect(await summaryOf(waitingId)).toBe("Ask w•••@example.org for a review on Google");
+  });
+});
+
+describe("deleting customer contacts once they are no longer needed", () => {
+  beforeAll(() => databaseWith(() => true));
   afterAll(async () => {
     await db.close();
   });
@@ -302,6 +341,44 @@ describe("deleting customer contacts once they are no longer needed", () => {
     expect(await kept(held)).toBe(true);
   });
 
+  it("keeps a contact whose request still waits, however old the job or late the answer", async () => {
+    const org = await organizationOf("Patient Pizza Group");
+    const joes = await turnOn(await locationOf(org, "Joe's Pizza Patient"));
+    const contact = await contactOf(joes, "patient@example.org");
+    await propose(contact, "f-patient");
+    await db.query("update public.customer_contacts set job_day = $2::date where id = $1", [
+      contact,
+      await localDay(-30),
+    ]);
+    await db.query(
+      "update public.actions set lapses_at = now() - interval '1 minute' where contact_id = $1",
+      [contact],
+    );
+    await dropSpent();
+    expect(await kept(contact)).toBe(true);
+    // Lapsing it is what ends it, and takes the contact along.
+    await as("service_role", null, () => db.query("select public.lapse_actions()"));
+    expect(await kept(contact)).toBe(false);
+  });
+
+  it("turned off, leaves a request already being sent to its worker", async () => {
+    const org = await organizationOf("Busy Pizza Group");
+    const joes = await turnOn(await locationOf(org, "Joe's Pizza Busy"));
+    const contact = await contactOf(joes, "busy@example.org");
+    await propose(contact, "f-busy");
+    const id = await approved(contact);
+    await as("service_role", null, () => db.query("select public.claim_action($1)", [id]));
+    await as("authenticated", owner, () =>
+      db.query("select 1 from public.request_connection_removal($1)", [joes]),
+    );
+    const status = () => one("select status, lapse_reason from public.actions where id = $1", [id]);
+    expect(await status()).toEqual({ status: "approved", lapse_reason: null });
+    await as("service_role", null, () =>
+      db.query("select public.finish_action($1, 'done', null)", [id]),
+    );
+    expect(await status()).toEqual({ status: "done", lapse_reason: null });
+  });
+
   it("turned off, lapses the location's waiting requests and deletes every contact of it at once, and asks nobody twice when turned on again", async () => {
     const org = await organizationOf("Cary Pizza Group");
     const location = await locationOf(org, "Joe's Pizza Cary");
@@ -400,11 +477,19 @@ describe("deleting customer contacts once they are no longer needed", () => {
 
   it("after a restore ends every request not yet sent, and gives back what one took from the month", async () => {
     const org = await organizationOf("Restored Pizza Group");
-    const joes = await turnOn(await locationOf(org, "Joe's Pizza Restored"));
+    const location = await locationOf(org, "Joe's Pizza Restored");
+    const joes = await turnOn(location);
     const sent = await contactOf(joes, "sent@example.org");
     const between = await contactOf(joes, "between@example.org");
+    const under = await contactOf(joes, "under@example.org");
     await propose(sent, "f-restored-sent");
     await propose(between, "f-restored-between");
+    await propose(under, "f-restored-under");
+    const { id: other } = await one<{ id: string }>(
+      `insert into public.actions (location_id, kind, subject, basis, summary, written_by)
+       values ($1, 'sample', 'listing', 'hours', 'Fix the hours', 'rule') returning id`,
+      [location],
+    );
     const done = await carriedOut(sent, "f-restored-sent", "done");
     // Taken by a worker, which failed once and would have tried again.
     const id = await approved(between);
@@ -412,19 +497,29 @@ describe("deleting customer contacts once they are no longer needed", () => {
       await db.query("select public.claim_action($1)", [id]);
       await db.query("select public.finish_action($1, 'again', 'Not yet.')", [id]);
     });
+    // Another was under way when the backup was taken.
+    const carrying = await approved(under);
+    await as("service_role", null, () => db.query("select public.claim_action($1)", [carrying]));
     const used = () =>
       one<{ used: number }>(
         "select sum(used)::int as used from public.allowance_use where organization_id = $1 and kind = 'review_requests'",
         [org],
       ).then((row) => row.used);
-    expect(await used()).toBe(2);
+    expect(await used()).toBe(3);
     await db.query("select public.end_reviews_after_restore()");
     expect(await used()).toBe(1);
-    expect(
-      await rows("select status from public.actions where id = any($1) order by status", [
-        [done, id],
-      ]),
-    ).toEqual([{ status: "done" }, { status: "lapsed" }]);
+    const statusOf = (action: string) =>
+      one("select status from public.actions where id = $1", [action]);
+    expect(await statusOf(done)).toEqual({ status: "done" });
+    // Only review requests end.
+    expect(await statusOf(other)).toEqual({ status: "proposed" });
+    for (const ended of [id, carrying])
+      expect(
+        await one(
+          "select status, due_at, carrying_since, allowance_month from public.actions where id = $1",
+          [ended],
+        ),
+      ).toEqual({ status: "lapsed", due_at: null, carrying_since: null, allowance_month: null });
   });
 
   it("keeps a location's totals when the customers they count are deleted", async () => {

@@ -136,12 +136,13 @@ it("enforces ten minutes, five mistakes, three sends and the local midnight cuto
 });
 
 it("stores the address only to verify it, and forgets it with the fifth mistake", async () => {
-  const { ask, places, page } = await exercise();
+  const { ask, places, page, sent, advance } = await exercise();
   const form = await page();
   const deadline = form.indexOf("we delete it within 15 minutes of your last chance");
   expect(deadline).toBeGreaterThan(-1);
   expect(deadline).toBeLessThan(form.indexOf('name="address"'));
   expect(form).toContain("never later than midnight");
+  expect(form).toContain("we delete it when the request is sent, cancelled or expires");
 
   const { check, code } = await ask("purchase", "Jane@example.test");
   const prepared = places.filter((change) => change.step === "prepare");
@@ -154,6 +155,11 @@ it("stores the address only to verify it, and forgets it with the fifth mistake"
   expect(forgotten()).toEqual([{ step: "forget", receipt: prepared[0]?.receipt }]);
   await check(wrong);
   expect(forgotten()).toHaveLength(1);
+  // Nor does asking for a new code store it again.
+  advance(60_000);
+  await ask("purchase", "Jane@example.test");
+  expect(places.filter((change) => change.step === "prepare")).toHaveLength(1);
+  expect(sent).toHaveLength(1);
 });
 
 it("forgets the address when the code is right and no place is left", async () => {

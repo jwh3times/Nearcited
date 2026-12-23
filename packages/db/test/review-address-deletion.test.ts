@@ -298,6 +298,28 @@ describe("an address nobody has verified", () => {
     expect(await addresses()).toEqual([]);
   });
 
+  it("is refused without an error where it is not a made-up one, or is too long to be one", async () => {
+    const token = await invite(joes.location);
+    // The table would refuse these too, with an error that quotes the address to the log.
+    for (const address of ["jane@example.com", `${"a".repeat(250)}@example.test`])
+      expect(
+        await place(token, {
+          step: "prepare",
+          receipt: crypto.randomUUID(),
+          fingerprint: JANE,
+          address,
+        }),
+      ).toBe(false);
+    expect(await addresses()).toEqual([]);
+  });
+
+  it("is not deleted through another business's invitation", async () => {
+    const { receipt } = await asked(joes.location, "jane@example.test", JANE);
+    const other = await shopOf("Other group", "other");
+    expect(await place(await invite(other.location), { step: "forget", receipt })).toBe(false);
+    expect(await addresses()).toEqual(["jane@example.test"]);
+  });
+
   it("is deleted when the customer cancels or stops, before they verify it", async () => {
     const first = await asked(joes.location, "jane@example.test", JANE);
     await asked(joes.location, "sam@example.test", SAM);
@@ -370,6 +392,9 @@ describe("a verified address", () => {
     await db.exec("rollback to late");
     expect(await sweep()).toBe(1);
     expect(await addresses()).toEqual([]);
+    // The sweep got there first. The late handoff still ends the request, and does not leave it.
+    expect(await handoff(request.action, "accepted")).toBeNull();
+    expect(await outcomeOf(request)).toEqual({ status: "lapsed", lapse_reason: "expired" });
   });
 });
 
@@ -402,11 +427,17 @@ describe("a business whose review no longer stands", () => {
     async (_, end) => {
       const other = await shopOf("Other group", "other");
       const elsewhere = await verified(other.location, "elsewhere@example.test");
+      const approved = await verified(joes.location, "lee@example.test", "d".repeat(64));
+      await as("authenticated", owner, () =>
+        db.query("select public.approve_review_requests($1)", [joes.location]),
+      );
+      expect(await outcomeOf(approved)).toMatchObject({ status: "approved" });
       const waiting = await verified(joes.location);
       await asked(joes.location, "sam@example.test", SAM);
       await end();
       expect(await addresses()).toEqual(["elsewhere@example.test"]);
-      expect(await outcomeOf(waiting)).toEqual({ status: "lapsed", lapse_reason: "out_of_date" });
+      for (const ended of [approved, waiting])
+        expect(await outcomeOf(ended)).toEqual({ status: "lapsed", lapse_reason: "out_of_date" });
       expect(await outcomeOf(elsewhere)).toMatchObject({ status: "proposed" });
     },
   );
@@ -661,6 +692,14 @@ it("lets nobody but these functions reach a stored address", async () => {
         `${role} ${sql}`,
       ).rejects.toThrow(/permission denied/);
   }
+  for (const [role, user] of [
+    ["anon", null],
+    ["authenticated", owner],
+    ["authenticated", operator],
+  ] as const)
+    await expect(
+      as(role, user, () => rows("select public.drop_review_addresses()")),
+    ).rejects.toThrow(/permission denied/);
   // Neither an owner's history nor their download carries it.
   const seen = await as("authenticated", owner, () =>
     one<{ text: string }>(
