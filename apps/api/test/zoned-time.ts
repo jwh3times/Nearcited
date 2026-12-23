@@ -44,6 +44,22 @@ export function twelveMonthsBefore(instant: string): string {
   return moment.toISOString();
 }
 
+/** Mirrors privacy_deadline(): the same time of day, so many days or weekdays later. */
+export function sameTimeAfter(
+  instant: string,
+  days: number,
+  weekdaysOnly: boolean,
+  zone: string,
+): string {
+  const wall = new Date(wallClock(Date.parse(instant), zone)).toISOString();
+  let day = wall.slice(0, 10);
+  for (let left = days; left > 0; ) {
+    day = addDays(day, 1);
+    if (!weekdaysOnly || ![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) left--;
+  }
+  return atLocalTime(day, wall.slice(11, 16), zone);
+}
+
 /** The day and the time of day the clock in `zone` shows at `instant`. */
 function localParts(instant: string, zone: string): { day: string; time: string } {
   const shown = new Date(wallClock(Date.parse(instant), zone)).toISOString();

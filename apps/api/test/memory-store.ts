@@ -105,7 +105,10 @@ import {
   type UsageSource,
   type ZoneMatch,
 } from "../src/store/types";
+import { openPrivacyCase, type PrivacyCaseRow, privacyCases } from "./privacy-cases";
 import { atLocalTime, nextSameTime, twelveMonthsBefore } from "./zoned-time";
+
+export { openPrivacyCase };
 
 /**
  * An in-memory Store for tests. It mimics the one property of the real database the API relies
@@ -285,11 +288,12 @@ export interface MemoryDb {
     { verified: boolean; secret: string; customers: Map<string, string>; windowMs: number }
   >;
   reviewConsents: Map<string, { fingerprint: string; record: ReviewConsent }>;
-  /** The `privacy_requests` table. */
-  privacyRequests: (PrivacyRecord["filed"][number] & {
+  /** The `privacy_requests` table, each with its `privacy_cases` row. */
+  privacyRequests: (Omit<PrivacyRecord["filed"][number], "answer"> & {
     business: string;
     fingerprint: string;
     expires_at: string;
+    case?: PrivacyCaseRow;
   })[];
   reviewLinks: {
     actionId?: string;
@@ -829,6 +833,21 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       if (link) releaseReview(link, "cancel");
     }
   };
+  const privacy = privacyCases(db, {
+    now: nowIso,
+    withdraw: (receipt) => cancelChoices((c) => c === db.reviewChoices.get(receipt)),
+    stopped: ({ business, fingerprint }) =>
+      db.businessReviewStops.has(`${business}:${fingerprint}`) ||
+      db.optedOutAddresses.some(
+        (o) =>
+          o.fingerprint === fingerprint &&
+          db.locations.some(
+            (l) =>
+              l.organization_id === o.organization_id &&
+              db.businessReviews.get(l.id)?.businessKey === business,
+          ),
+      ),
+  });
   const reviewPool = (id: string, reservedFor?: string) => {
     const loc = db.locations.find((l) => l.id === id);
     const org = db.organizations.find((o) => o.id === loc?.organization_id);
@@ -1463,6 +1482,13 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           subject,
           received_at: nowIso(),
           expires_at: expires.toISOString(),
+          ...(kind !== "resubscribe" && {
+            case: openPrivacyCase(
+              kind,
+              nowIso(),
+              [...db.reviewChoices].flatMap(([receipt, c]) => (mine(c) ? [receipt] : [])),
+            ),
+          }),
         });
       };
       const filed = () =>
@@ -1491,6 +1517,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           db.optedOutAddresses = db.optedOutAddresses.filter((o) => !legacy(o));
           file("resubscribe");
         }
+      } else if (change?.step === "appeal") {
+        const row = filed().find((r) => r.id === change.request);
+        if (row) privacy.appeal(row);
       } else if (change) {
         const subject = change.step === "correction" ? change.subject : null;
         const recent = filed().some(
@@ -1536,13 +1565,27 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
             },
           ];
         }),
-        filed: filed().map(({ id, kind, subject, received_at }) => ({
-          id,
-          kind,
-          subject,
-          received_at,
+        filed: filed().map((row) => ({
+          id: row.id,
+          kind: row.kind,
+          subject: row.subject,
+          received_at: row.received_at,
+          answer: privacy.answer(row),
         })),
       };
+    },
+    async privacyCases() {
+      return isOperator ? privacy.list() : null;
+    },
+    async privacyStep(id, change) {
+      return isOperator ? privacy.step(id, change) : null;
+    },
+    async privacyHelp(organizationId) {
+      return ownsOrg(organizationId) ? privacy.help(organizationId) : null;
+    },
+    async privacyAttention() {
+      if (userId !== null) throw new Error("Worker only");
+      return privacy.attention();
     },
     async settleSampleReviews() {
       if (userId !== null) throw new Error("Worker only");
@@ -4165,6 +4208,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       for (const [token, { record }] of db.reviewConsents)
         if (Date.parse(record.expires_at) <= Date.parse(nowIso())) db.reviewConsents.delete(token);
       db.privacyRequests = db.privacyRequests.filter((r) => r.expires_at > nowIso());
+      privacy.forget();
       const now = Date.parse(nowIso());
       return forgetContacts((contact) => {
         const requests = db.actions.filter((action) => action.contact_id === contact.id);

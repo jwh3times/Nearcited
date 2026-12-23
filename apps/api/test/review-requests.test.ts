@@ -7,7 +7,7 @@ import {
   type TrackedQuery,
   TrackedQuerySchema,
 } from "@nearcited/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeAction } from "../src/actions";
 import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
@@ -1443,6 +1443,165 @@ describe("the privacy center", () => {
       code: code(),
     });
     expect(verified).toContain("couldn’t open your choices");
+  });
+
+  describe("answering what was filed", () => {
+    /** The operator's step on one request, which must go through. */
+    const work = async (id: string, change: Record<string, unknown>) => {
+      const response = await call(erin, "POST", `/operator/privacy-requests/${id}`, change);
+      const text = await response.text();
+      expect(response.status, text).toBe(200);
+      // Nothing the operator is sent says whose request it is.
+      expect(text).not.toMatch(/@|•|[a-f0-9]{64}/);
+      return JSON.parse(text) as { case: Record<string, unknown>; held: unknown };
+    };
+    const refused = async (id: string, change: Record<string, unknown>) => {
+      const response = await call(erin, "POST", `/operator/privacy-requests/${id}`, change);
+      expect(response.status).toBe(409);
+      return errorOf(response);
+    };
+    const acknowledge = { step: "acknowledge", jurisdiction: "US-NC", legal_due_on: null };
+    const done = { step: "close", outcome: "done", reason: null };
+    const fileAs = async (address: string, fields: Record<string, string>) => {
+      const { session } = await enter(address);
+      const html = await post({ session, ...fields });
+      return { html, session, id: db.privacyRequests.at(-1)?.id ?? "" };
+    };
+
+    it("tells the customer each step, what was deleted, what stays and how to appeal", async () => {
+      await waiting(JANE);
+      const { id, html } = await fileAs(JANE, { step: "deletion" });
+      expect(html).toContain("We’ll acknowledge it here by December 24, 2026.");
+      await work(id, acknowledge);
+      expect((await enter(JANE)).html).toContain("We aim to finish by December 29, 2026.");
+      expect(await work(id, { step: "look" })).toMatchObject({
+        held: { unsent: 1, addresses: 1, consents: 1 },
+      });
+      await work(id, { step: "carry_out" });
+      expect(db.reviewAddresses.size).toBe(0);
+      await work(id, done);
+
+      const answered = await enter(JANE);
+      expect(answered.html).toContain("Done on December 22, 2026.");
+      expect(answered.html).toContain("The record of your consent");
+      expect(answered.html).toContain("backups");
+      expect(answered.html).toContain("You can appeal until February 20, 2027.");
+      const appealed = await post({ step: "appeal", session: answered.session, request: id });
+      expect(appealed).toContain("Your appeal is recorded.");
+      expect(appealed).toContain("Appealed on December 22, 2026.");
+      expect(appealed).not.toContain("Done on");
+      // One appeal each: a second, once that is answered, records nothing.
+      for (const change of [acknowledge, { step: "look" }, { step: "carry_out" }, done])
+        await work(id, change);
+      const second = await post({ step: "appeal", session: answered.session, request: id });
+      expect(second).toContain("Nothing was changed.");
+      expect(second).not.toContain("Your appeal is recorded.");
+      expect(db.privacyRequests).toHaveLength(1);
+    });
+
+    it("shows the access answer to the mailbox it is about, and to nobody else", async () => {
+      await waiting(JANE);
+      const { id, session, html } = await fileAs(JANE, { step: "access" });
+      expect(html).not.toContain("at least 18");
+      for (const change of [acknowledge, { step: "look" }, done]) await work(id, change);
+      const answered = (await enter(JANE)).html;
+      expect(answered).toContain("You said you were at least 18 and lived in North Carolina.");
+      expect(answered).toContain("Wording of December 18, 2026.");
+      // The answer names everything held, not the consent alone.
+      expect(answered).toContain("The links in your recent review emails");
+      const sams = await enter(SAM);
+      expect(sams.html).not.toContain("at least 18");
+      expect(await post({ step: "appeal", session: sams.session, request: id })).toContain(
+        "Nothing was changed.",
+      );
+      expect(await post({ step: "stop", session })).toContain("Done on");
+    });
+
+    it("tells the customer when an answer is late", async () => {
+      const { id } = await fileAs(SAM, { step: "access" });
+      db.now = "2026-12-28T18:00:00.000Z";
+      const overdue = "We’re late. We should have acknowledged this by December 24, 2026.";
+      expect((await enter(SAM)).html).toContain(overdue);
+      await work(id, acknowledge);
+      db.now = "2027-01-06T18:00:00.000Z";
+      const { html } = await enter(SAM);
+      expect(html).toContain("We’re late. We aimed to finish by January 5, 2027.");
+      expect(html).not.toContain("We aim to finish");
+    });
+
+    it("gives the reason when a request is turned down", async () => {
+      const { id } = await fileAs(SAM, { step: "access" });
+      for (const change of [
+        acknowledge,
+        { step: "look" },
+        { step: "close", outcome: "declined", reason: "nothing_held" },
+      ])
+        await work(id, change);
+      expect((await enter(SAM)).html).toContain("We found nothing about you at this business.");
+    });
+
+    it("says why a step cannot be taken yet, and changes nothing", async () => {
+      await waiting(JANE);
+      const { id } = await fileAs(JANE, { step: "deletion" });
+      expect(await refused(id, { step: "look" })).toMatchObject({ code: "not_acknowledged" });
+      await work(id, acknowledge);
+      await work(id, { step: "look" });
+      expect(await refused(id, done)).toMatchObject({
+        code: "not_carried_out",
+        message: "Carry the request out before you close it.",
+      });
+      await work(id, { step: "ask", party: "merchant" });
+      await work(id, { step: "carry_out" });
+      expect(await refused(id, done)).toMatchObject({ code: "waiting_on_help" });
+      expect(
+        (await call(erin, "POST", `/operator/privacy-requests/${id}`, { step: "x" })).status,
+      ).toBe(422);
+      const note = { ...done, note: "jane@example.test" };
+      expect((await call(erin, "POST", `/operator/privacy-requests/${id}`, note)).status).toBe(422);
+      const free = { ...acknowledge, jurisdiction: "12 Main Street" };
+      expect((await call(erin, "POST", `/operator/privacy-requests/${id}`, free)).status).toBe(422);
+    });
+
+    it("answers the operator alone, and shows an owner only what needs their help", async () => {
+      await waiting(JANE);
+      const { id } = await fileAs(JANE, { step: "correction", subject: "visit" });
+      const listed = await call(erin, "GET", "/operator/privacy-requests");
+      expect(listed.status).toBe(200);
+      expect(await listed.json()).toMatchObject({
+        cases: [{ id, business: "Joe's Pizza", kind: "correction", overdue: false }],
+      });
+      for (const user of [alice, bob, carol]) {
+        expect((await call(user, "GET", "/operator/privacy-requests")).status).toBe(404);
+        const path = `/operator/privacy-requests/${id}`;
+        expect((await call(user, "POST", path, acknowledge)).status).toBe(404);
+      }
+      const missing = `/operator/privacy-requests/${crypto.randomUUID()}`;
+      expect((await call(erin, "POST", missing, acknowledge)).status).toBe(404);
+
+      const help = `/organizations/${shop.location.organization_id}/privacy-help`;
+      expect(await (await call(alice, "GET", help)).json()).toEqual({ requests: [] });
+      await work(id, acknowledge);
+      await work(id, { step: "ask", party: "merchant" });
+      const needed = await (await call(alice, "GET", help)).text();
+      expect(JSON.parse(needed)).toMatchObject({
+        requests: [{ id, business: "Joe's Pizza", subject: "visit", days: ["2026-12-22"] }],
+      });
+      expect(needed).not.toMatch(/@|•|[a-f0-9]{64}/);
+      for (const user of [bob, carol, erin])
+        expect((await call(user, "GET", help)).status).toBe(404);
+      await work(id, { step: "confirm", party: "merchant" });
+      expect(await (await call(alice, "GET", help)).json()).toEqual({ requests: [] });
+    });
+
+    it("reports a suspected breach in the log at once, by its reference alone", async () => {
+      const { id } = await fileAs(JANE, { step: "access" });
+      const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+      await work(id, { step: "breach" });
+      expect(reported.mock.calls).toEqual([[`Suspected breach on privacy request ${id}`]]);
+      expect(await refused(id, { step: "breach" })).toMatchObject({ code: "breach_open" });
+      expect(reported).toHaveBeenCalledTimes(1);
+      reported.mockRestore();
+    });
   });
 
   it("collects no address where the exercise is not installed, or on live data", async () => {

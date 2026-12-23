@@ -60,9 +60,14 @@ import type {
   PlatformRole,
   PriceChange,
   PriceChangeNotice,
+  PrivacyAttention,
+  PrivacyCase,
   PrivacyChange,
+  PrivacyHelp,
   PrivacyPlace,
   PrivacyRecord,
+  PrivacyStep,
+  PrivacyStepped,
   PromptPage,
   ProviderUsage,
   ReceiptDrop,
@@ -598,6 +603,20 @@ export interface Store {
     place: PrivacyPlace,
     change?: PrivacyChange,
   ): Promise<PrivacyRecord | null>;
+  /**
+   * The privacy requests to work, the most urgent first, and those closed within the time an
+   * appeal may be made. None says whose it is. Null for anyone but the operator.
+   */
+  privacyCases(): Promise<PrivacyCase[] | null>;
+  /**
+   * Takes one step on a privacy request, recorded with who took it, or says why it cannot be
+   * taken yet. Null for anyone but the operator, and for a request that is not there.
+   */
+  privacyStep(id: string, change: PrivacyStep): Promise<PrivacyStepped | null>;
+  /** What privacy requests need the owner's help with. Null for anyone but the owner. */
+  privacyHelp(organizationId: string): Promise<PrivacyHelp | null>;
+  /** How many privacy requests are late or a suspected breach. Worker only. */
+  privacyAttention(): Promise<PrivacyAttention>;
   /** Members see only status. Only an operator may submit a decision for this revision. */
   businessReview(locationId: string, decision?: BusinessDecision): Promise<BusinessReview | null>;
   /**

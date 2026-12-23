@@ -261,8 +261,14 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   before a code from the mailbox, a page that tells whether a mailbox or business is on file
   before then, another mailbox's or another business's record shown or changed, a way past the
   limits on codes, an address or fingerprint shown, kept or logged, and a resubscription that
-  lifts anything but the one business's opt-out. Also report calling `privacy_center()` as anyone
-  but the worker, or direct API access to `privacy_requests`.
+  lifts anything but the one business's opt-out. Also report calling `privacy_center()`,
+  `privacy_record()` or `privacy_attention()` as anyone but the worker, or direct API access to
+  `privacy_requests`, `privacy_cases` or `privacy_case_help`.
+- Working a privacy request. Report reading or stepping one as anyone but the operator, an address
+  or fingerprint in what the operator or an owner is sent or in `operator_actions`, an owner shown a
+  request that does not need their help or one about another business, a request closed as done
+  while the address or an unsent request is still held, and an answer or appeal reachable from any
+  mailbox but the one that filed the request.
 - "How did you find us?" on the way to the review form. `/r/:token` needs no sign-in, so the link's
   signature is its only guard. Each of these is a report: forging a link, or getting the route to
   send a customer anywhere but the review form a link the deployment signed carries; a link that

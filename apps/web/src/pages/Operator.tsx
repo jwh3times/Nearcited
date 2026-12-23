@@ -13,6 +13,7 @@ import { ErrorNote } from "../components/ErrorNote";
 import { Labelled } from "../components/Labelled";
 import { NewAudit } from "../components/NewAudit";
 import { OperatorPlans } from "../components/OperatorPlans";
+import { PrivacyRequests } from "../components/PrivacyRequests";
 import { Spend } from "../components/Spend";
 import { api } from "../lib/api";
 import { formatDate, listOf } from "../lib/format";
@@ -49,8 +50,8 @@ const SCAN_TONES = {
 
 /**
  * The operator's first screen: what is wrong now, how much is going on, and every organization.
- * Everything on it is read, and nothing here changes a customer's account. The one thing made here
- * is an audit, which belongs to no customer.
+ * Nothing here changes a customer's account but a privacy request, worked one recorded step at a
+ * time. The one thing made here is an audit, which belongs to no customer.
  */
 export function Operator() {
   const overview = useQuery({
@@ -90,6 +91,8 @@ export function Operator() {
               </ul>
             )}
           </section>
+
+          <PrivacyRequests />
 
           <section aria-label="Totals">
             <dl className="op-tiles">
