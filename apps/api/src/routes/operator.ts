@@ -100,6 +100,7 @@ operatorRoutes.post("/operator/privacy-requests/:requestId", async (c) => {
   if (!result) throw notFound("Privacy request");
   if (result.refused) throw new ApiError(409, result.refused, PRIVACY_REFUSED[result.refused]);
   // Logged at once, not at the next sweep. The reference alone, which names nobody.
+  // The one log line that names a request: the operator needs to find it at once.
   if (change.step === "breach") console.error(`Suspected breach on privacy request ${id}`);
   return c.json(result);
 });

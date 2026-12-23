@@ -406,6 +406,8 @@ export const SampleInvitationSchema = z.object({
   wording: z.literal(REVIEW_EMAIL_VERSION),
 });
 export type SampleInvitation = z.infer<typeof SampleInvitationSchema>;
+/** What a customer can say is wrong. A choice, so nobody types personal details here. */
+export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
 /** Worker-only, scoped to a single supplied invitation and mailbox. */
 export const ReviewConsentSchema = z.strictObject({
   invitation: Id,
@@ -434,7 +436,7 @@ export const ReviewConsentSchema = z.strictObject({
   ]),
   expires_at: z.iso.datetime({ offset: true }),
   /** What the customer had corrected. Absent from a record nobody disputed. */
-  correction: z.enum(["visit", "declarations", "choice"]).optional(),
+  corrections: z.array(z.enum(CORRECTION_SUBJECTS)).optional(),
 });
 export type ReviewConsent = z.infer<typeof ReviewConsentSchema>;
 const SampleOfferSchema = z.object({
@@ -469,8 +471,6 @@ export const PrivacyPlaceSchema = z.union([
   z.strictObject({ website: z.string().min(1).max(253) }),
 ]);
 export type PrivacyPlace = z.infer<typeof PrivacyPlaceSchema>;
-/** What a customer can say is wrong. A choice, so nobody types personal details here. */
-export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
 /** The wording a customer confirms to lift an opt-out. A new wording takes a new version. */
 export const RESUBSCRIBE_VERSION = "2026-12-22";
 export const PrivacyChangeSchema = z.discriminatedUnion("step", [
@@ -478,13 +478,25 @@ export const PrivacyChangeSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.literal("stop") }),
   z.strictObject({ step: z.literal("resubscribe"), version: z.literal(RESUBSCRIBE_VERSION) }),
   z.strictObject({ step: z.literal("access") }),
-  z.strictObject({ step: z.literal("correction"), subject: z.enum(CORRECTION_SUBJECTS) }),
+  z.strictObject({
+    step: z.literal("correction"),
+    subject: z.enum(CORRECTION_SUBJECTS),
+    /** The one review request it is about. Left out, it is about every one. */
+    receipt: Id.optional(),
+  }),
   z.strictObject({ step: z.literal("deletion") }),
   z.strictObject({ step: z.literal("appeal"), request: Id }),
 ]);
 export type PrivacyChange = z.infer<typeof PrivacyChangeSchema>;
-/** What a finished deletion leaves behind, each for a purpose of its own. */
-export const PRIVACY_KEPT = ["evidence", "repeat", "stop", "links", "marketing"] as const;
+/** What is still held once a request is answered, each for a purpose of its own. */
+export const PRIVACY_KEPT = [
+  "address",
+  "evidence",
+  "repeat",
+  "stop",
+  "links",
+  "marketing",
+] as const;
 /** Why a request is turned down. A choice, so no answer carries words nobody checked. */
 export const PRIVACY_REASONS = ["nothing_held", "accurate"] as const;
 /** Where one request stands, as the customer who filed it reads it. */
@@ -499,6 +511,8 @@ export const PrivacyAnswerSchema = z.strictObject({
   appealed_at: Instant.nullable(),
   /** Null once it cannot be appealed. */
   appeal_until: Instant.nullable(),
+  /** The last moment `consents` is shown. Null for any other kind of request. */
+  consents_until: Instant.nullable(),
   /** The answer to an access request, once it is released. */
   consents: z
     .array(
@@ -510,8 +524,12 @@ export const PrivacyAnswerSchema = z.strictObject({
         nc_resident: z.boolean(),
         withdrawn_at: Instant.nullable(),
         outcome: ReviewConsentSchema.shape.outcome,
-        correction: z.enum(CORRECTION_SUBJECTS).nullable(),
+        corrections: z.array(z.enum(CORRECTION_SUBJECTS)),
         expires_at: Instant,
+        /** Null where nobody verified runs that location now. */
+        location: z.string().nullable(),
+        transaction_id: Id,
+        sent_at: Instant.nullable(),
       }),
     )
     .nullable(),
@@ -564,6 +582,7 @@ export const PrivacyFormSchema = z.discriminatedUnion("step", [
     step: z.literal("correction"),
     session: Id,
     subject: z.enum(CORRECTION_SUBJECTS),
+    receipt: Id.or(z.literal("").transform(() => undefined)).optional(),
   }),
   z.strictObject({ step: z.literal("deletion"), session: Id }),
   z.strictObject({ step: z.literal("appeal"), session: Id, request: Id }),
@@ -580,6 +599,8 @@ export const PrivacyCaseSchema = z.strictObject({
   received_at: Instant,
   ack_due_at: Instant,
   acknowledged_at: Instant.nullable(),
+  /** Where the customer said they live when they gave a consent this is about. */
+  declared: z.string().nullable(),
   jurisdiction: z.string().nullable(),
   complex: z.boolean(),
   legal_due_on: z.iso.date().nullable(),

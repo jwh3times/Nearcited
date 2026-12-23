@@ -2931,8 +2931,10 @@ it is recorded, so a simultaneous resubscription cannot undo one already acknowl
 
 `privacy_requests` records each request filed and each opt-out lifted, for three years, a term
 proposed and pending counsel. It holds a business key, the fingerprint, the kind, a correction
-subject from a fixed list, the wording's version and dates, and belongs to no account. Asking for
-the same thing twice in a day files it once.
+subject from a fixed list, the wording's version and dates, and belongs to no account. A
+correction can be about one of the mailbox's review requests (`about`, its receipt) or all of them.
+Asking for the same thing twice in a day files it once, unless the first is already answered or the
+mailbox has made a review request since.
 
 A trigger opens a `privacy_cases` row for each request but a resubscription, with the deadlines
 [ADR 0037](adr/0037-consent-evidence-outlives-the-customer-contact.md) sets: two business days to
@@ -2940,7 +2942,11 @@ acknowledge, then seven calendar days for a deletion, fourteen for access or a c
 for a complex request, or an earlier legal deadline. They are kept on the clock in
 `America/New_York`, and a public holiday counts as a business day, which only makes a deadline
 earlier. A deadline that has passed cannot be moved later. The row also keeps the receipts the
-mailbox had when it asked, so a request made afterwards is left alone.
+mailbox had when it asked, so a request made afterwards is left alone, and the consent records found
+for them (`trace_privacy_case()`). A receipt leads to its consent record until it expires, about a
+month on. A sent request's record is also matched for twelve months, by the key its repeat check is
+made of. The database traces them at filing, so a slow answer loses nothing, and again at each
+later step that relies on them. An older record leads back to no mailbox.
 
 The operator works a request from the operator page (`operator_privacy_cases()`,
 `operator_privacy_step()`). The steps are to acknowledge it with a jurisdiction, set its deadline,
@@ -2948,15 +2954,18 @@ record asking the business's owner or a processor for help and their answer, loo
 carry it out and close it. Each is recorded in `operator_actions` as `privacy_request`, and one that
 does not fit answers why and changes nothing. Carrying out a deletion or a correction withdraws what
 is still unsent and deletes the typed address. A correction also marks the consent record
-(`review_consents.correction`), which keeps what it first recorded. Closing looks again inside the
+(`review_consents.corrections`), which keeps what it first recorded, and one with no consent record
+behind it can only be declined because nothing is held. Closing looks again inside the
 database (`privacy_held()`) and refuses while an answer is contradicted, help is outstanding or a
-suspected breach is open. A deletion records what it left and why: consent evidence, the
-twelve-month repeat check, an opt-out, working email links and a marketing stop. A bounce, a
-complaint or a legacy repeat check reaches past the business, so the lookup leaves it out.
+suspected breach is open. An access answer or a deletion records what is still held and why: an
+address waiting to be used, consent evidence, the twelve-month repeat check, an opt-out, working
+email links and a marketing stop. A bounce, a complaint or a legacy repeat check reaches past the
+business, so the lookup leaves it out. The page tells every customer so in the same words, along
+with the records that can no longer be traced.
 
 The customer reads all of it on the privacy center and nowhere else
 ([ADR 0041](adr/0041-a-privacy-request-is-answered-where-it-was-filed.md)). An access answer shows the
-mailbox its own consent records. For 60 days after an answer they can appeal it once, which starts
+mailbox its own consent records for 60 days and gives the day that ends. For 60 days after an answer they can appeal it once, which starts
 the request again with thirty days to finish. After that the sweep clears which receipts and
 invitations it was about. `privacy_help()` tells an owner of a request only while the operator is
 waiting on them, on their locations' pages. A suspected breach goes to the top of the list, is

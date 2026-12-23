@@ -135,7 +135,7 @@ export default {
     if (controller.cron === SWEEP_ONLY_CRON && minute % SWEEP_MINUTES !== 0) return;
     const spent = await store.dropSpentContacts();
     if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
-    // Said again at every sweep until each is dealt with. Counts alone: a log names no request.
+    // Said again at every sweep until each is dealt with. Counts alone, with no reference.
     const late = await store.privacyAttention();
     if (late.breaches + late.unacknowledged + late.overdue > 0)
       console.warn(

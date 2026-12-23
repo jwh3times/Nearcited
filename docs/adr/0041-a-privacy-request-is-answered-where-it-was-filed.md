@@ -21,7 +21,9 @@ The database looks again as it closes a request, and refuses an answer its own r
 
 The operator reads and works requests through functions that answer only the operator and record
 each step in `operator_actions`, as in
-[0005](0005-the-operator-changes-limits-through-one-function.md). An owner is told only when the
+[0005](0005-the-operator-changes-limits-through-one-function.md). That record gives each further
+action a function of its own. Here one function takes every step, because the steps share a lock, an
+order and the checks between them, and it still changes only what the step names. An owner is told only when the
 operator records needing their help, and is given the business, a reference and, for a disputed
 visit, its day.
 
@@ -35,5 +37,9 @@ Two terms are ours and wait on counsel with the targets in 0037: a customer may 
 - A request sent to the privacy contact by email is not tracked here.
 - Which records a request was about is kept with it until no appeal can be made, because an
   invitation cannot be traced to a mailbox once its link has expired.
+- An answer cannot cover everything. A consent record leads back to a mailbox only while its links
+  work, or for twelve months after its review request was sent. A bounce, a spam report and a
+  legacy repeat check may come from another business. The page says both to everyone in the same
+  words, since saying them only where they applied would reveal what they protect.
 - A restore loses requests filed and steps taken after the backup. A request the backup holds
   keeps its first deadlines, so its delay shows.

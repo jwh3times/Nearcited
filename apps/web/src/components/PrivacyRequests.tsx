@@ -3,19 +3,18 @@ import {
   PRIVACY_PARTIES,
   type PrivacyCase,
   type PrivacyHeld,
-  type PrivacyHelp,
   type PrivacyStep,
 } from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../lib/api";
 import type { Ask } from "../lib/dialog";
-import { formatDate, listOf } from "../lib/format";
+import { count, formatDate } from "../lib/format";
+import { PRIVACY_EMAIL } from "../lib/legal";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
 
-const PRIVACY_EMAIL = "privacy@nearcited.com";
 const KINDS: Record<PrivacyCase["kind"], string> = {
   access: "See what is held",
   correction: "Correct a record",
@@ -41,10 +40,6 @@ type Answer = keyof typeof ANSWERS;
 
 const CASES = ["operator-privacy-requests"];
 const breached = (item: PrivacyCase) => !!item.breach_at && !item.breach_assessed_at;
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** A calendar day, which no time zone moves. */
-const calendarDay = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 function standing(item: PrivacyCase): string {
   if (item.closed_at) return item.outcome === "done" ? "Closed: done" : "Closed: declined";
@@ -139,7 +134,7 @@ function Request({ item }: { item: PrivacyCase }) {
           (item.acknowledged_at ? (
             <Work item={item} busy={step.isPending} take={take} ask={setAsking} />
           ) : (
-            <Acknowledge busy={step.isPending} take={take} />
+            <Acknowledge declared={item.declared} busy={step.isPending} take={take} />
           ))}
         <Breach item={item} busy={step.isPending} take={take} ask={setAsking} />
       </div>
@@ -176,7 +171,7 @@ function Held({ held }: { held: PrivacyHeld }) {
       <p>What is held now:</p>
       <ul>
         <li>{count(held.unsent, "unsent request")}</li>
-        <li>{count(held.addresses, "address", "addresses")}</li>
+        <li>{count(held.addresses, "email address", "email addresses")}</li>
         <li>{count(held.consents, "consent record")}</li>
         <li>{count(held.links, "working email link")}</li>
         {held.repeat && <li>That a request was sent</li>}
@@ -212,7 +207,7 @@ function submitted(event: FormEvent<HTMLFormElement>): FormData {
   return new FormData(event.currentTarget);
 }
 
-function Acknowledge({ busy, take }: StepProps) {
+function Acknowledge({ declared, busy, take }: StepProps & Pick<PrivacyCase, "declared">) {
   const [wrong, setWrong] = useState(false);
   return (
     <form
@@ -237,7 +232,12 @@ function Acknowledge({ busy, take }: StepProps) {
           name="jurisdiction"
           required
           maxLength={7}
-          hint="A code such as US-NC, or unknown."
+          defaultValue={declared ?? ""}
+          hint={
+            declared
+              ? "The customer said this when they agreed to a review email."
+              : "A code such as US-NC, or unknown."
+          }
           {...(wrong && { error: "Use a code such as US-NC, or unknown." })}
         />
         <LegalDeadline />
@@ -417,40 +417,4 @@ function Breach({ item, busy, take, ask }: AskingProps): ReactNode {
       </button>
     </form>
   );
-}
-
-const NEEDS: Record<PrivacyHelp[number]["kind"], string> = {
-  access: "A customer asked to see what we hold about them.",
-  correction: "A customer says a record of ours is wrong.",
-  deletion: "A customer asked us to delete what we hold about them.",
-};
-
-/** Shown to an owner only while a privacy request waits on them. It names no customer. */
-export function PrivacyHelpNotice({ organizationId }: { organizationId: string }) {
-  // Only an owner is told, and only an owner's account carries its billing.
-  const account = useQuery({
-    queryKey: ["account", organizationId],
-    queryFn: () => api.organizationAccount(organizationId),
-  });
-  const { data } = useQuery({
-    queryKey: ["privacy-help", organizationId],
-    queryFn: () => api.privacyHelp(organizationId),
-    enabled: account.data?.billing != null,
-    refetchInterval: 60_000,
-  });
-  return data?.requests.map((request) => (
-    <section key={request.id} className="card set-card" aria-label="Privacy request">
-      <h2 className="set-title">We need your help with a privacy request</h2>
-      <p>
-        {request.subject === "visit" && request.days.length > 0
-          ? `A customer says they weren’t the person who visited ${request.business ?? "your business"} on ${listOf(request.days.map(calendarDay))}. Check who you gave a review link to that day.`
-          : `${NEEDS[request.kind]} It concerns ${request.business ?? "your business"}.`}
-      </p>
-      <p>
-        Write to <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a> by{" "}
-        {formatDate(request.due_at)} with the reference {request.id}. Don’t send customer details,
-        and don’t contact the customer about it.
-      </p>
-    </section>
-  ));
 }

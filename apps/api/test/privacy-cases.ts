@@ -23,7 +23,7 @@ type Kind = PrivacyCase["kind"];
 export interface PrivacyCaseRow
   extends Omit<
     PrivacyCase,
-    "id" | "business" | "kind" | "subject" | "received_at" | "overdue" | "help"
+    "id" | "business" | "kind" | "subject" | "received_at" | "overdue" | "help" | "declared"
   > {
   receipts: string[];
   invitations: string[];
@@ -65,7 +65,13 @@ export function openPrivacyCase(kind: Kind, at: string, receipts: string[]): Pri
 
 const appealUntil = (closed: string | null) =>
   closed && new Date(Date.parse(closed) + 60 * 86400000).toISOString();
-const breached = (c: PrivacyCaseRow) => !!c.breach_at && !c.breach_assessed_at;
+type Timed = Pick<
+  PrivacyCase,
+  "breach_at" | "breach_assessed_at" | "acknowledged_at" | "ack_due_at" | "due_at"
+>;
+const breached = (c: Timed) => !!c.breach_at && !c.breach_assessed_at;
+const nextDue = (c: Timed) =>
+  !c.acknowledged_at && c.ack_due_at < c.due_at ? c.ack_due_at : c.due_at;
 
 type Row = MemoryDb["privacyRequests"][number];
 interface Context {
@@ -102,6 +108,26 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
     });
   const evidence = (item: PrivacyCaseRow) =>
     item.invitations.flatMap((token) => db.reviewConsents.get(token) ?? []);
+  /** Finds the consents a case is about and keeps them with it. */
+  const trace = (row: Row) => {
+    const item = row.case;
+    if (!item) return;
+    const verified = item.receipts.flatMap((receipt) => {
+      const link = linkOf(receipt);
+      return link?.reservation?.receipt === receipt ? [link.token] : [];
+    });
+    const sent = db.reviewLinks.flatMap(({ token, handoff }) => {
+      const at = db.reviewConsents.get(token)?.record.consent_at;
+      return !row.about &&
+        handoff?.business === row.business &&
+        handoff.fingerprint === row.fingerprint &&
+        at &&
+        at <= row.received_at
+        ? [token]
+        : [];
+    });
+    item.invitations = [...new Set([...item.invitations, ...verified, ...sent])];
+  };
   const held = (row: Row, item: PrivacyCaseRow): PrivacyHeld => ({
     unsent: unsent(item).length,
     addresses: item.receipts.filter((r) => db.reviewAddresses.has(r)).length,
@@ -118,15 +144,14 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
     if (!found) return null;
     const { row, kind, item } = found;
     const { receipts: _r, invitations: _i, round_at: _a, ...shown } = item;
-    const next =
-      !item.acknowledged_at && item.ack_due_at < item.due_at ? item.ack_due_at : item.due_at;
     return {
       id,
       business: shops(row.business)[0]?.name ?? null,
       kind,
       subject: row.subject,
       received_at: row.received_at,
-      overdue: !item.closed_at && next <= now(),
+      overdue: !item.closed_at && nextDue(item) <= now(),
+      declared: evidence(item).some(({ record }) => record.nc_resident) ? "US-NC" : null,
       ...shown,
       help: [...item.help].sort((a, b) => a.party.localeCompare(b.party)),
     };
@@ -175,40 +200,42 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
       return result;
     }
     if (change.step === "look") {
-      const verified = item.receipts.flatMap((receipt) => {
-        const link = linkOf(receipt);
-        return link?.reservation?.receipt === receipt ? [link.token] : [];
-      });
-      item.invitations = [...new Set([...item.invitations, ...verified])];
+      trace(row);
       item.looked_at = now();
       return { ...result, held: held(row, item) };
     }
     if (!item.looked_at) return refuse("not_looked");
     if (change.step === "carry_out") {
       if (kind === "access") return refuse("nothing_to_do");
+      trace(row);
       for (const receipt of unsent(item)) withdraw(receipt);
       for (const receipt of item.receipts) db.reviewAddresses.delete(receipt);
       if (kind === "correction" && row.subject)
-        for (const entry of evidence(item)) entry.record.correction = row.subject;
+        for (const { record } of evidence(item))
+          record.corrections = [...new Set([...(record.corrections ?? []), row.subject])];
       item.carried_out_at = now();
       return { ...result, held: held(row, item) };
     }
     if (change.step !== "close") throw new Error("invalid step");
     if (change.reason === "accurate" && kind !== "correction") throw new Error("invalid outcome");
+    trace(row);
     const left = held(row, item);
     const why = ((): PrivacyStepped["refused"] => {
       if (breached(item)) return "breach_open";
       if (item.help.some((h) => !h.confirmed_at)) return "waiting_on_help";
-      if (change.reason === "nothing_held") return nothing(left) ? null : "still_held";
+      const none = kind === "correction" ? !left.consents : nothing(left);
+      if (change.reason === "nothing_held") return none ? null : "still_held";
+      if (kind === "correction" && none) return "nothing_held";
       if (change.outcome !== "done" || kind === "access") return null;
       if (!item.carried_out_at) return "not_carried_out";
-      if (kind === "correction" && !item.receipts.length) return "nothing_held";
+      const { subject } = row;
       const uncorrected =
-        kind === "correction" && evidence(item).some((e) => e.record.correction !== row.subject);
+        subject && evidence(item).some((e) => !e.record.corrections?.includes(subject));
       return left.unsent || left.addresses || uncorrected ? "still_held" : null;
     })();
     if (why) return { held: left, refused: why };
     const kept: Record<(typeof PRIVACY_KEPT)[number], unknown> = {
+      address: left.addresses,
       evidence: left.consents,
       repeat: left.repeat,
       stop: left.opted_out,
@@ -228,6 +255,13 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
   }
 
   return {
+    trace,
+    /** Whether an open request already asks for this, so that filing it again adds nothing. */
+    asked(row: Row, about: string | undefined, receipts: string[]) {
+      const { case: item } = row;
+      if (!item || item.closed_at || row.about !== about) return false;
+      return !!about || receipts.every((receipt) => item.receipts.includes(receipt));
+    },
     step(id: string, change: PrivacyStep): PrivacyStepped | null {
       const found = find(id);
       if (!found) return null;
@@ -236,19 +270,10 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
       return item && { case: item, ...result };
     },
     list(): PrivacyCase[] {
-      const rank = (c: PrivacyCase) => [
-        c.closed_at ? 1 : 0,
-        c.breach_at && !c.breach_assessed_at ? 0 : 1,
-        !c.acknowledged_at && c.ack_due_at < c.due_at ? c.ack_due_at : c.due_at,
-      ];
+      const rank = (c: PrivacyCase) => [c.closed_at ? 1 : 0, breached(c) ? 0 : 1, nextDue(c)];
       return db.privacyRequests
         .flatMap(({ id }) => view(id) ?? [])
-        .filter(
-          (c) =>
-            !c.closed_at ||
-            now() < (appealUntil(c.closed_at) ?? "") ||
-            (c.breach_at && !c.breach_assessed_at),
-        )
+        .filter((c) => !c.closed_at || now() < (appealUntil(c.closed_at) ?? "") || breached(c))
         .sort((a, b) => (rank(a).join("|") < rank(b).join("|") ? -1 : 1));
     },
     help(organizationId: string): PrivacyHelp {
@@ -259,8 +284,8 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
         const { row, kind, item } = found;
         const mine = shops(row.business).filter((l) => l.organization_id === organizationId);
         if (!mine.length) return [];
-        const days = item.receipts.flatMap((receipt) => {
-          const link = linkOf(receipt);
+        const days = item.invitations.flatMap((token) => {
+          const link = db.reviewLinks.find((l) => l.token === token);
           const ours = db.locations.some(
             (l) => l.id === link?.locationId && l.organization_id === organizationId,
           );
@@ -284,6 +309,7 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
       if (!item) return null;
       const until = appealUntil(item.closed_at);
       const open = until !== null && now() < until;
+      const released = row.kind === "access" && item.outcome === "done" && open;
       return {
         state: item.closed_at ? "closed" : item.acknowledged_at ? "acknowledged" : "received",
         ack_due_at: item.ack_due_at,
@@ -294,20 +320,24 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
         kept: item.kept,
         appealed_at: item.appealed_at,
         appeal_until: open && !item.appealed_at ? until : null,
-        consents:
-          row.kind === "access" && item.outcome === "done" && open
-            ? evidence(item).map(({ record }) => ({
-                consent_at: record.consent_at,
-                verified_at: record.verified_at,
-                consent_version: record.consent_version,
-                adult: record.adult,
-                nc_resident: record.nc_resident,
-                withdrawn_at: record.withdrawn_at,
-                outcome: record.outcome,
-                correction: record.correction ?? null,
-                expires_at: record.expires_at,
-              }))
-            : null,
+        consents_until: released ? until : null,
+        consents: released
+          ? evidence(item).map(({ record }) => ({
+              consent_at: record.consent_at,
+              verified_at: record.verified_at,
+              consent_version: record.consent_version,
+              adult: record.adult,
+              nc_resident: record.nc_resident,
+              withdrawn_at: record.withdrawn_at,
+              outcome: record.outcome,
+              corrections: record.corrections ?? [],
+              expires_at: record.expires_at,
+              location: shops(row.business).find((l) => l.id === record.location_id)?.name ?? null,
+              transaction_id: record.transaction_id,
+              sent_at:
+                db.reviewLinks.find((l) => l.token === record.invitation)?.handoff?.at ?? null,
+            }))
+          : null,
       };
     },
     appeal(row: Row) {

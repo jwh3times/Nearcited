@@ -1509,12 +1509,53 @@ describe("the privacy center", () => {
       expect(answered).toContain("Wording of December 18, 2026.");
       // The answer names everything held, not the consent alone.
       expect(answered).toContain("The links in your recent review emails");
+      // The address itself is still held, waiting for the send, and the answer says so.
+      expect(answered).toContain("Your email address, until the review request");
+      expect(answered).not.toContain("Here, we know you only by a code");
+      expect(answered).toContain("Joe&#39;s Pizza. You asked for a review email on");
+      expect(answered).toContain("You can read these records here until February 20, 2027.");
+      expect(answered).toContain("Some records can’t be part of this answer.");
+      expect(answered).not.toContain("Sent on");
       const sams = await enter(SAM);
       expect(sams.html).not.toContain("at least 18");
       expect(await post({ step: "appeal", session: sams.session, request: id })).toContain(
         "Nothing was changed.",
       );
       expect(await post({ step: "stop", session })).toContain("Done on");
+    });
+
+    it("corrects the one request the customer picks", async () => {
+      const [first, second] = [await waiting(JANE), await waiting(JANE)];
+      const { html } = await enter(JANE);
+      expect(html).toContain("Which request?");
+      const correction = { step: "correction", subject: "visit", receipt: first.receipt };
+      const { id, session } = await fileAs(JANE, correction);
+      for (const change of [acknowledge, { step: "look" }, { step: "carry_out" }, done])
+        await work(id, change);
+      const marked = ({ receipt }: { receipt: string }) =>
+        db.reviewConsents.get(db.reviewChoices.get(receipt)?.token ?? "")?.record;
+      expect(marked(first)).toMatchObject({ corrections: ["visit"], outcome: "cancel" });
+      expect(marked(second)).toMatchObject({ outcome: "sample_unsent" });
+      expect(marked(second)).not.toHaveProperty("corrections");
+
+      // Left on "all of them", the form sends an empty choice.
+      expect(await post({ ...correction, session, receipt: "" })).toContain(
+        "Your request is recorded.",
+      );
+      expect(db.privacyRequests).toHaveLength(2);
+      const other = { ...correction, session, receipt: crypto.randomUUID() };
+      expect(await post(other)).toContain("Nothing was recorded.");
+      expect(db.privacyRequests).toHaveLength(2);
+    });
+
+    it("stops showing the records after sixty days, and says so", async () => {
+      await waiting(JANE);
+      const { id } = await fileAs(JANE, { step: "access" });
+      for (const change of [acknowledge, { step: "look" }, done]) await work(id, change);
+      db.now = "2027-02-21T18:00:00.000Z";
+      const { html } = await enter(JANE);
+      expect(html).toContain("We no longer show the records here.");
+      expect(html).not.toContain("at least 18");
     });
 
     it("tells the customer when an answer is late", async () => {
@@ -1537,7 +1578,9 @@ describe("the privacy center", () => {
         { step: "close", outcome: "declined", reason: "nothing_held" },
       ])
         await work(id, change);
-      expect((await enter(SAM)).html).toContain("We found nothing about you at this business.");
+      const { html } = await enter(SAM);
+      expect(html).toContain("We found nothing about you at this business.");
+      expect(html).toContain("Some records can’t be part of this answer.");
     });
 
     it("says why a step cannot be taken yet, and changes nothing", async () => {

@@ -62,7 +62,8 @@ interface Answer {
   kept: string[];
   appeal_until: string | null;
   appealed_at: string | null;
-  consents: { consent_at: string; correction: string | null }[] | null;
+  consents: { consent_at: string; corrections: string[]; expires_at: string }[] | null;
+  consents_until: string | null;
 }
 interface Filed {
   id: string;
@@ -153,23 +154,29 @@ async function request(shop: Shop, fingerprint: string, verified = true) {
      values ($1,$2,'jane@example.test',public.review_clock()+interval '1 day')`,
     [receipt, shop.location],
   );
-  if (verified)
-    await db.query(
-      `update public.review_links set verified_at=public.review_clock(),
-         reserved_for=public.review_clock()+interval '1 day',
-         verification_key=repeat('c',64),requested_at=public.review_clock(),
-         consent_version='2026-12-22',cancellation_receipt=$2 where token=$1`,
-      [token, receipt],
-    );
+  if (verified) await verify({ receipt, token });
   return { receipt, token };
 }
+/** The code was entered, which is what records the consent. */
+const verify = ({ receipt, token }: { receipt: string; token: string }) =>
+  db.query(
+    `update public.review_links set verified_at=public.review_clock(),
+       reserved_for=public.review_clock()+interval '1 day',
+       verification_key=repeat('c',64),requested_at=public.review_clock(),
+       consent_version='2026-12-22',cancellation_receipt=$2 where token=$1`,
+    [token, receipt],
+  );
+/** A month on: the signed links and the receipts behind them are gone. */
+const linksExpire = () => db.exec("delete from public.review_mail_choices");
 /** The request went out: the address is gone and the repeat check has begun. */
 async function sent({ receipt, token }: { receipt: string; token: string }) {
   await db.query("delete from public.review_addresses where receipt=$1", [receipt]);
   await db.query(
-    `update public.review_consents set sample_match=sha256('match'::bytea),
-       sample_at=public.review_clock(),sample_response='accepted' where invitation=$1`,
-    [token],
+    `update public.review_consents set sample_at=public.review_clock(),sample_response='accepted',
+       -- As the handoff works it out.
+       sample_match=(select sha256(m.business_key || convert_to(m.fingerprint,'UTF8'))
+         from public.review_mail_choices m where m.receipt=$2) where invitation=$1`,
+    [token, receipt],
   );
 }
 
@@ -184,8 +191,18 @@ const customer = (fingerprint: string, place: object, change: object | null = nu
     ),
   ).then((row) => row.record);
 /** Files a request and returns its reference. */
-async function file(kind: string, fingerprint = JANE, place: object = PIZZA, subject?: string) {
-  const record = await customer(fingerprint, place, { step: kind, ...(subject && { subject }) });
+async function file(
+  kind: string,
+  fingerprint = JANE,
+  place: object = PIZZA,
+  subject?: string,
+  receipt?: string,
+) {
+  const record = await customer(fingerprint, place, {
+    step: kind,
+    ...(subject && { subject }),
+    ...(receipt && { receipt }),
+  });
   const filed = record?.filed.find((item) => item.kind === kind);
   if (!filed) throw new Error("Nothing was filed");
   return filed.id;
@@ -602,16 +619,16 @@ describe("carrying a request out and verifying it with a second lookup", () => {
         ),
       ).then((row) => row.record);
     expect(await evidence(delivered.token)).toMatchObject({
-      correction: "declarations",
+      corrections: ["declarations"],
       adult: true,
       outcome: "sample_accepted",
       withdrawn_at: null,
     });
-    expect(await evidence(waiting.token)).toMatchObject({ correction: "declarations" });
+    expect(await evidence(waiting.token)).toMatchObject({ corrections: ["declarations"] });
     // An uncorrected record keeps the shape the Worker before this migration reads.
-    expect(await evidence(theirs.token)).not.toHaveProperty("correction");
+    expect(await evidence(theirs.token)).not.toHaveProperty("corrections");
 
-    await db.query("update public.review_consents set correction=null where invitation=$1", [
+    await db.query("update public.review_consents set corrections='{}' where invitation=$1", [
       delivered.token,
     ]);
     expect(await refusal(id, DONE)).toBe("still_held");
@@ -640,10 +657,14 @@ describe("carrying a request out and verifying it with a second lookup", () => {
         nc_resident: true,
         withdrawn_at: null,
         outcome: "sample_accepted",
-        correction: null,
+        corrections: [],
         expires_at: expect.any(String),
+        location: "Joe's Pizza",
+        transaction_id: expect.any(String),
+        sent_at: expect.any(String),
       },
     ]);
+    expect(iso(given?.consents_until)).toBe("2027-02-16T20:00:00.000Z");
     // An answer about what is held names all of it.
     expect((await answer(id))?.kept).toContain("evidence");
     expect(await answer(id, SAM)).toBeUndefined();
@@ -748,11 +769,183 @@ describe("carrying a request out and verifying it with a second lookup", () => {
   });
 });
 
+describe("finding everything the answer is about", () => {
+  it("still finds a sent request's evidence once its link has expired", async () => {
+    await sent(await request(pizza, JANE));
+    await sent(await request(pizza, SAM));
+    await sent(await request(tacos, JANE));
+    await linksExpire();
+    const { id, held } = await looked("access");
+    expect(held).toMatchObject({ consents: 1, repeat: true, links: 0 });
+    expect(await refusal(id, declined("nothing_held"))).toBe("still_held");
+    await take(id, DONE);
+    expect((await answer(id))?.consents).toHaveLength(1);
+  });
+
+  it("corrects the record though the link expired between the filing and the lookup", async () => {
+    const mine = await request(pizza, JANE);
+    const id = await file("correction", JANE, PIZZA, "visit");
+    await linksExpire();
+    await take(id, ACKNOWLEDGE);
+    expect((await take(id, LOOK)).held).toMatchObject({ consents: 1 });
+    await take(id, CARRY_OUT);
+    await take(id, DONE);
+    expect(await corrections(mine.token)).toEqual(["visit"]);
+  });
+
+  it("answers with a consent given between the lookup and the close", async () => {
+    const mine = await request(pizza, JANE, false);
+    const { id, held } = await looked("access");
+    expect(held).toMatchObject({ consents: 0 });
+    await verify(mine);
+    await take(id, DONE);
+    expect(await answer(id)).toMatchObject({ consents: [{ corrections: [] }] });
+  });
+
+  it("says so when it holds the address itself", async () => {
+    await request(pizza, JANE);
+    const { id } = await looked("access");
+    await take(id, DONE);
+    expect((await answer(id))?.kept).toEqual(["address", "evidence", "links"]);
+  });
+
+  it("gives the day a held record really ends", async () => {
+    const mine = await request(pizza, JANE);
+    await db.query(
+      "update public.review_consents set hold_case=gen_random_uuid(),hold_until='2031-01-01' where invitation=$1",
+      [mine.token],
+    );
+    const { id } = await looked("access");
+    await take(id, DONE);
+    expect(iso((await answer(id))?.consents?.[0]?.expires_at)).toMatch(/^20(30-12-31|31-01-01)/);
+  });
+
+  it("shows the operator where the customer said they live", async () => {
+    expect(await find(await file("access", SAM))).toMatchObject({ declared: null });
+    await request(pizza, JANE);
+    expect(await find(await file("access"))).toMatchObject({ declared: "US-NC" });
+  });
+});
+
+const corrections = (token: string) =>
+  rows<{ corrections: string[] }>(
+    "select corrections from public.review_consents where invitation=$1",
+    [token],
+  ).then(([row]) => row?.corrections);
+
+describe("correcting the record the customer means", () => {
+  it("touches only the request they chose, and names only its day to the owner", async () => {
+    const wrong = await request(pizza, JANE);
+    await at("2026-12-21T20:00:00.000Z");
+    const right = await request(pizza, JANE);
+    const id = await file("correction", JANE, PIZZA, "visit", wrong.receipt);
+    await take(id, ACKNOWLEDGE);
+    await take(id, { step: "ask", party: "merchant" });
+    const asked = await as("authenticated", owner, () =>
+      one<{ help: { days: string[] }[] }>("select public.privacy_help($1) as help", [pizza.org]),
+    );
+    expect(asked.help).toMatchObject([{ days: ["2026-12-18"] }]);
+    await take(id, { step: "confirm", party: "merchant" });
+    expect((await take(id, LOOK)).held).toMatchObject({ consents: 1, unsent: 1 });
+    await take(id, CARRY_OUT);
+    await take(id, DONE);
+    expect(await corrections(wrong.token)).toEqual(["visit"]);
+    expect(await corrections(right.token)).toEqual([]);
+    expect(await cancelled()).toEqual([wrong.receipt]);
+  });
+
+  it("leaves alone a sent request they didn't choose, or made since", async () => {
+    const chosen = await request(pizza, JANE);
+    const other = await request(pizza, JANE);
+    await sent(other);
+    const one = await file("correction", JANE, PIZZA, "visit", chosen.receipt);
+    for (const change of [ACKNOWLEDGE, LOOK, CARRY_OUT, DONE]) await take(one, change);
+    expect(await corrections(chosen.token)).toEqual(["visit"]);
+    expect(await corrections(other.token)).toEqual([]);
+
+    await at("2026-12-18T21:00:00.000Z");
+    const all = await file("correction", JANE, PIZZA, "declarations");
+    await at("2026-12-19T20:00:00.000Z");
+    const since = await request(pizza, JANE);
+    await sent(since);
+    for (const change of [ACKNOWLEDGE, LOOK, CARRY_OUT, DONE]) await take(all, change);
+    expect(await corrections(other.token)).toEqual(["declarations"]);
+    expect(await corrections(since.token)).toEqual([]);
+  });
+
+  it("marks a consent given between the lookup and carrying it out", async () => {
+    const mine = await request(pizza, JANE, false);
+    const { id } = await looked("correction", JANE, PIZZA, "visit");
+    await verify(mine);
+    await take(id, CARRY_OUT);
+    await take(id, DONE);
+    expect(await corrections(mine.token)).toEqual(["visit"]);
+  });
+
+  it("files nothing about a request that isn't the mailbox's own", async () => {
+    const sams = await request(pizza, SAM);
+    const elsewhere = await request(tacos, JANE);
+    for (const { receipt } of [sams, elsewhere])
+      await expect(file("correction", JANE, PIZZA, "visit", receipt)).rejects.toThrow(
+        "Nothing was filed",
+      );
+  });
+
+  it("keeps an earlier correction beside a later one", async () => {
+    const mine = await request(pizza, JANE);
+    for (const [index, subject] of ["visit", "declarations", "visit"].entries()) {
+      await at(`2026-12-18T2${index}:30:00.000Z`);
+      const { id } = await looked("correction", JANE, PIZZA, subject);
+      await take(id, CARRY_OUT);
+      await take(id, DONE);
+    }
+    expect(await corrections(mine.token)).toEqual(["visit", "declarations"]);
+  });
+
+  it("answers from the consent record, not from whatever else is held", async () => {
+    // An opt-out and an address nobody verified, and no record of a consent.
+    await customer(JANE, PIZZA, { step: "stop" });
+    await request(pizza, JANE, false);
+    const { id, held } = await looked("correction", JANE, PIZZA, "choice");
+    expect(held).toMatchObject({ consents: 0, opted_out: true });
+    await take(id, CARRY_OUT);
+    expect(await refusal(id, DONE)).toBe("nothing_held");
+    expect(await refusal(id, declined("accurate"))).toBe("nothing_held");
+    await take(id, declined("nothing_held"));
+
+    await request(pizza, SAM);
+    const { id: sams } = await looked("correction", SAM, PIZZA, "choice");
+    expect(await refusal(sams, declined("nothing_held"))).toBe("still_held");
+  });
+});
+
+describe("asking again", () => {
+  const filed = async () => (await customer(JANE, PIZZA))?.filed.length;
+  it("files once while the first is open, and again for new data or after an answer", async () => {
+    await request(pizza, JANE);
+    const first = await file("deletion");
+    await file("deletion");
+    expect(await filed()).toBe(1);
+
+    const since = await request(pizza, JANE);
+    await file("deletion");
+    expect(await filed()).toBe(2);
+    const second = (await cases())?.find((item) => item.id !== first)?.id ?? "";
+    for (const change of [ACKNOWLEDGE, LOOK, CARRY_OUT, DONE]) await take(second, change);
+    expect(await addresses()).not.toContain(since.receipt);
+
+    for (const change of [ACKNOWLEDGE, LOOK, CARRY_OUT, DONE]) await take(first, change);
+    await file("deletion");
+    expect(await filed()).toBe(3);
+  });
+});
+
 describe("appealing", () => {
   const appeal = (id: string, fingerprint = JANE, place: object = PIZZA) =>
     customer(fingerprint, place, { step: "appeal", request: id });
 
   it("reopens the customer's own closed request once, with thirty days to answer", async () => {
+    await request(pizza, JANE);
     const { id } = await looked("correction", JANE, PIZZA, "choice");
     await appeal(id);
     expect(await answer(id)).toMatchObject({ state: "acknowledged", appeal_until: null });

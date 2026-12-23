@@ -2757,7 +2757,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await owner.listLocationActions(loc.id)).toEqual(before);
     await Promise.all(
       [1, 2].map(() =>
-        worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit" }),
+        worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit", receipt }),
       ),
     );
     const again = await worker.privacyCenter(fingerprint, place, { step: "stop" });
@@ -2777,7 +2777,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       await expect(outsider.privacyAttention()).rejects.toThrow();
     }
     expect(await operator.privacyCases()).toMatchObject([
-      { id: asked.id, business: loc.name, kind: "correction", subject: "visit", help: [] },
+      { id: asked.id, business: loc.name, subject: "visit", declared: "US-NC", help: [] },
     ]);
     const take = async (change: PrivacyStep) => {
       const result = await operator.privacyStep(asked.id, change);
@@ -2801,7 +2801,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     await take({ step: "assess", breach_case: crypto.randomUUID() });
     await take({ step: "close", outcome: "done", reason: null });
     const corrected = await worker.reviewConsent(next, loser.proof.address_key);
-    expect(corrected).toMatchObject({ outcome: "cancel", correction: "visit" });
+    expect(corrected).toMatchObject({ outcome: "cancel", corrections: ["visit"] });
     const appealed = await worker.privacyCenter(fingerprint, place, {
       step: "appeal",
       request: asked.id,

@@ -199,7 +199,8 @@ test("answers a deletion on the page it was asked on, with the owner's help, and
   // Nothing on the operator's page says whose request it is.
   await expect(section).not.toContainText(/@example|jane/i);
   await section.getByText("Delete what is held").click();
-  await section.getByLabel("State or country").fill("US-NC");
+  // Filled in from what the customer declared.
+  await expect(section.getByLabel("State or country")).toHaveValue("US-NC");
   await section.getByRole("button", { name: "Acknowledge" }).click();
   await section.getByRole("button", { name: "Look up what is held" }).click();
   await expect(section.getByText("1 unsent request")).toBeVisible();

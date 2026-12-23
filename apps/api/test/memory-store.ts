@@ -293,6 +293,7 @@ export interface MemoryDb {
     business: string;
     fingerprint: string;
     expires_at: string;
+    about?: string;
     case?: PrivacyCaseRow;
   })[];
   reviewLinks: {
@@ -1464,6 +1465,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const orgs = new Set(at.map((v) => v.location.organization_id));
       const identity = `${business}:${fingerprint}`;
       const mine = (c: MailChoice) => c.business === business && c.fingerprint === fingerprint;
+      const receipts = () =>
+        [...db.reviewChoices].flatMap(([receipt, c]) => (mine(c) ? [receipt] : []));
       const legacy = (o: { organization_id: string; fingerprint: string }) =>
         orgs.has(o.organization_id) && o.fingerprint === fingerprint;
       const isStopped = () =>
@@ -1471,10 +1474,11 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const file = (
         kind: PrivacyRecord["filed"][number]["kind"],
         subject: "visit" | "declarations" | "choice" | null = null,
+        about?: string,
       ) => {
         const expires = new Date(nowIso());
         expires.setUTCFullYear(expires.getUTCFullYear() + 3);
-        db.privacyRequests.push({
+        const row: MemoryDb["privacyRequests"][number] = {
           id: crypto.randomUUID(),
           business,
           fingerprint,
@@ -1482,14 +1486,13 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           subject,
           received_at: nowIso(),
           expires_at: expires.toISOString(),
+          ...(about && { about }),
           ...(kind !== "resubscribe" && {
-            case: openPrivacyCase(
-              kind,
-              nowIso(),
-              [...db.reviewChoices].flatMap(([receipt, c]) => (mine(c) ? [receipt] : [])),
-            ),
+            case: openPrivacyCase(kind, nowIso(), about ? [about] : receipts()),
           }),
-        });
+        };
+        privacy.trace(row);
+        db.privacyRequests.push(row);
       };
       const filed = () =>
         db.privacyRequests.filter(
@@ -1522,13 +1525,15 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (row) privacy.appeal(row);
       } else if (change) {
         const subject = change.step === "correction" ? change.subject : null;
+        const about = change.step === "correction" ? change.receipt : undefined;
         const recent = filed().some(
           (r) =>
             r.kind === change.step &&
             r.subject === subject &&
-            Date.parse(r.received_at) > Date.parse(nowIso()) - 86400000,
+            Date.parse(r.received_at) > Date.parse(nowIso()) - 86400000 &&
+            privacy.asked(r, about, receipts()),
         );
-        if (!recent) file(change.step, subject);
+        if (!recent && (!about || receipts().includes(about))) file(change.step, subject, about);
       }
       return {
         business:

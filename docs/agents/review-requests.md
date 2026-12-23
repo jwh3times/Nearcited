@@ -84,7 +84,8 @@ these bind as its own do: read this file before changing anything in this area.
   fingerprint or free text. Show the operator counts of what is held, never whose it is. The
   database looks again as a request closes, and refuses an answer its records contradict: do not
   let a caller report the result instead. Only what the mailbox had when it asked is touched, never
-  a later choice, and nothing about another business is counted or shown. An owner is told only of
+  a later choice, and nothing about another business is counted or shown. What the lookup cannot
+  cover is said to every customer in the same words, never only where it applies. An owner is told only of
   a request the operator marked as needing them. A deadline once passed never moves later, and an
   open suspected breach holds the request open. A new exception, reason or party is a new value in
   the schema, the table's check and the page's wording together.
