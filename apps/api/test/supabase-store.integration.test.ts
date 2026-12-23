@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { createSupabaseStore } from "../src/store/supabase";
+import type { Store } from "../src/store/types";
 import { StoreError } from "../src/store/types";
 
 /**
@@ -1760,8 +1761,9 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       dropped: {},
     });
     expect(await receiving.dropExpiredHeldContacts()).toBe(0);
-    // No request was sent thirty days ago, and none ended unsent with its week over.
-    expect(await receiving.dropSpentContacts()).toBe(0);
+    // Its customer was never asked and the week after the job is over, so it goes.
+    expect(await receiving.dropSpentContacts()).toBe(1);
+    expect((await aliceStore.getLocationReceipts(asking.id, "2026-01-01")).contacts).toEqual([]);
 
     // Review requests: the worker lists the ready contacts, proposes asking one, reads whom it
     // asks, and records the address asked once the email went. The job is today's, so its week
@@ -2496,24 +2498,17 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await paged.worker.listLimitChangeNotices(crypto.randomUUID())).toEqual([]);
   });
 
-  it("serializes verification and release of the final organization place", async () => {
-    const merchant = "d0000000-0000-4000-8000-000000000004";
-    const reviewer = "e0000000-0000-4000-8000-000000000005";
+  /** A sample business in an organization of its own, verified and set up. `verify` repeats both. */
+  async function sampleShop(
+    owner: Store,
+    operator: Store,
+    { ref, allowance }: { ref: string; allowance: number },
+  ) {
     const service = client(await token({ role: "service_role" }));
-    await service
-      .from("platform_roles")
-      .insert([
-        { user_id: merchant, role: "test" },
-        { user_id: reviewer, role: "operator" },
-      ])
-      .throwOnError();
-    const owner = await storeFor(merchant);
-    const operator = await storeFor(reviewer);
-    const worker = await workerStore();
     const org = await owner.createOrganization("Sample merchant");
     await service
       .from("organizations")
-      .update({ max_locations: 1, allowances: { review_requests: 1 } })
+      .update({ max_locations: 1, allowances: { review_requests: allowance } })
       .eq("id", org.id)
       .throwOnError();
     const loc = await owner.createLocation(org.id, {
@@ -2531,36 +2526,57 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     });
     const form = "https://g.page/r/sample-pizza/review";
     await owner.setListing(loc.id, "google.com", form);
-    const contacts = {
-      reply_email: "reply@example.com",
-      postal_address: "1 Example Road, Raleigh NC 27601",
+    const verify = async () => {
+      const contacts = {
+        reply_email: "reply@example.com",
+        postal_address: "1 Example Road, Raleigh NC 27601",
+      };
+      await operator.businessReview(loc.id, {
+        ...contacts,
+        revision: (await operator.businessReview(loc.id))?.revision ?? "",
+        outcome: "verify",
+        business_ref: ref,
+        legal_name: "Sample Pizza LLC",
+        control: "listing",
+        business_email: "office@example.com",
+        identity_confirmed: true,
+        authority_confirmed: true,
+        address_authorized: true,
+        mailboxes_confirmed: true,
+      });
+      const setup = await owner.merchantSetup(loc.id);
+      if (!setup) throw new Error("Missing sample setup");
+      const base = { review_id: setup.review_id, version: setup.version };
+      await owner.merchantSetup(loc.id, { ...base, step: "contacts", ...contacts });
+      await owner.merchantSetup(loc.id, { ...base, step: "destination", url: form });
+      await owner.merchantSetup(loc.id, { ...base, step: "agreement", accepted: true });
+      await owner.merchantSetup(loc.id, {
+        ...base,
+        step: "preview",
+        approved: true,
+        wording: "2026-12-21",
+      });
+      await owner.merchantSetup(loc.id, { ...base, step: "test", code: "482615" });
     };
-    await operator.businessReview(loc.id, {
-      ...contacts,
-      revision: (await operator.businessReview(loc.id))?.revision ?? "",
-      outcome: "verify",
-      business_ref: "NC-65432",
-      legal_name: "Sample Pizza LLC",
-      control: "listing",
-      business_email: "office@example.com",
-      identity_confirmed: true,
-      authority_confirmed: true,
-      address_authorized: true,
-      mailboxes_confirmed: true,
-    });
-    const setup = await owner.merchantSetup(loc.id);
-    if (!setup) throw new Error("Missing sample setup");
-    const base = { review_id: setup.review_id, version: setup.version };
-    await owner.merchantSetup(loc.id, { ...base, step: "contacts", ...contacts });
-    await owner.merchantSetup(loc.id, { ...base, step: "destination", url: form });
-    await owner.merchantSetup(loc.id, { ...base, step: "agreement", accepted: true });
-    await owner.merchantSetup(loc.id, {
-      ...base,
-      step: "preview",
-      approved: true,
-      wording: "2026-12-21",
-    });
-    await owner.merchantSetup(loc.id, { ...base, step: "test", code: "482615" });
+    await verify();
+    return { org, loc, verify };
+  }
+
+  it("serializes verification and release of the final organization place", async () => {
+    const merchant = "d0000000-0000-4000-8000-000000000004";
+    const reviewer = "e0000000-0000-4000-8000-000000000005";
+    const service = client(await token({ role: "service_role" }));
+    await service
+      .from("platform_roles")
+      .insert([
+        { user_id: merchant, role: "test" },
+        { user_id: reviewer, role: "operator" },
+      ])
+      .throwOnError();
+    const owner = await storeFor(merchant);
+    const operator = await storeFor(reviewer);
+    const worker = await workerStore();
+    const { org, loc } = await sampleShop(owner, operator, { ref: "NC-65432", allowance: 1 });
     const links = await Promise.all(
       ["a", "b"].map(async (key) => ({
         id: (await owner.issueReviewLink(loc.id, crypto.randomUUID())) ?? "",
@@ -2569,19 +2585,33 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
           receipt: crypto.randomUUID(),
           address_key: key.repeat(64),
           requested_at: new Date().toISOString(),
-          consent_version: "2026-12-18",
+          consent_version: "2026-12-22",
         },
       })),
     );
     expect(await owner.reviewCapacity(loc.id)).toMatchObject({ remaining: 1, owner_notice: false });
     expect(await operator.reviewCapacity(loc.id)).toBeNull();
     expect(await (await storeFor(alice)).reviewCapacity(loc.id)).toBeNull();
+    const address = "jane@example.test";
+    // An address whose attempts are used up, and one past its deadline, are each deleted.
+    const unused = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+    if (!unused) throw new Error("Missing unused invitation");
+    const spent = { receipt: crypto.randomUUID(), fingerprint: "7".repeat(64), address };
+    expect(await worker.sampleReviewPlace(unused, { step: "prepare", ...spent })).toBe(true);
+    const forget = { step: "forget", receipt: spent.receipt } as const;
+    await expect(owner.sampleReviewPlace(unused, forget)).rejects.toThrow();
+    expect(await worker.sampleReviewPlace(unused, forget)).toBe(true);
+    expect(await worker.sampleReviewPlace(unused, forget)).toBe(false);
+    expect(await worker.sampleReviewPlace(unused, { step: "prepare", ...spent })).toBe(true);
+    await expect(owner.dropReviewAddresses()).rejects.toThrow();
+    expect(await worker.dropReviewAddresses()).toBe(1);
     for (const { id, proof } of links) {
       expect(
         await worker.sampleReviewPlace(id, {
           step: "prepare",
           receipt: proof.receipt,
           fingerprint: proof.address_key,
+          address,
         }),
       ).toBe(true);
     }
@@ -2626,7 +2656,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       worker.sampleReviewHandoff(approved.id, attempt),
     ]);
     expect(claims.filter(Boolean)).toMatchObject([
-      { receipt: winner.proof.receipt, wording: "2026-12-21" },
+      { receipt: winner.proof.receipt, wording: "2026-12-21", address: null },
     ]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,
@@ -2670,7 +2700,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     if (!next) throw new Error("Missing invitation");
     const receipt = crypto.randomUUID();
     const fingerprint = "e".repeat(64);
-    const prepare = { step: "prepare" as const, receipt, fingerprint };
+    const prepare = { step: "prepare" as const, receipt, fingerprint, address };
     expect(await worker.sampleReviewPlace(next, prepare)).toBe(true);
     expect(await worker.sampleReviewPlace(next, { ...loser.proof, receipt })).toBe(true);
     await expect(
@@ -2773,5 +2803,71 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       .eq("kind", "review_requests")
       .throwOnError();
     expect(usage).toEqual([{ used: 1 }]);
+  });
+
+  it("leaves no request or address behind when review requests are turned off during verification", async () => {
+    const merchant = "d0000000-0000-4000-8000-000000000004";
+    const reviewer = "e0000000-0000-4000-8000-000000000005";
+    const service = client(await token({ role: "service_role" }));
+    await service
+      .from("platform_roles")
+      .upsert([
+        { user_id: merchant, role: "test" },
+        { user_id: reviewer, role: "operator" },
+      ])
+      .throwOnError();
+    const owner = await storeFor(merchant);
+    const operator = await storeFor(reviewer);
+    const worker = await workerStore();
+    const { loc, verify } = await sampleShop(owner, operator, {
+      ref: "NC-76543",
+      allowance: 9,
+    });
+    const connection = crypto.randomUUID();
+    await owner.turnOnReviewRequests({
+      id: connection,
+      location_id: loc.id,
+      site: "google.com",
+      reply_to: "reply@example.com",
+      confirmed: true,
+    });
+    await verify();
+    const asked = await Promise.all(
+      ["1", "2", "3", "4", "5", "6"].map(async (key) => {
+        const token = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+        if (!token) throw new Error("Missing invitation");
+        const receipt = crypto.randomUUID();
+        const fingerprint = key.repeat(64);
+        const address = "jane@example.test";
+        const change = { step: "prepare" as const, receipt, fingerprint, address };
+        const reserve = {
+          step: "reserve" as const,
+          receipt,
+          address_key: fingerprint,
+          requested_at: new Date().toISOString(),
+          consent_version: "2026-12-22" as const,
+        };
+        return { token, change, reserve };
+      }),
+    );
+    const verified = asked.slice(0, 3);
+    const typing = asked.slice(3);
+    for (const { token, change } of verified)
+      expect(await worker.sampleReviewPlace(token, change)).toBe(true);
+    await Promise.all([
+      ...verified.map(({ token, reserve }) => worker.sampleReviewPlace(token, reserve)),
+      ...typing.map(({ token, change }) => worker.sampleReviewPlace(token, change)),
+      owner.requestConnectionRemoval(connection),
+    ]);
+    for (const action of await owner.listLocationActions(loc.id))
+      expect(action).toMatchObject({ status: "lapsed", lapse_reason: "turned_off" });
+    // `forget` answers true only where an address is still held for an invitation not verified.
+    for (const { token, change, reserve } of asked) {
+      expect(
+        await worker.sampleReviewPlace(token, { step: "forget", receipt: change.receipt }),
+      ).toBe(false);
+      expect(await worker.sampleReviewPlace(token, reserve)).toBe(false);
+    }
+    expect((await owner.reviewCapacity(loc.id))?.waiting ?? []).toEqual([]);
   });
 });

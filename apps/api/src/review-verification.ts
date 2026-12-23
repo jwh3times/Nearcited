@@ -61,12 +61,25 @@ ${body}</div>`,
 
 // Preserve each version for disputes. Substitute a placeholder for the business
 // display name, which is deliberately absent from the evidence.
-const version = "2026-12-18";
-const wording = { "2026-12-18": entryDecember };
+/** The wrong codes one invitation allows. */
+const MOST_MISTAKES = 5;
+const version = "2026-12-22";
+const wording = {
+  "2026-12-18": entryWith("We discard your readable address after the code request."),
+  "2026-12-22":
+    entryWith(`If you don’t verify your address, we delete it within 15 minutes of your last chance to enter
+the code, which is never later than midnight. If you do, we delete it when the request is sent, cancelled or expires.`),
+};
 function entry(offer: SampleOffer, previous?: string, challenge = "") {
   return wording[version](offer, previous, challenge);
 }
-function entryDecember(
+/** The form both versions share. Only what it says of deleting the address differs. */
+function entryWith(deletion: string) {
+  return (offer: Pick<SampleOffer, "zone" | "business">, previous?: string, challenge = "") =>
+    entryForm(deletion, offer, previous, challenge);
+}
+function entryForm(
+  deletion: string,
   offer: Pick<SampleOffer, "zone" | "business">,
   previous?: string,
   challenge = "",
@@ -74,7 +87,7 @@ function entryDecember(
   return `<details${challenge ? " open" : ""}><summary>Email me a review link tomorrow</summary>
 <p>Nearcited verifies your address with a code and handles one Google review link for ${escaped(offer.business)}.
 Cancel on the confirmation page before delivery. The code lasts ten minutes, until local midnight at the latest.</p>
-<p>We discard your readable address after the code request. Limited records of the transaction,
+<p>${deletion} Limited records of the transaction,
 declarations, verification and cancellation remain in this simulation. <a href="/privacy">Privacy notice</a></p>
 <form method="post" autocomplete="off">
 <input type="hidden" name="step" value="request">
@@ -121,8 +134,8 @@ export class ReviewPrivacy {
   }
 }
 
-/** Only the test harness supplies a reservation store and fake outbox.
- * No readable address enters the reservation, and no action is queued. */
+/** Only the test harness supplies a reservation store and fake outbox. The store holds the readable
+ * address until its deadline, and nothing here keeps it. No action is queued. */
 export class SampleVerification {
   private readonly pending = new Map<string, Pending>();
   private readonly confirmed = new Map<string, boolean>();
@@ -191,13 +204,14 @@ export class SampleVerification {
         (!existing ||
           (existing.addressKey === addressKey &&
             existing.sends < 3 &&
-            existing.failures < 5 &&
+            existing.failures < MOST_MISTAKES &&
             now - existing.requested >= MINUTE))
       ) {
         const receipt = existing?.receipt ?? crypto.randomUUID();
         const choice = await this.keys.choiceToken(receipt);
-        if (!(await this.pool.sampleReviewPlace(token, { step: "prepare", receipt, fingerprint })))
-          return prompt(attempt);
+        const { address } = input;
+        const prepare = { step: "prepare" as const, receipt, fingerprint, address };
+        if (!(await this.pool.sampleReviewPlace(token, prepare))) return prompt(attempt);
         if (
           !today() ||
           this.pending.get(token) !== existing ||
@@ -238,12 +252,14 @@ export class SampleVerification {
     if (
       !row ||
       row.attempt !== input.attempt ||
-      row.failures >= 5 ||
+      row.failures >= MOST_MISTAKES ||
       now - row.requested >= 10 * MINUTE
     )
       return prompt(input.attempt);
     if (row.codeKey !== codeKey) {
-      row.failures++;
+      // The last mistake ends the attempts, and with them any use of the address.
+      if (++row.failures === MOST_MISTAKES)
+        await this.pool.sampleReviewPlace(token, { step: "forget", receipt: row.receipt });
       return prompt(input.attempt);
     }
     this.pending.delete(token);
@@ -260,8 +276,11 @@ export class SampleVerification {
         requested_at: new Date(row.requested).toISOString(),
         consent_version: version,
       }))
-    )
+    ) {
+      // The code is used up and no request was made, so nothing needs the address.
+      await this.pool.sampleReviewPlace(token, { step: "forget", receipt: receiptId });
       return closed();
+    }
     this.confirmed.set(token, false);
     return response(
       form,

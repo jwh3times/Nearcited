@@ -101,7 +101,9 @@ const hostingOf = (env: Env): Hosting => ({
 });
 
 /** The schedule that only sweeps. Any other trigger, including a manual test, also queues scans. */
-const SWEEP_ONLY_CRON = "*/15 * * * *";
+const SWEEP_ONLY_CRON = "*/5 * * * *";
+/** How often that schedule does more than delete addresses. */
+const SWEEP_MINUTES = 15;
 
 export default {
   // Only /api/* and /r/* reach the Worker. Everything else is served from the web app's build
@@ -109,20 +111,29 @@ export default {
   fetch: app.fetch,
 
   /**
-   * Cron. Every run clears abandoned scans and unfinished audits, and asks again for any
-   * connection's removal or first sync that has not been finished, any approved action nobody
-   * is carrying out that is due, any draft nobody is writing and any closing of an account nobody
-   * finished, checks again every answer subdomain still waiting for its record, and proposes a
-   * review request for each customer contact ready for one; the daily run also
-   * queues a scan for every location that is due and a sync for every connection that is, lapses
-   * the proposals nobody answered, drops what an action replaced once it may be kept no longer,
-   * deletes the customer contacts held seven days with nobody confirming their sender,
-   * tells each organization's owners what was done for it, lets go of every answer subdomain
-   * whose record never appeared, and forgets the accounts closed thirty days ago. The two
+   * Cron. Every five minutes it deletes the addresses typed for a review request that are past
+   * their deadline, which a customer was promised within fifteen. Every quarter of an hour it also
+   * deletes the customer contacts no longer needed, clears abandoned scans and unfinished audits,
+   * and asks again for any connection's removal or first sync that has not been finished, any
+   * approved action nobody is carrying out that is due, any draft nobody is writing and any
+   * closing of an account nobody finished, checks again every answer subdomain still waiting for
+   * its record, and proposes a review request for each customer contact ready for one; the daily
+   * run also queues a scan for every location that is due and a sync for every connection that is,
+   * lapses the proposals nobody answered, drops what an action replaced once it may be kept no
+   * longer, deletes the customer contacts held seven days with nobody confirming their sender,
+   * tells each organization's owners what was done for it, lets go of every answer subdomain whose
+   * record never appeared, and forgets the accounts closed thirty days ago. The two
    * schedules are in wrangler.jsonc.
    */
   async scheduled(controller, env) {
     const store = createSupabaseStore(createAdminClient(env));
+    // First, so nothing that fails below holds back a deletion a customer was promised.
+    const typed = await store.dropReviewAddresses();
+    if (typed > 0) console.log(`Deleted ${typed} addresses typed for a review request`);
+    const minute = new Date(controller.scheduledTime).getUTCMinutes();
+    if (controller.cron === SWEEP_ONLY_CRON && minute % SWEEP_MINUTES !== 0) return;
+    const spent = await store.dropSpentContacts();
+    if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
     const abandoned = await failStaleScans(store);
     if (abandoned > 0) console.log(`Failed ${abandoned} abandoned scans`);
     const unfinished = await failStaleAudits(store);
@@ -171,8 +182,6 @@ export default {
     if (dropped > 0) console.log(`Dropped what ${dropped} actions replaced`);
     const held = await store.dropExpiredHeldContacts();
     if (held > 0) console.log(`Deleted ${held} customer contacts held seven days unconfirmed`);
-    const spent = await store.dropSpentContacts();
-    if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
     // The day's message to each organization's owners: what was done, and what is waiting.
     const noticed = await sendActionNotices({
       store,

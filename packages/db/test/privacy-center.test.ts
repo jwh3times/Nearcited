@@ -521,6 +521,99 @@ describe("the privacy center", () => {
     expect(await rows("select kind from public.privacy_requests")).toEqual([]);
   });
 
+  it("keeps the proof that a customer lifted their stop while a documented hold needs it, and nothing else", async () => {
+    const mine = await request(pizza, JANE);
+    await signedStop(mine.receipt);
+    await center(JANE, PIZZA, RESUBSCRIBE);
+    await center(JANE, PIZZA, { step: "access" });
+    const filed = (kind: string) =>
+      one<{ id: string }>("select id from public.privacy_requests where kind=$1", [kind]).then(
+        (row) => row.id,
+      );
+    const proof = await filed("resubscribe");
+    const access = await filed("access");
+    const file = crypto.randomUUID();
+    const hold = (id: string, reference: string | null, until: string | null) =>
+      as("service_role", null, () =>
+        one<{ ok: boolean }>("select public.privacy_request_hold($1,$2,$3) as ok", [
+          id,
+          reference,
+          until,
+        ]),
+      ).then((row) => row.ok);
+    for (const [role, user] of [
+      ["anon", null],
+      ["authenticated", owner],
+      ["authenticated", operator],
+    ] as const)
+      await expect(
+        as(role, user, () =>
+          rows("select public.privacy_request_hold($1,$2,'2099-01-01')", [proof, file]),
+        ),
+      ).rejects.toThrow(/permission denied/);
+    expect(await hold(proof, null, "2099-01-01")).toBe(false);
+    expect(await hold(proof, file, "2000-01-01")).toBe(false);
+    expect(await hold(proof, file, "infinity")).toBe(false);
+    // What a customer asked for is not consent evidence, so no hold keeps it.
+    expect(await hold(access, file, "2099-01-01")).toBe(false);
+    expect(await hold(proof, file, "2099-01-01")).toBe(true);
+    // Another case neither takes the hold over nor lifts it.
+    expect(await hold(proof, crypto.randomUUID(), "2099-01-01")).toBe(false);
+    expect(await hold(proof, crypto.randomUUID(), null)).toBe(false);
+
+    // An owner's sign-in fingerprint has a term of its own, which a hold here does not extend.
+    await db.query(
+      "insert into public.closings(organization_id,fingerprint,finished_at) values (gen_random_uuid(),'f-owner',now()-interval '31 days')",
+    );
+    await db.exec("update public.privacy_requests set expires_at=now()");
+    const drop = () =>
+      as("service_role", null, () => db.query("select public.drop_spent_contacts()"));
+    await drop();
+    expect(await rows("select kind from public.privacy_requests")).toEqual([
+      { kind: "resubscribe" },
+    ]);
+    expect(await rows("select fingerprint from public.closings")).toEqual([
+      { fingerprint: "f-owner" },
+    ]);
+    await as("service_role", null, () =>
+      db.query("delete from public.closings where finished_at<now()-interval '30 days'"),
+    );
+    expect(await rows("select kind from public.privacy_requests")).toHaveLength(1);
+    // Past its term the customer is not shown it. It is kept for the case alone.
+    expect((await center(JANE, PIZZA))?.filed).toEqual([]);
+    expect(await hold(proof, file, null)).toBe(true);
+    await drop();
+    expect(await rows("select kind from public.privacy_requests")).toEqual([]);
+  });
+
+  it("lets a hold be renewed by its own case, taken up once it lapsed, and never revive what expired", async () => {
+    const mine = await request(pizza, JANE);
+    await signedStop(mine.receipt);
+    await center(JANE, PIZZA, RESUBSCRIBE);
+    const { id: proof } = await one<{ id: string }>("select id from public.privacy_requests");
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+    const hold = (reference: string, until: string) =>
+      as("service_role", null, () =>
+        one<{ ok: boolean }>("select public.privacy_request_hold($1,$2,$3) as ok", [
+          proof,
+          reference,
+          until,
+        ]),
+      ).then((row) => row.ok);
+    const lapse = () => db.exec("update public.privacy_requests set hold_until=now()");
+    expect(await hold(first, "2098-01-01")).toBe(true);
+    expect(await hold(first, "2099-01-01")).toBe(true);
+    await lapse();
+    expect(await hold(second, "2098-01-01")).toBe(true);
+    // Past its own term, the hold is all that keeps it, and can still be renewed.
+    await db.exec("update public.privacy_requests set expires_at=now()");
+    expect(await hold(second, "2099-01-01")).toBe(true);
+    await lapse();
+    expect(await hold(second, "2099-01-01")).toBe(false);
+    await as("service_role", null, () => db.query("select public.drop_spent_contacts()"));
+    expect(await rows("select 1 from public.privacy_requests")).toEqual([]);
+  });
+
   it("offers the ordinary stop again after resubscribing, whatever the wider marketing stop says", async () => {
     const mine = await request(pizza, JANE);
     await db.query(

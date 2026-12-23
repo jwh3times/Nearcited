@@ -68,10 +68,6 @@ export interface ActionDeps {
   /** Synthetic exercises only. No deployed entry point supplies this. */
   sampleHandoff?: SampleHandoff & {
     inbox: ReturnType<typeof reviewRequestPayload>[];
-    /** Synthetic verification outbox indexed by its receipt. */
-    mailboxes: Map<string, string>;
-    /** The verification receipt to forget even when the handoff response is lost. */
-    receiptId: string;
     keys: Asking["keys"];
     origin: string;
   };
@@ -117,6 +113,8 @@ interface Target {
  * deployment lacks, which nobody can mend before the next try.
  */
 class CannotBeDone extends Error {}
+/** What it was for no longer holds, found out only as it was being done. It ends out of date. */
+class NoLongerWanted extends Error {}
 
 /** How one kind of action reads what is there now and makes its change. */
 interface ActionHandler {
@@ -358,7 +356,7 @@ const reviewRequest: ActionHandler = {
         customer.organization_id,
         customer.fingerprint,
       );
-      if (latest.opted_out || latest.asked_recently) throw new CannotBeDone(ASKED_MEANWHILE);
+      if (latest.opted_out || latest.asked_recently) throw new NoLongerWanted(ASKED_MEANWHILE);
       const accepted = asking.outbox(target.action.id, customer.fingerprint, {
         from_name: wording.email.sender,
         to: customer.address,
@@ -370,7 +368,7 @@ const reviewRequest: ActionHandler = {
         key: `review-request/${target.action.id}`,
         unsubscribe: `${app}/api/opt-out/${token}`,
       });
-      if (!accepted) throw new CannotBeDone(ASKED_MEANWHILE);
+      if (!accepted) throw new NoLongerWanted(ASKED_MEANWHILE);
     }
     await target.store.markAsked(target.action.id, customer.fingerprint);
     // Nobody follows a request that went to nobody, so its answer is made up and kept as such.
@@ -719,18 +717,12 @@ export async function carryOutAction(
   const location = await store.getLocation(action.location_id);
   if (location && (await store.isOrganizationHeld(location.organization_id))) return "held";
   if (sampleHandoff && action.kind === "review_request") {
-    const { inbox, mailboxes, receiptId, keys, origin, ...script } = sampleHandoff;
-    const invitation = await store.sampleReviewHandoff(actionId, script).catch((error) => {
-      mailboxes.delete(receiptId);
-      throw error;
-    });
+    const { inbox, keys, origin, ...script } = sampleHandoff;
+    // The store deletes its copy as it hands the address over, so a lost response sends nothing.
+    const invitation = await store.sampleReviewHandoff(actionId, script);
     if (!invitation) return "busy";
-    const to = mailboxes.get(invitation.receipt);
-    // Only an eligible temporary retry needs the synthetic address again.
-    if (script.response !== "temporary" || script.attempt === MOST_ATTEMPTS)
-      mailboxes.delete(invitation.receipt);
     if (script.response === "accepted") {
-      const { business, form, receipt } = invitation;
+      const { address: to, business, form, receipt } = invitation;
       if (!to?.endsWith("@example.test")) throw new Error("Missing synthetic mailbox");
       const found = await keys.foundToken({
         action_id: actionId,
@@ -838,8 +830,20 @@ export async function carryOutAction(
     await store.finishAction(actionId, "done");
     return "done";
   } catch (error) {
-    const why = error instanceof Error ? error.message : "It could not be done.";
-    console.error(`Action ${actionId}: a try at carrying it out failed`, error);
+    if (error instanceof NoLongerWanted) {
+      await store.finishAction(actionId, "out_of_date");
+      return "out_of_date";
+    }
+    // An email provider's or the database's error can quote the customer's address, which neither
+    // the history, the owners' download nor a log line may carry. A reason given here never does.
+    const quotes = action.kind === "review_request" && !(error instanceof CannotBeDone);
+    const why = quotes
+      ? "The review request could not be sent."
+      : error instanceof Error
+        ? error.message
+        : "It could not be done.";
+    const kind = error instanceof Error ? error.name : typeof error;
+    console.error(`Action ${actionId}: a try at carrying it out failed`, quotes ? kind : error);
     // A refused sign-in will not work the next time either.
     if (error instanceof SignInRefused || error instanceof WordPressRefused) {
       return fail("The account refused the sign-in.");

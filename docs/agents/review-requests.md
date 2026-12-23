@@ -10,12 +10,14 @@ these bind as its own do: read this file before changing anything in this area.
   use `receive_receipt()`, which only the worker calls. A receipt from a sender no owner or admin
   confirmed is held, and deleted after seven days; `confirm_receipt_sender()` and
   `decline_receipt_sender()` answer an owner or admin and no one else, the operator included.
-  Nothing readable about a customer outlives its use: `drop_spent_contacts()`, which only the
-  worker calls, deletes a contact thirty days after its request was sent, and one whose request
-  ended unsent once the week after the job is over, and when a location's review requests are
-  turned off, paused or removed, `stop_review_requests` deletes every contact of the location at
-  once and lapses its requests still waiting (`turned_off`). A request that already took from the
-  month is left to `finish_action()`. Keep both, and keep the fingerprints when a contact goes.
+  Nothing readable about a customer outlives its use. `forget_asked_contact` deletes a contact as
+  its request is done, declined or lapses. `drop_spent_contacts()`, which only the worker calls,
+  deletes a failed or never-asked one once the week after the job is over. When a location's review
+  requests are turned off, paused or removed, `stop_review_requests` deletes every contact of the
+  location at once and lapses its requests still waiting (`turned_off`). A request that already took
+  from the month is left to `finish_action()`. `forget_masked_contact` takes the masked address out
+  of the action's summary however the contact went. Keep all of it, and keep the fingerprints when a
+  contact goes.
   `customer_contacts.address` is granted to no API role: every member and the operator read
   `masked` and the day, no route or wire type carries the address, and `export_organization()`
   leaves contacts out (`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`). Keep the
@@ -41,6 +43,19 @@ these bind as its own do: read this file before changing anything in this area.
   Reconcile signed delivery events through that same write-only capability using the
   action and provider message IDs. A delivery report needs no address. Only test
   organizations with a recorded synthetic handoff qualify. A report never queues a retry.
+- **Give every readable address a fixed deadline.** A verification address lives only in
+  `review_addresses`, with the moment it goes (`delete_at`), and only `@example.test` ones are
+  accepted. Delete it in the transaction that ends its use, and let the sweep catch the rest: keep
+  `dropReviewAddresses()` first in every scheduled run, every five minutes, in a transaction of its
+  own. Return it from nothing but the
+  winning handoff. Put no address or mask in an action's `failure`, a log line, a download or an
+  error the database raises. A new way for a request to end, for a location to stop or for a
+  business review to stop standing deletes the address too, with a test. Dispute evidence, duplicate checks, stops and business restrictions are
+  separate records with their own terms: a hold on one never keeps another, or a readable address.
+  Never revive an ended request, including after a restore
+  (`docs/adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md`).
+- **Never edit a consent wording a customer has seen.** Add a version in
+  `apps/api/src/review-verification.ts`, and keep the earlier ones for disputes.
 - **Keep marketing stops synthetic and independent.** Offer the broader stop only in mock
   mode with a verified merchant route and matching sample customer. Commit the business
   review stop first and keep it usable on its own. Require the stop capability for both

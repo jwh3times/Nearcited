@@ -361,7 +361,11 @@ export const ReviewPlaceSchema = z.discriminatedUnion("step", [
     step: z.literal("prepare"),
     receipt: z.uuid(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    /** Kept only until its code can no longer be entered, or the verified request ends. */
+    address: z.email().max(254).toLowerCase().endsWith("@example.test"),
   }),
+  /** Deletes an unverified address whose last attempt was used. */
+  z.strictObject({ step: z.literal("forget"), receipt: z.uuid() }),
   z.strictObject({ step: z.literal("available") }),
   z.strictObject({
     step: z.literal("reserve"),
@@ -389,6 +393,8 @@ export const SampleHandoffSchema = z.strictObject({
 export type SampleHandoff = z.infer<typeof SampleHandoffSchema>;
 /** Verified fields released to the synthetic sender by the winning claim only. */
 export const SampleInvitationSchema = z.object({
+  /** Given once, with an acceptance, as the stored copy is deleted. */
+  address: z.email().nullable(),
   business: z.string(),
   reply_email: z.email(),
   postal_address: z.string(),
@@ -404,7 +410,7 @@ export const ReviewConsentSchema = z.strictObject({
   location_id: Id,
   transaction_id: Id,
   consent_at: z.iso.datetime({ offset: true }),
-  consent_version: z.literal("2026-12-18"),
+  consent_version: z.enum(["2026-12-18", "2026-12-22"]),
   zone: z.string(),
   adult: z.literal(true),
   nc_resident: z.literal(true),

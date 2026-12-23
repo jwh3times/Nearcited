@@ -1251,6 +1251,15 @@ export function createSupabaseStore(
         .parse(data ?? 0);
     },
 
+    async dropReviewAddresses() {
+      const { data, error } = await db.rpc("drop_review_addresses");
+      if (error) fail("Drop review addresses past their deadline", error);
+      return z
+        .number()
+        .int()
+        .parse(data ?? 0);
+    },
+
     async listSendersToTell() {
       const data = await every("List receipt senders to tell owners of", (from, to, first) =>
         db

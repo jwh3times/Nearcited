@@ -577,9 +577,16 @@ export interface Store {
   reviewCapacity(locationId: string): Promise<ReviewCapacity | null>;
   /** Expire unresolved deliveries and count organizations with repeated uncertainty. */
   settleSampleReviews(): Promise<number>;
-  /** Synthetic worker only. A reservation records verification without charging usage. */
+  /**
+   * Synthetic worker only. A reservation records verification without charging usage. The address
+   * given to `prepare` is held for its code, then for the request it verified, and never read back
+   * but by the handoff that wins.
+   */
   sampleReviewPlace(token: string, change: ReviewPlace): Promise<boolean>;
-  /** Verified message fields only when this attempt reached the synthetic provider. */
+  /**
+   * Verified message fields only when this attempt reached the synthetic provider. An acceptance
+   * also hands over the address and deletes it in the same step.
+   */
   sampleReviewHandoff(action: string, simulation: SampleHandoff): Promise<SampleInvitation | null>;
   reviewConsent(token: string, fingerprint: string): Promise<ReviewConsent | null>;
   /**
@@ -798,11 +805,16 @@ export interface Store {
    */
   dropExpiredHeldContacts(): Promise<number>;
   /**
-   * Deletes every contact whose review request was sent thirty days ago or more, and every one
-   * whose request ended unsent once the week after the job is over. The fingerprints stay.
-   * Returns how many. Worker only.
+   * Deletes every contact whose request failed or was never made once the week after the job is
+   * over. The rest went as their request ended. The fingerprints stay, except those past their own
+   * term. Returns how many. Worker only.
    */
   dropSpentContacts(): Promise<number>;
+  /**
+   * Deletes every address typed for a simulated review request that is past its deadline or whose
+   * business review no longer stands. Returns how many. Worker only.
+   */
+  dropReviewAddresses(): Promise<number>;
   /**
    * The ready customer contacts no review request was proposed for yet, where the plan includes
    * review requests and the location's are on, oldest first. Worker only.

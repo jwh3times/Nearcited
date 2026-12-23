@@ -18,7 +18,12 @@ Everything below is the main one.
   which `apps/web/public/_headers` gives a one-hour cache and `Cross-Origin-Resource-Policy:
   cross-origin`; a site that loads it does not run the Worker. The reports it sends come back to
   the Worker at `POST /api/visits` (see "Visits from assistants").
-- **`scheduled`**: two Cron Triggers. Every 15 minutes it fails scans that have been queued or
+- **`scheduled`**: two Cron Triggers. Every run, five minutes apart, begins by deleting the addresses
+  typed for a review request that are past their deadline, or whose business review no longer
+  stands (`drop_review_addresses()`), in a
+  transaction of its own, so nothing that fails after it holds a promised deletion back. Every
+  15 minutes it deletes spent contacts, with the expired receipts, business holds, privacy requests
+  and consent records no hold keeps (`drop_spent_contacts()`). It fails scans that have been queued or
   running for more than 30 minutes, so an abandoned scan cannot block its location for long. It
   also fails audits still `queued` after 30 minutes (see "Shareable audits"), and queues again
   the removal of any connection asked for more than 15 minutes ago and not finished, the first
@@ -39,9 +44,7 @@ Everything below is the main one.
   connection that is due (`enqueueDueSyncs`). It also lapses the proposals that waited fourteen
   days (`lapse_actions()`), drops what an action replaced once it may be kept no longer
   (`drop_expired_seen()`), deletes the customer contacts held seven days with nobody confirming
-  their sender (`drop_expired_held_contacts()`), removes spent contacts, expired business
-  holds, expired privacy requests and expired consent records without an active hold
-  (`drop_spent_contacts()`),
+  their sender (`drop_expired_held_contacts()`),
   and tells each organization's
   owners what was done and what is newly waiting (`sendActionNotices`; see "Actions"). It also starts the removal of each connection that
   has been paused for thirty days, an answer subdomain for 120 (`expirePausedConnections`) and reminds, once, the owners and
@@ -1295,7 +1298,7 @@ five can break or pause in practice.
   site (below), and a `google_analytics` one posts its refresh token to Google's revoke endpoint.
 - **A lost message is asked for again.** If the send fails, the request still succeeds and logs it.
   If a step throws, the queue redelivers it, and after `max_retries` it goes to the dead-letter
-  queue. Either way the connection stays `removing`, and every run of the schedule queues again
+  queue. Either way the connection stays `removing`, and every 15 minutes the schedule queues again
   (`requeueStalledRemovals`) each removal asked for more than 15 minutes ago.
 - **A sync reads what the sign-in reaches.** Connecting queues `{ connection_id, step: "sync" }`;
   if the send fails the request still succeeds and logs it. The queue consumer runs
@@ -1311,7 +1314,7 @@ five can break or pause in practice.
 - **The schedule keeps it fresh.** The daily run queues a sync for every working connection, and
   every broken one that only kept failing, never synced or last synced more than 20 hours ago
   (`enqueueDueSyncs`, through `connections_due_for_sync()`, longest-waiting first, at most 100 a
-  run in one `sendBatch`). Every run also queues again the first sync of a connection made in the
+  run in one `sendBatch`). Every 15 minutes the schedule also queues again the first sync of a connection made in the
   last day, and more than 15 minutes ago, that still has none (`requeueFirstSyncs`), so a lost
   message does not leave the owner waiting for the daily run.
 - **A connection breaks when it cannot be read.** `syncConnection` keeps a failed read through
@@ -1456,7 +1459,7 @@ five can break or pause in practice.
   throws counts as a failed sync of any connection. On sample data, or where nothing is
   configured, nothing is looked up or registered, and the check only records that it ran. A live
   name is served by the Pages Worker (see "Hosted pages").
-- **The schedule keeps waiting names moving.** Every run (every 15 minutes) queues a check of each
+- **The schedule keeps waiting names moving.** Every 15 minutes it queues a check of each
   answer subdomain still working, not yet live and connected in the last thirty days, that has not
   been checked for ten minutes (`answer_subdomains_to_check()`, at most 100 a run), so an owner who has just added the record
   sees it work within minutes. The daily run calls `expire_unclaimed_answer_subdomains()`
@@ -1543,14 +1546,20 @@ five can break or pause in practice.
   answer 404 to anyone else). The daily run deletes a contact held seven days
   (`drop_expired_held_contacts()`), and the daily notice to the owners names each waiting sender
   once for each receipt it held since it was last named (`receipt_senders.untold`; see "Actions").
-  Nothing readable about a customer outlives its use (issue #294, part of #146). The daily run also
-  calls `drop_spent_contacts()`, which deletes a contact thirty days after its review request was
-  sent, and one whose request ended unsent (declined, lapsed or failed) once the week after the job
-  is over, when it can no longer be asked for again; the request stays, with `contact_id` cleared.
+  Nothing readable about a customer outlives its use (issue #294, part of #146). A trigger on
+  `actions` (`forget_asked_contact`) deletes a contact as its review request is done, declined or
+  lapses. A failed one is kept while a member can still ask for it again. Every 15 minutes
+  the worker calls `drop_spent_contacts()`, which deletes that one, and a ready contact nobody was asked about, once
+  the week after the job is over. The request stays, with `contact_id` cleared, and a trigger on
+  `customer_contacts` (`forget_masked_contact`) writes "a customer" over the masked address in its
+  summary, so the history and the owner's download keep no copy. A stop is kept by fingerprint
+  alone and a contact holds none, so a waiting request's contact goes when the worker next reads the
+  stop, at the latest as it would have been sent, and not as the customer opts out.
   When a location's review requests stop, turned off by an owner or admin, paused by
   `fit_connections_to_plan()` because the plan no longer includes them, or removed with the
   location, a trigger on `connections` (`stop_review_requests`) deletes every contact of the
-  location at once, held ones included, and lapses its requests still waiting (see "Actions"). The
+  location at once, held ones included, and lapses its requests still waiting (see "Actions"). It
+  ends the location's simulated invitations and deletes their addresses too. The
   fingerprints asked, opted out and stopped are kept, so turning them on again asks nobody twice.
   `receive_receipt()`, `record_receipt_drop()`, `drop_expired_held_contacts()` and
   `drop_spent_contacts()` are the worker's alone. `customer_contacts.address` is granted to no API role: members and the operator read the
@@ -1648,7 +1657,7 @@ stays the main Worker's (see "Connections"); the Pages Worker only serves what i
   where every other kind is removed at 30. If the plan comes back before then, the connection is
   restored and the pages are served again. The owners are emailed once for a pause, when it begins,
   with both days (`tellPausedAnswerSubdomains`, from `answer_subdomains_paused_untold()`, worker
-  only, on every run of the schedule; `pause_told_at` marks it, a test organization's is marked
+  only, every 15 minutes; `pause_told_at` marks it, a test organization's is marked
   without an email, and a pause nobody could be told of is tried again). One paused before it ever
   went live has no pages: nobody is told of pages, and it is let go thirty days after it was made,
   as any that never started working.
@@ -1942,7 +1951,7 @@ A decision about what the product may change on a business's site is in
   returns a location's `hosted_pages` connection, so a written page draft queues a check that
   proposes at once.
 - **Only simulations can propose new review requests.** Live contacts still go through
-  the expiry check with no wording, so they cannot create proposals. Every schedule calls
+  the expiry check with no wording, so they cannot create proposals. Every 15 minutes the schedule calls
   `proposeReviewRequests` (`apps/api/src/actions/review-requests.ts`; issue #292, part of #146),
   which reads `review_contacts_to_ask()` a page at a time (`listContactsToAsk`). This worker-only
   function adds the contact's original `sample_data` flag to `contacts_to_ask()` so changing modes
@@ -1978,6 +1987,7 @@ A decision about what the product may change on a business's site is in
   only): if so it is done, and nothing more is sent. It is out of date where the contact is gone,
   the organization asked the address meanwhile, it opted out or it was stopped (`asking_record()`
   reports a stopped address as opted out), or the wording is no longer what the owner approved.
+  A stop or another request found only as it is handed over ends it out of date too, and never as failed.
   No deployment supplies an outbound adapter. A real contact reaching execution fails permanently
   without recording a send, including after a mode change or queue replay. Generated contacts
   can complete with a sample found answer. An in-memory test outbox exercises historical link
@@ -2163,7 +2173,7 @@ A decision about what the product may change on a business's site is in
   delivered again in ten minutes. The third try that throws fails the action with the reason, and
   so does any try the account refuses (`SignInRefused`), since it would be refused again. Nothing
   retries a failed action by itself; a member asks again.
-- **A lost message is asked for again.** Every run of the schedule calls `requeueStalledActions`:
+- **A lost message is asked for again.** Every 15 minutes the schedule calls `requeueStalledActions`:
   each action approved more than 15 minutes ago that no worker has (`carrying_since` is null), or
   that a worker took more than 15 minutes ago, goes on the queue again, at most 100 a run, unless
   its `due_at` has not come yet. That
@@ -2188,7 +2198,7 @@ A decision about what the product may change on a business's site is in
   the worker may call, is true while one of the organization's actions was done more than 36 hours
   ago and has no `told_at`, and never for a test organization. While it is, `claim_action()`
   answers zero and `carryOutAction` returns `held` before it claims anything, leaving the action
-  `approved`. The queue consumer acknowledges the message, and the schedule's next run queues the
+  `approved`. The queue consumer acknowledges the message, and the schedule's next quarter-hour run queues the
   action again (`requeueStalledActions`), so it goes ahead once the owners have been told. That
   leaves twelve of the 48 hours to write to them by hand: the operator's overview has an
   `action_untold` line for each organization held (`listUntoldActions`; see "Tenancy"),
@@ -2401,7 +2411,7 @@ instructions the private tuning holds for its kind.
   `draftsStanding` puts where the month stands on `GET /api/locations/:id` as `drafts`: the plan's
   number for each location the plan covers, how many are used, and the first of next month, when the
   count starts again; `allowed` is null for a plan that includes none.
-- **A lost message is asked for again.** Every run of the schedule calls `requeueStalledDrafts`: each
+- **A lost message is asked for again.** Every 15 minutes the schedule calls `requeueStalledDrafts`: each
   draft asked more than 15 minutes ago that no worker has, or that a worker took more than 15 minutes
   ago, goes on the queue again, at most 100 a run. That covers a message that was lost, a draft
   the worker let go of to be tried again, and a worker that died, whose hold lasts ten minutes.
@@ -2468,9 +2478,10 @@ or admin of the location's organization alone, and by the worker's `finish_conne
 `receipt_senders`, `customer_contacts` and `receipt_drops` are read by the organization's members
 and the operator and written by no API role: only the worker's `receive_receipt()`,
 `record_receipt_drop()`, `drop_expired_held_contacts()` and `drop_spent_contacts()` write them,
-with the `stop_review_requests` trigger, which deletes a location's contacts when its review
-requests stop, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
-or admin of the organization and no one else, the operator included, decide a sender. `customer_contacts.address` is
+with the `stop_review_requests` and `forget_asked_contact` triggers, which delete a location's
+contacts when its review requests stop and a contact when its request ends, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
+or admin of the organization and no one else, the operator included, decide a sender. The database's owner alone runs
+`end_reviews_after_restore()`, which empties `customer_contacts` after a restore. `customer_contacts.address` is
 granted to no API role, the operator included: every other column is granted by name, so a
 caller reads a contact masked (see "Connections").
 `asked_addresses`, `opted_out_addresses` and `stopped_addresses`, the keyed fingerprints of the
@@ -2824,8 +2835,32 @@ closing the account disables the invitation. Deleting the location deletes its l
 Only a test harness in mock mode can install `SampleVerification`. The deployed Worker
 rejects POST before parsing the form. In a simulation the customer declares eligibility
 and requests one email, then proves control of an @example.test mailbox through a fake
-outbox. The simulation discards the readable address immediately. A separate cancellation
-receipt still works after the offer closes at midnight. No email is scheduled.
+outbox. A separate cancellation receipt still works after the offer closes at midnight. No email
+is scheduled.
+
+**A simulated address is held only until its deadline.** `review_addresses` holds the address a
+code was asked for, by receipt, with the moment it is deleted at the latest (`delete_at`).
+
+| When | What happens to the address |
+| --- | --- |
+| A code is asked for | Held for the code's ten minutes, or until the local midnight ending the transaction day. The sweep that follows deletes it, about five minutes after the last permitted attempt and at most 15 |
+| The fifth wrong code, or the right one when no place is left | Deleted at once (`forget`) |
+| The code is right | Held until 15 minutes after the reserved time, which the request cannot outlast |
+| The handoff is accepted | Given to the sender and deleted in the same transaction |
+| The handoff is refused for good, its outcome is unknown, or the third try fails | Deleted in the same transaction |
+| The customer cancels or stops, or the request is declined or expires | Deleted by a trigger |
+| Review requests are turned off, leave the plan or the location is paused by it, or the account starts closing | Every one of the location's is deleted and its waiting requests lapse as `turned_off` |
+| The business review stops standing: denied, held, replaced, or its details, time zone, reply address, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
+
+A merchant agreement that reaches its yearly deadline ends no request by itself. The handoff refuses
+it, and its address goes with the request the same morning.
+
+No API role can read the table and no function returns an address but the winning handoff, to the
+service role. After review requests were turned off at a location, its issued invitations take no
+address. Turning them on again revives none of the ended requests. A worker that loses the response
+to an accepted handoff has no address to send to, and no second try. An error while a review request is
+carried out is recorded as "The review request could not be sent." and logged by its type alone,
+since a provider's or the database's own words can quote the address.
 
 The fake verification email carries a signed random receipt. Opening it changes nothing.
 `POST /api/opt-out/:token/cancel` releases one reservation and lapses its pending action.
@@ -2919,7 +2954,12 @@ confirmation before live use. For a hold, document authority, reason and deadlin
 restricted case file. Only the service role can call `review_consent_hold` with the
 invitation, case UUID and finite deadline. Release with that same case and a null
 deadline. Record release in the case file. Lookup stops immediately when both the
-term and any hold have ended. Daily `drop_spent_contacts` deletes those records.
+term and any hold have ended. The sweep (`drop_spent_contacts()`) deletes those records.
+`privacy_request_hold` does the same for a resubscription in `privacy_requests`, which proves the
+customer lifted their own stop. It refuses the other kinds, which end on their day. These holds,
+`business_holds` and the owner's sign-in fingerprint
+([ADR 0020](adr/0020-the-worker-closes-an-account.md)) are separate records with separate terms, and
+none extends another.
 
 The organization shares its per-location review allowance multiplied by its maximum locations.
 The UTC month is the month containing 10 a.m. local time the next morning. The simulation
@@ -2954,9 +2994,8 @@ closes the window at 10:15 even if a queue message was issued earlier.
 The action ID identifies a simulated delivery. Each attempt number works once. Only
 a temporary rejection permits another attempt, up to three total. An accepted or
 uncertain response records a business-specific match on the restricted consent for
-twelve-month duplicate checks. Daily cleanup removes that match independently of
-the evidence retention period. The simulated sender discards the mailbox after
-a terminal handoff or lost response. It never contacts a provider.
+twelve-month duplicate checks. The sweep removes that match independently of
+the evidence retention period. The simulated sender never contacts a provider.
 
 The signed webhook matches the delivery tag to the action ID and the provider's
 message ID to the restricted link. A lost response can acquire that binding from
@@ -2979,8 +3018,8 @@ accepted response adds a message to the in-memory test inbox. The owner preview
 uses the same template with inactive placeholders for the signed links. The
 Website tab shows aggregate answers separately from the recent checks naming
 the location before and since the first completed sample invitation. Older setups
-use the date review requests were enabled. The simulated sender looks up the
-synthetic mailbox by verification receipt in memory. Signed `f2` links mark taps
+use the date review requests were enabled. The simulated sender receives the synthetic
+address in the answer to the handoff that wins. Signed `f2` links mark taps
 as sample answers and omit deployment opening counts. Existing `f1` links keep
 their original behavior.
 
@@ -3004,7 +3043,7 @@ deployed traffic.
 The organization owns the evidence and closing deletes it. Before closure, only a separately
 authorized service operation may copy a restricted business key into `business_holds` with
 the approved basis and finite expiry. No approval is assumed. An expired hold stops matching
-immediately and the existing daily `drop_spent_contacts()` call removes it. The synthetic
+immediately and the next sweep removes it. The synthetic
 policy tests cover isolation, expiry and returning accounts. The operator browser test
 checks that an owner can read the result without seeing the form.
 
@@ -3142,7 +3181,7 @@ separately before publication.
 | Review link token, transaction ID, location, form, local day, zone, creation time and optional review ID | Members can issue. Anyone with a token sees only the current form and email expiry. No direct table access | Deleted with the location | Retry the same declaration, use a copy after midnight and replace the form |
 | Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
-| Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. Daily cleanup deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
+| Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
@@ -3151,11 +3190,27 @@ separately before publication.
 | Connection credentials, property and zone choices | Worker decrypts secrets for Google Analytics, Cloudflare or WordPress. Redirect passes through browser. Members can see connection labels | Removal clears secrets, attempts Google and WordPress revocation. Zone token remains at Cloudflare | Check scope, failed revocation and removal in connection tests |
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
-| Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days, sent 30 days, ended unsent after job week. Disable clears contacts. Delete location for sender records. Review any ready contacts without actions | Check receipts, customer contact grants, contact deletion and account export tests |
-| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The daily cleanup deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
-| Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates | The verified mailbox through the simulated privacy center. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the daily cleanup | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
+| Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days. Deleted with its mask once the request is sent, declined or lapses. Failed or never asked, after job week. Disable clears contacts. Delete location for sender records | Check receipts, customer contact grants, contact deletion and account export tests |
+| Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt if unverified, which is never after local midnight. On acceptance, cancellation, expiry or disablement if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
+| Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The sweep deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
+| Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates | The verified mailbox through the simulated privacy center. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the sweep. A documented hold can keep a resubscription | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
 | Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
+
+**Copies outside the active database.** Deleting a row does not reach these. The periods are the
+vendors' published ones, read on 2026-12-22. The owner confirms the project's own settings.
+
+| Copy | What it can hold | How long |
+| --- | --- | --- |
+| Supabase database backups | Any row there when the backup was taken, a customer's address included | Daily backups are kept 7 days on Pro, 14 on Team and up to 30 on Enterprise. Point-in-time recovery reaches back as far as was bought ([Supabase](https://supabase.com/docs/guides/platform/backups)) |
+| Resend | The address and text of an email it sent. No review request is sent today | Its [webhook guide](https://resend.com/docs/dashboard/webhooks/how-to-store-webhooks-data) says 30 days, and its [metrics reference](https://resend.com/docs/api-reference/emails/get-metrics) says it depends on the plan. Settle it with Resend before live delivery |
+| Cloudflare Workers Logs | Counts and action IDs. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
+| Cloudflare Queues, the dead-letter queue included | IDs and keyed fingerprints | 4 days unless configured otherwise ([Cloudflare](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/)) |
+
+A restored backup brings deleted addresses and withdrawn consent back, so nothing runs against it
+until `end_reviews_after_restore()` has
+([ADR 0040](adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md)). The steps are in the
+private companion.
 
 ## Downloading everything
 
@@ -3206,7 +3261,7 @@ with its access standing, named in the email, while an answer subdomain holds th
 email of its own for the reason `closing`; delete the organization (`deleteClosedOrganization`,
 every table under it cascades; `created_by` is set to null); delete the owner's sign-in
 (`deleteAccount`, with the secret key); and send one email to the owner, and a note to the other
-members, each written down as sent so neither goes twice. A failed step is asked for again after 300 seconds. Every run of the schedule queues again
+members, each written down as sent so neither goes twice. A failed step is asked for again after 300 seconds. Every 15 minutes the schedule queues again
 a closing asked for more than 15 minutes ago and not finished (`requeueStalledClosings`).
 
 `closings` has no foreign key to the organization or the owner, row-level security on and no policy

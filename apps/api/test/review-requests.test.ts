@@ -120,6 +120,11 @@ async function sampleMerchant(website?: string) {
   const { location } = await withLocation({
     details: { country_code: "US", ...(website ? { website } : {}) },
   });
+  return { location, ...(await finishSetup(location)) };
+}
+
+/** The operator verifies the business and its owner finishes the setup, as after any change to it. */
+async function finishSetup(location: { id: string }) {
   const operator = memoryStore(db, erin);
   const owner = memoryStore(db, alice);
   const revision = (await operator.businessReview(location.id))?.revision ?? "";
@@ -153,15 +158,16 @@ async function sampleMerchant(website?: string) {
     wording: "2026-12-21",
   });
   await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
-  return { location, owner, operator };
+  return { owner, operator };
 }
 
-it("limits simulated handoffs to the original local morning across clock changes", async () => {
-  for (const [day, morning] of [
-    ["2027-03-13", "2027-03-14T14:"],
-    ["2027-04-10", "2027-04-11T14:"],
-    ["2027-11-06", "2027-11-07T15:"],
-  ] as const) {
+it.each([
+  ["2027-03-13", "2027-03-14T14:"],
+  ["2027-04-10", "2027-04-11T14:"],
+  ["2027-11-06", "2027-11-07T15:"],
+] as const)(
+  "limits simulated handoffs to the original local morning, for a job on %s",
+  async (day, morning) => {
     db = createMemoryDb();
     db.now = day + "T18:00:00.000Z";
     const { location, owner } = await sampleMerchant();
@@ -170,14 +176,13 @@ it("limits simulated handoffs to the original local morning across clock changes
     env.CONNECTIONS_KEY = btoa("s".repeat(32));
     const keys = await askingKeys(env.CONNECTIONS_KEY);
     if (!keys) throw new Error("Missing sample signing key");
-    const mailboxes = new Map<string, string>();
     const address = "pizza-lover@example.test";
+    const kept = () => [...db.reviewAddresses.values()].map((row) => row.address);
     let receipt = "";
     let code = "";
     const verification = new SampleVerification(
       () => Date.parse(db.now ?? ""),
-      (to, text, _, id) => {
-        mailboxes.set(id, to);
+      (_to, text, _headers, id) => {
         receipt = id;
         code = text.match(/\d{6}/)?.[0] ?? "";
       },
@@ -203,6 +208,7 @@ it("limits simulated handoffs to the original local morning across clock changes
     const request = await post({ step: "request", address, eligible: "yes", consent: "yes" });
     const attempt = (await request.text()).match(/name="attempt" value="([^"]+)"/)?.[1] ?? "";
     await post({ step: "verify", attempt, code });
+    expect(kept()).toEqual([address]);
     expect(await memoryStore(db, bob).approveReviewRequests(location.id)).toBe(1);
     const id = db.actions[0]?.id ?? "";
     const inbox: ReturnType<typeof import("../src/email/review-request").reviewRequestPayload>[] =
@@ -227,9 +233,7 @@ it("limits simulated handoffs to the original local morning across clock changes
           key: null,
           now: new Date(db.now ?? ""),
           sampleHandoff: {
-            receiptId: receipt,
             provider_id,
-            mailboxes,
             inbox,
             keys,
             origin: "https://sample.example",
@@ -249,6 +253,7 @@ it("limits simulated handoffs to the original local morning across clock changes
     db.now = morning + "00:00.000Z";
     expect(await deliver(1, "temporary")).toBe("again");
     expect(await deliver(1)).toBe("busy");
+    expect(kept()).toEqual([address]);
     expect(retries).toEqual([600]);
     expect(inbox).toHaveLength(0);
     expect(acknowledged).toBe(2);
@@ -261,7 +266,7 @@ it("limits simulated handoffs to the original local morning across clock changes
       };
       await expect(deliver(2)).rejects.toThrow("Lost response");
       expect(await deliver(2)).toBe("not_approved");
-      expect(mailboxes.has(receipt)).toBe(false);
+      expect(kept()).toEqual([]);
       expect(inbox).toHaveLength(0);
     } else if (day.endsWith("13")) {
       db.now = morning + "14:59.999Z";
@@ -271,7 +276,14 @@ it("limits simulated handoffs to the original local morning across clock changes
       const mail = inbox[0];
       if (!mail) throw new Error("Missing review invitation");
       expect(mail.tags).toContainEqual({ name: "delivery", value: id });
-      expect(mailboxes.size).toBe(0);
+      expect(kept()).toEqual([]);
+      // Neither the history nor the download says whom it went to.
+      const history = await (await call(bob, "GET", `/locations/${location.id}/actions`)).text();
+      const download = await owner.exportOrganization(location.organization_id);
+      for (const text of [history, JSON.stringify(download)]) {
+        expect(text).toContain("Sample Google review request");
+        expect(text).not.toMatch(/example\.test|•••/);
+      }
       env.REVIEW_STOP_KEY = "s".repeat(64);
       env.RESEND_WEBHOOK_SECRET = WEBHOOK_SECRET;
       const event = async (type: string, valid = true, email_id = provider_id) => {
@@ -372,8 +384,74 @@ it("limits simulated handoffs to the original local morning across clock changes
         status: "lapsed",
         lapse_reason: "expired",
       });
+      expect(kept()).toEqual([]);
     }
-  }
+  },
+);
+
+it("ends a verified request and forgets its address when the business is verified again", async () => {
+  db.now = "2026-12-22T18:00:00.000Z";
+  const { location, owner } = await sampleMerchant();
+  const token = await owner.issueReviewLink(location.id, crypto.randomUUID());
+  if (!token) throw new Error("Missing invitation");
+  const receipt = crypto.randomUUID();
+  const fingerprint = "a".repeat(64);
+  const address = "jane@example.test";
+  await worker().sampleReviewPlace(token, { step: "prepare", receipt, fingerprint, address });
+  const reserved = await worker().sampleReviewPlace(token, {
+    step: "reserve",
+    receipt,
+    address_key: "e".repeat(64),
+    requested_at: db.now,
+    consent_version: "2026-12-22",
+  });
+  expect(reserved).toBe(true);
+  await finishSetup(location);
+  expect(db.reviewAddresses.size).toBe(0);
+  expect(await owner.listLocationActions(location.id)).toMatchObject([
+    { status: "lapsed", lapse_reason: "out_of_date" },
+  ]);
+});
+
+it("ends a verified request and forgets its address when review requests are turned off", async () => {
+  db.now = "2026-12-22T18:00:00.000Z";
+  const { location, owner } = await sampleMerchant();
+  const settings = ReviewRequestSettingsSchema.parse(
+    await (await turnOn(alice, location.id, { reply_to: "reply@example.com" })).json(),
+  );
+  await finishSetup(location);
+  const ready = async () => {
+    const token = await owner.issueReviewLink(location.id, crypto.randomUUID());
+    if (!token) throw new Error("Missing invitation");
+    return token;
+  };
+  const prepare = (token: string, receipt: string = crypto.randomUUID()) =>
+    worker().sampleReviewPlace(token, {
+      step: "prepare",
+      receipt,
+      fingerprint: "a".repeat(64),
+      address: "jane@example.test",
+    });
+  const token = await ready();
+  const receipt = crypto.randomUUID();
+  expect(await prepare(token, receipt)).toBe(true);
+  expect(
+    await worker().sampleReviewPlace(token, {
+      step: "reserve",
+      receipt,
+      address_key: "e".repeat(64),
+      requested_at: db.now,
+      consent_version: "2026-12-22",
+    }),
+  ).toBe(true);
+  expect(db.reviewAddresses.size).toBe(1);
+  const later = await ready();
+  expect((await call(alice, "DELETE", `/connections/${settings.connection_id}`)).status).toBe(200);
+  expect(db.reviewAddresses.size).toBe(0);
+  expect(await owner.listLocationActions(location.id)).toMatchObject([
+    { status: "lapsed", lapse_reason: "turned_off" },
+  ]);
+  expect(await prepare(later)).toBe(false);
 });
 
 it("verifies a requested sample code once without collecting an address on deployed routes", async () => {
@@ -558,7 +636,15 @@ it("verifies a requested sample code once without collecting an address on deplo
     adult: true,
     nc_resident: true,
     wording: expect.stringContaining("I am at least 18 and live in North Carolina."),
+    consent_version: "2026-12-22",
   });
+  // A dispute about an earlier request still finds the words its customer saw.
+  const earlier = db.reviewConsents.get(token ?? "");
+  if (!earlier) throw new Error("Missing evidence");
+  earlier.record.consent_version = "2026-12-18";
+  expect((await match(address))?.wording).toContain(
+    "We discard your readable address after the code request.",
+  );
   expect(evidence?.wording).toContain("I request one email tomorrow at 10 a.m.");
   expect(JSON.stringify(evidence)).not.toMatch(/\S+@example\.test|192\.0\.2\.1|address_key/);
   expect(evidence?.expires_at).toBe("2029-12-31T18:00:00.000Z");
@@ -573,6 +659,7 @@ it("verifies a requested sample code once without collecting an address on deplo
       step: "prepare",
       receipt: crypto.randomUUID(),
       fingerprint,
+      address,
     });
   };
   db.now = "2026-12-31T19:00:00Z";
@@ -1091,9 +1178,9 @@ describe("the privacy center", () => {
     const receipt = crypto.randomUUID();
     const store = worker();
     const fingerprint = await keys.fingerprint(address);
-    expect(await store.sampleReviewPlace(token, { step: "prepare", receipt, fingerprint })).toBe(
-      true,
-    );
+    expect(
+      await store.sampleReviewPlace(token, { step: "prepare", receipt, fingerprint, address }),
+    ).toBe(true);
     expect(
       await store.sampleReviewPlace(token, {
         step: "reserve",
