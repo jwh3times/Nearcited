@@ -19,7 +19,8 @@ Everything below is the main one.
   cross-origin`; a site that loads it does not run the Worker. The reports it sends come back to
   the Worker at `POST /api/visits` (see "Visits from assistants").
 - **`scheduled`**: two Cron Triggers. Every run, five minutes apart, begins by deleting the addresses
-  typed for a review request that are past their deadline (`drop_review_addresses()`), in a
+  typed for a review request that are past their deadline, or whose business review no longer
+  stands (`drop_review_addresses()`), in a
   transaction of its own, so nothing that fails after it holds a promised deletion back. Every
   15 minutes it deletes spent contacts, with the expired receipts, business holds, privacy requests
   and consent records no hold keeps (`drop_spent_contacts()`). It fails scans that have been queued or
@@ -1297,7 +1298,7 @@ five can break or pause in practice.
   site (below), and a `google_analytics` one posts its refresh token to Google's revoke endpoint.
 - **A lost message is asked for again.** If the send fails, the request still succeeds and logs it.
   If a step throws, the queue redelivers it, and after `max_retries` it goes to the dead-letter
-  queue. Either way the connection stays `removing`, and every run of the schedule queues again
+  queue. Either way the connection stays `removing`, and every 15 minutes the schedule queues again
   (`requeueStalledRemovals`) each removal asked for more than 15 minutes ago.
 - **A sync reads what the sign-in reaches.** Connecting queues `{ connection_id, step: "sync" }`;
   if the send fails the request still succeeds and logs it. The queue consumer runs
@@ -1313,7 +1314,7 @@ five can break or pause in practice.
 - **The schedule keeps it fresh.** The daily run queues a sync for every working connection, and
   every broken one that only kept failing, never synced or last synced more than 20 hours ago
   (`enqueueDueSyncs`, through `connections_due_for_sync()`, longest-waiting first, at most 100 a
-  run in one `sendBatch`). Every run also queues again the first sync of a connection made in the
+  run in one `sendBatch`). Every 15 minutes the schedule also queues again the first sync of a connection made in the
   last day, and more than 15 minutes ago, that still has none (`requeueFirstSyncs`), so a lost
   message does not leave the owner waiting for the daily run.
 - **A connection breaks when it cannot be read.** `syncConnection` keeps a failed read through
@@ -1458,7 +1459,7 @@ five can break or pause in practice.
   throws counts as a failed sync of any connection. On sample data, or where nothing is
   configured, nothing is looked up or registered, and the check only records that it ran. A live
   name is served by the Pages Worker (see "Hosted pages").
-- **The schedule keeps waiting names moving.** Every run (every 15 minutes) queues a check of each
+- **The schedule keeps waiting names moving.** Every 15 minutes it queues a check of each
   answer subdomain still working, not yet live and connected in the last thirty days, that has not
   been checked for ten minutes (`answer_subdomains_to_check()`, at most 100 a run), so an owner who has just added the record
   sees it work within minutes. The daily run calls `expire_unclaimed_answer_subdomains()`
@@ -1656,7 +1657,7 @@ stays the main Worker's (see "Connections"); the Pages Worker only serves what i
   where every other kind is removed at 30. If the plan comes back before then, the connection is
   restored and the pages are served again. The owners are emailed once for a pause, when it begins,
   with both days (`tellPausedAnswerSubdomains`, from `answer_subdomains_paused_untold()`, worker
-  only, on every run of the schedule; `pause_told_at` marks it, a test organization's is marked
+  only, every 15 minutes; `pause_told_at` marks it, a test organization's is marked
   without an email, and a pause nobody could be told of is tried again). One paused before it ever
   went live has no pages: nobody is told of pages, and it is let go thirty days after it was made,
   as any that never started working.
@@ -1950,7 +1951,7 @@ A decision about what the product may change on a business's site is in
   returns a location's `hosted_pages` connection, so a written page draft queues a check that
   proposes at once.
 - **Only simulations can propose new review requests.** Live contacts still go through
-  the expiry check with no wording, so they cannot create proposals. Every schedule calls
+  the expiry check with no wording, so they cannot create proposals. Every 15 minutes the schedule calls
   `proposeReviewRequests` (`apps/api/src/actions/review-requests.ts`; issue #292, part of #146),
   which reads `review_contacts_to_ask()` a page at a time (`listContactsToAsk`). This worker-only
   function adds the contact's original `sample_data` flag to `contacts_to_ask()` so changing modes
@@ -1986,6 +1987,7 @@ A decision about what the product may change on a business's site is in
   only): if so it is done, and nothing more is sent. It is out of date where the contact is gone,
   the organization asked the address meanwhile, it opted out or it was stopped (`asking_record()`
   reports a stopped address as opted out), or the wording is no longer what the owner approved.
+  A stop or another request found only as it is handed over ends it out of date too, and never as failed.
   No deployment supplies an outbound adapter. A real contact reaching execution fails permanently
   without recording a send, including after a mode change or queue replay. Generated contacts
   can complete with a sample found answer. An in-memory test outbox exercises historical link
@@ -2171,7 +2173,7 @@ A decision about what the product may change on a business's site is in
   delivered again in ten minutes. The third try that throws fails the action with the reason, and
   so does any try the account refuses (`SignInRefused`), since it would be refused again. Nothing
   retries a failed action by itself; a member asks again.
-- **A lost message is asked for again.** Every run of the schedule calls `requeueStalledActions`:
+- **A lost message is asked for again.** Every 15 minutes the schedule calls `requeueStalledActions`:
   each action approved more than 15 minutes ago that no worker has (`carrying_since` is null), or
   that a worker took more than 15 minutes ago, goes on the queue again, at most 100 a run, unless
   its `due_at` has not come yet. That
@@ -2196,7 +2198,7 @@ A decision about what the product may change on a business's site is in
   the worker may call, is true while one of the organization's actions was done more than 36 hours
   ago and has no `told_at`, and never for a test organization. While it is, `claim_action()`
   answers zero and `carryOutAction` returns `held` before it claims anything, leaving the action
-  `approved`. The queue consumer acknowledges the message, and the schedule's next run queues the
+  `approved`. The queue consumer acknowledges the message, and the schedule's next quarter-hour run queues the
   action again (`requeueStalledActions`), so it goes ahead once the owners have been told. That
   leaves twelve of the 48 hours to write to them by hand: the operator's overview has an
   `action_untold` line for each organization held (`listUntoldActions`; see "Tenancy"),
@@ -2409,7 +2411,7 @@ instructions the private tuning holds for its kind.
   `draftsStanding` puts where the month stands on `GET /api/locations/:id` as `drafts`: the plan's
   number for each location the plan covers, how many are used, and the first of next month, when the
   count starts again; `allowed` is null for a plan that includes none.
-- **A lost message is asked for again.** Every run of the schedule calls `requeueStalledDrafts`: each
+- **A lost message is asked for again.** Every 15 minutes the schedule calls `requeueStalledDrafts`: each
   draft asked more than 15 minutes ago that no worker has, or that a worker took more than 15 minutes
   ago, goes on the queue again, at most 100 a run. That covers a message that was lost, a draft
   the worker let go of to be tried again, and a worker that died, whose hold lasts ten minutes.
@@ -2478,7 +2480,8 @@ and the operator and written by no API role: only the worker's `receive_receipt(
 `record_receipt_drop()`, `drop_expired_held_contacts()` and `drop_spent_contacts()` write them,
 with the `stop_review_requests` and `forget_asked_contact` triggers, which delete a location's
 contacts when its review requests stop and a contact when its request ends, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
-or admin of the organization and no one else, the operator included, decide a sender. `customer_contacts.address` is
+or admin of the organization and no one else, the operator included, decide a sender. The database's owner alone runs
+`end_reviews_after_restore()`, which empties `customer_contacts` after a restore. `customer_contacts.address` is
 granted to no API role, the operator included: every other column is granted by name, so a
 caller reads a contact masked (see "Connections").
 `asked_addresses`, `opted_out_addresses` and `stopped_addresses`, the keyed fingerprints of the
@@ -2847,7 +2850,7 @@ code was asked for, by receipt, with the moment it is deleted at the latest (`de
 | The handoff is refused for good, its outcome is unknown, or the third try fails | Deleted in the same transaction |
 | The customer cancels or stops, or the request is declined or expires | Deleted by a trigger |
 | Review requests are turned off, leave the plan or the location is paused by it, or the account starts closing | Every one of the location's is deleted and its waiting requests lapse as `turned_off` |
-| The business review stops standing: denied, held, replaced, or its details, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
+| The business review stops standing: denied, held, replaced, or its details, time zone, reply address, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
 
 A merchant agreement that reaches its yearly deadline ends no request by itself. The handoff refuses
 it, and its address goes with the request the same morning.
@@ -3258,7 +3261,7 @@ with its access standing, named in the email, while an answer subdomain holds th
 email of its own for the reason `closing`; delete the organization (`deleteClosedOrganization`,
 every table under it cascades; `created_by` is set to null); delete the owner's sign-in
 (`deleteAccount`, with the secret key); and send one email to the owner, and a note to the other
-members, each written down as sent so neither goes twice. A failed step is asked for again after 300 seconds. Every run of the schedule queues again
+members, each written down as sent so neither goes twice. A failed step is asked for again after 300 seconds. Every 15 minutes the schedule queues again
 a closing asked for more than 15 minutes ago and not finished (`requeueStalledClosings`).
 
 `closings` has no foreign key to the organization or the owner, row-level security on and no policy
