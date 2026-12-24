@@ -816,6 +816,10 @@ export const ReviewAppealInputSchema = z.strictObject({
     .max(APPEAL_LENGTH.max, `Keep this to ${APPEAL_LENGTH.max.toLocaleString("en-US")} characters.`)
     .refine((text) => !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(text), {
       message: "Leave email addresses out. We never need a customer’s details here.",
+    })
+    // The database refuses a NUL, and could quote the words around it in its log.
+    .refine((text) => !/[^\P{Cc}\t\n\r]/u.test(text), {
+      message: "Remove the hidden characters. Typing the text again does it.",
     }),
 });
 export const ReviewAppealedSchema = z.strictObject({

@@ -1834,6 +1834,9 @@ describe("suspending review requests", () => {
     ).suspension;
   const told = async () =>
     (await read(await call(alice, "GET", here("/review-suspensions")))).suspensions;
+  /** What the operator is shown as suspending one location. */
+  const reaching = (location: string, user = erin) =>
+    call(user, "GET", `${OPERATOR}?location_id=${location}`);
   const appeal = (id: string, statement = EVIDENCE, user = alice) =>
     call(user, "POST", `/review-suspensions/${id}/appeals`, { statement });
   const invite = async (): Promise<string> =>
@@ -1874,6 +1877,17 @@ describe("suspending review requests", () => {
   beforeEach(async () => {
     db.now = "2026-12-21T15:00:00.000Z";
     shop = await sampleMerchant();
+  });
+
+  it("tells the operator what suspends one location, and nobody else", async () => {
+    const { id } = await suspend();
+    const elsewhere = db.locations.find((l) => l.organization_id !== shop.location.organization_id);
+    expect((await read(await reaching(shop.location.id))).suspensions).toMatchObject([{ id }]);
+    if (elsewhere) expect((await read(await reaching(elsewhere.id))).suspensions).toEqual([]);
+    await read(await work({ step: "reinstate", id, reason: "corrected" }));
+    expect((await read(await reaching(shop.location.id))).suspensions).toEqual([]);
+    expect((await reaching("not-a-location")).status).toBe(404);
+    expect((await reaching(shop.location.id, alice)).status).toBe(404);
   });
 
   it("ends what waits, refuses a new invitation and hands nothing to the sender", async () => {

@@ -521,6 +521,30 @@ describe("suspending review requests", () => {
   });
 });
 
+it("tells the operator what suspends one location, and which other accounts were reached", async () => {
+  const twin = await shopOf("Joe's again", "joes", other);
+  const stranger = await shopOf("Taco group", "tacos", other);
+  const { id } = await take(atLocation(joes));
+  const at = (loc: string, user = operator) =>
+    as("authenticated", user, () =>
+      one<{ all: { id: string }[] | null }>(
+        "select public.operator_review_suspensions($1) as all",
+        [loc],
+      ),
+    ).then((row) => row.all?.map((s) => s.id));
+  for (const shop of [joes, twin]) expect(await at(shop.location)).toEqual([id]);
+  expect(await at(stranger.location)).toEqual([]);
+  expect(await at(joes.location, owner)).toBeUndefined();
+  expect(
+    await one(
+      "select detail->'also' as also from public.operator_actions where detail->>'suspension'=$1",
+      [id],
+    ),
+  ).toEqual({ also: [twin.org] });
+  await lift(id);
+  expect(await at(joes.location)).toEqual([]);
+});
+
 describe("what a suspension leaves alone", () => {
   /** An action of `kind` at the location, standing as `status`. */
   const actionOf = (kind: string, subject: string, status: string) =>
@@ -568,6 +592,23 @@ describe("what a suspension leaves alone", () => {
     expect(await rows("select used from public.allowance_use")).toEqual([{ used: 1 }]);
   });
 
+  it("a location nobody has verified, unless it could be the suspended one added again", async () => {
+    const unverified = async (shop: Shop, key: string) => {
+      const location = await locationOf(shop.org, key, shop.owner);
+      await db.query("delete from public.business_reviews where location_id=$1", [location]);
+      return { ...shop, location };
+    };
+    const tacos = await shopOf("Taco group", "tacos", other);
+    const before = await unverified(joes, "bakery");
+    await take(atLocation(joes));
+    const since = await unverified(joes, "florist");
+    const elsewhere = await unverified(tacos, "tacos two");
+    for (const shop of [before, since, elsewhere]) await invite(shop);
+    await db.query("delete from public.locations where id=$1", [joes.location]);
+    for (const shop of [before, elsewhere]) await invite(shop);
+    await expect(invite(since)).rejects.toThrow(/suspended/);
+  });
+
   it("an unrelated business, wherever and whenever it is added", async () => {
     await later(-30);
     const branch = { ...joes, location: await locationOf(joes.org, "bakery") };
@@ -580,6 +621,8 @@ describe("what a suspension leaves alone", () => {
     await db.query("delete from public.locations where id=$1", [joes.location]);
     // The branch was there first, so it is nobody's way round the suspension.
     await invite(branch);
+    // Nor is one verified as another business, though it came later.
+    await invite(added);
     await invite(await shopOf("Taco group", "tacos", other));
   });
 });
@@ -708,6 +751,17 @@ describe("reinstating", () => {
     ).toBe("not_on");
   });
 
+  it("asks again for nothing that failed before it", async () => {
+    const connection = await turnOn(joes);
+    const failed = await legacy(await ready(joes, connection, "sam@example.org"), "taken");
+    await worker("public.finish_action($1,'failed','Refused.')", [failed]);
+    const { id } = await take(atLocation(joes));
+    await lift(id);
+    await expect(
+      as("authenticated", owner, () => rows("select id from public.retry_action($1)", [failed])),
+    ).rejects.toThrow(/suspended review requests here/);
+  });
+
   it("lifts only the one suspension it names", async () => {
     await later(-10);
     const location = await take(atLocation(joes));
@@ -773,6 +827,33 @@ describe("what does not lift a suspension", () => {
     await expect(invite(twin)).rejects.toThrow(/suspended/);
   });
 
+  it("an earlier date on a location added since", async () => {
+    await take(atLocation(joes));
+    const beside = { ...joes, location: await locationOf(joes.org, "joes") };
+    await db.query("delete from public.locations where id=$1", [joes.location]);
+    const again = { ...joes, location: await locationOf(joes.org, "elsewhere") };
+    await db.query("delete from public.business_reviews where location_id=$1", [again.location]);
+    for (const shop of [beside, again]) {
+      await as("authenticated", owner, () =>
+        db.query("update public.locations set created_at='2020-01-01' where id=$1", [
+          shop.location,
+        ]),
+      );
+      await expect(invite(shop)).rejects.toThrow(/suspended/);
+    }
+  });
+
+  it("turning another location of the account into the business", async () => {
+    const branch = { ...joes, location: await locationOf(joes.org, "bakery") };
+    await take(atLocation(joes));
+    await invite(branch);
+    await db.query("update public.business_reviews set current_review=false where location_id=$1", [
+      branch.location,
+    ]);
+    await verify(joes.org, branch.location, "joes");
+    await expect(invite(branch)).rejects.toThrow(/suspended/);
+  });
+
   it("removing the location and adding it again", async () => {
     await take(atLocation(joes));
     await db.query("delete from public.locations where id=$1", [joes.location]);
@@ -781,6 +862,9 @@ describe("what does not lift a suspension", () => {
     expect(await stateOf(again.location)).toBe("restricted");
     // Even where the operator has not matched it to the business yet.
     const unmatched = { ...joes, location: await locationOf(joes.org, "elsewhere") };
+    await db.query("delete from public.business_reviews where location_id=$1", [
+      unmatched.location,
+    ]);
     await expect(invite(unmatched)).rejects.toThrow(/suspended/);
   });
 
@@ -813,6 +897,25 @@ describe("what does not lift a suspension", () => {
     await expect(invite(again)).rejects.toThrow(/suspended/);
     expect(await stateOf(tacos.location)).toBe("current");
     await verified(tacos);
+  });
+
+  it("nor a shop the organization no longer has and another account runs", async () => {
+    const sold = await locationOf(joes.org, "tacos");
+    await db.query("delete from public.locations where id=$1", [sold]);
+    const tacos = await shopOf("Taco group", "tacos", other);
+    await later(1);
+    await take(atOrganization(joes));
+    expect(await stateOf(tacos.location)).toBe("current");
+    await verified(tacos);
+  });
+
+  it("but does reach one it removed first and then opened under another account", async () => {
+    const closed = await locationOf(joes.org, "tacos");
+    await db.query("delete from public.locations where id=$1", [closed]);
+    await later(1);
+    await take(atOrganization(joes));
+    const tacos = await shopOf("Joe's tacos", "tacos", other);
+    await expect(invite(tacos)).rejects.toThrow(/suspended/);
   });
 
   it("nor reaches a business that somebody only claimed to be", async () => {

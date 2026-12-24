@@ -1604,8 +1604,10 @@ export function createSupabaseStore(
       if (error) fail("Read what privacy requests need", error);
       return data ? PrivacyHelpSchema.shape.requests.parse(data) : null;
     },
-    async reviewSuspensions() {
-      const { data, error } = await db.rpc("operator_review_suspensions");
+    async reviewSuspensions(locationId) {
+      const { data, error } = await db.rpc("operator_review_suspensions", {
+        loc: locationId ?? null,
+      });
       if (error) fail("List review request suspensions", error);
       return data ? ReviewSuspensionsSchema.shape.suspensions.parse(data) : null;
     },

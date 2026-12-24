@@ -24,6 +24,7 @@ import {
   type PrivacyStepped,
   PrivacyStepSchema,
   planImpact,
+  ReviewSuspensionSchema,
   type ReviewSuspensionStepped,
   ReviewSuspensionStepSchema,
   reductions,
@@ -114,7 +115,10 @@ const SUSPENSION_REFUSED: Record<NonNullable<ReviewSuspensionStepped["refused"]>
 };
 
 operatorRoutes.get("/operator/review-suspensions", async (c) => {
-  const suspensions = await c.get("store").reviewSuspensions();
+  const at = c.req.query("location_id");
+  if (at !== undefined && !ReviewSuspensionSchema.shape.id.safeParse(at).success)
+    throw notFound("Location");
+  const suspensions = await c.get("store").reviewSuspensions(at);
   if (!suspensions) throw new ApiError(404, "not_found", "Not found");
   return c.json({ suspensions });
 });

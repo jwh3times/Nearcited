@@ -2480,7 +2480,8 @@ or admin of the location's organization alone, and by the worker's `finish_conne
 and the operator and written by no API role: only the worker's `receive_receipt()`,
 `record_receipt_drop()`, `drop_expired_held_contacts()` and `drop_spent_contacts()` write them,
 with the `stop_review_requests` and `forget_asked_contact` triggers, which delete a location's
-contacts when its review requests stop and a contact when its request ends, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
+contacts when its review requests stop and a contact when its request ends,
+`operator_review_suspension()`, which deletes those of every location a suspension reaches, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
 or admin of the organization and no one else, the operator included, decide a sender. The database's owner alone runs
 `end_reviews_after_restore()`, which empties `customer_contacts` after a restore. `customer_contacts.address` is
 granted to no API role, the operator included: every other column is granted by name, so a
@@ -2853,6 +2854,7 @@ code was asked for, by receipt, with the moment it is deleted at the latest (`de
 | The customer cancels or stops, or the request is declined or expires | Deleted by a trigger |
 | Review requests are turned off, leave the plan or the location is paused by it, or the account starts closing | Every one of the location's is deleted and its waiting requests lapse as `turned_off` |
 | The business review stops standing: denied, held, replaced, or its details, time zone, reply address, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
+| The operator suspends review requests there | Every one of the location's is deleted and its waiting requests lapse as `suspended` (`end_suspended_reviews`) |
 
 A merchant agreement that reaches its yearly deadline ends no request by itself. The handoff refuses
 it, and its address goes with the request the same morning.

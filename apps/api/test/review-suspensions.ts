@@ -20,6 +20,8 @@ export interface ReviewSuspensionRow
   appeals: Omit<ReviewSuspension["appeals"][number], "overdue">[];
   /** The locations there already were, which the database tells by when each was made. */
   existing: string[];
+  /** Those of them already verified as the same business. */
+  branches: string[];
   business_keys: string[];
 }
 
@@ -47,17 +49,20 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
     const location = db.locations.find((l) => l.id === locationId);
     if (!location) return false;
     if (s.scope === "service") return true;
-    const key = db.businessReviews.get(locationId)?.businessKey;
+    const review = db.businessReviews.get(locationId);
+    const key = review?.businessKey;
     const sameBusiness =
       key !== undefined &&
       (s.business_keys.includes(key) || verifiedAt(s.organization_id, s.location_id).includes(key));
     const own = location.organization_id === s.organization_id;
     if (s.scope === "organization") return own || sameBusiness;
-    const added = !s.existing.includes(locationId);
     return (
       locationId === s.location_id ||
-      (sameBusiness && (!own || added)) ||
-      (s.location_id === null && own && added)
+      (sameBusiness && !s.branches.includes(locationId)) ||
+      (s.location_id === null &&
+        own &&
+        !s.existing.includes(locationId) &&
+        (s.business_keys.length === 0 || review?.status !== "verified"))
     );
   };
   const suspended = (locationId: string, issued?: string) =>
@@ -75,6 +80,7 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
     }));
   const view = ({
     existing: _existing,
+    branches: _branches,
     business_keys: _keys,
     ...s
   }: ReviewSuspensionRow): ReviewSuspension => ({
@@ -100,10 +106,12 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
           return kept;
         }),
 
-    list(): ReviewSuspension[] {
+    list(locationId?: string): ReviewSuspension[] {
       const due = (s: ReviewSuspensionRow) => time(open(s)?.due_at ?? null);
       return db.reviewSuspensions
-        .filter(recent)
+        .filter((s) =>
+          locationId === undefined ? recent(s) : s.lifted_at === null && covers(s, locationId),
+        )
         .sort((a, b) => (due(a) === due(b) ? latest(a, b) : due(a) - due(b)))
         .map(view);
     },
@@ -120,6 +128,7 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
             ? change.organization_id
             : (location?.organization_id ?? null);
         if (organization_id && !db.organizations.some((o) => o.id === organization_id)) return null;
+        const keys = verifiedAt(organization_id, location?.id ?? null);
         const active = db.reviewSuspensions.find(
           (s) =>
             s.lifted_at === null &&
@@ -139,7 +148,19 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
           lift_reason: null,
           appeals: [],
           existing: db.locations.map((l) => l.id),
-          business_keys: verifiedAt(organization_id, location?.id ?? null),
+          business_keys: keys,
+          branches: db.locations
+            .filter((l) => {
+              const review = db.businessReviews.get(l.id);
+              return (
+                location !== undefined &&
+                l.organization_id === organization_id &&
+                l.id !== location.id &&
+                review?.status === "verified" &&
+                keys.includes(review.businessKey)
+              );
+            })
+            .map((l) => l.id),
         };
         db.reviewSuspensions.push(made);
         end((locationId) => covers(made, locationId));

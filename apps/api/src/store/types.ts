@@ -622,9 +622,10 @@ export interface Store {
   privacyHelp(organizationId: string): Promise<PrivacyHelp | null>;
   /**
    * The suspensions of review requests in force, and those lifted in the last thirty days: appeals
-   * waiting for an answer first. Null for anyone but the operator.
+   * waiting for an answer first. Given a location, only those in force that reach it, another
+   * account's of the same business included. Null for anyone but the operator.
    */
-  reviewSuspensions(): Promise<ReviewSuspension[] | null>;
+  reviewSuspensions(locationId?: string): Promise<ReviewSuspension[] | null>;
   /**
    * Suspends review requests somewhere, or lifts a suspension or turns its appeal down, recorded
    * with who did it. Null for anyone but the operator, and for a place that is not there.

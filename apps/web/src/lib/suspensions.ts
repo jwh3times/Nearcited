@@ -1,4 +1,4 @@
-import type { Location, OwnReviewSuspension, ReviewSuspension } from "@nearcited/shared";
+import type { OwnReviewSuspension, ReviewSuspension } from "@nearcited/shared";
 import { CONTACT_EMAIL } from "./legal";
 
 type Reason = ReviewSuspension["reason"];
@@ -96,16 +96,3 @@ export function explained(s: OwnReviewSuspension): { title: string; why: string;
 /** Whether anything still suspends a location. */
 export const suspended = (all: readonly OwnReviewSuspension[]): boolean =>
   all.some((s) => s.lifted_at === null);
-
-/** The suspensions in force that were made for a location, its organization or everyone. */
-export const reaching = (
-  all: readonly ReviewSuspension[],
-  location: Pick<Location, "id" | "organization_id">,
-): ReviewSuspension[] =>
-  all.filter(
-    (s) =>
-      s.lifted_at === null &&
-      (s.scope === "service" ||
-        (s.scope === "organization" && s.organization_id === location.organization_id) ||
-        s.location_id === location.id),
-  );

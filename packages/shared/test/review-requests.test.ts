@@ -201,6 +201,11 @@ describe("an appeal against a suspension", () => {
     expect(usable("Ask jane@example.test about her visit on Monday.")).toBe(false);
     expect(usable("We posted the new rules @ the till on Monday.")).toBe(true);
   });
+
+  it("carries no hidden character, and may run over several lines", () => {
+    expect(usable(`We posted the new rules${String.fromCharCode(0)} on Monday.`)).toBe(false);
+    expect(usable("We posted the new rules.\r\n\n\tEveryone has read them.")).toBe(true);
+  });
 });
 
 it("suspends the whole service only for an incident, and never as a restore does", () => {

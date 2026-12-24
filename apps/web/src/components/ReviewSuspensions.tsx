@@ -11,7 +11,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "../lib/api";
 import type { Ask } from "../lib/dialog";
 import { formatDate } from "../lib/format";
-import { LIFTS, REASONS, reaching, TURNED_DOWN } from "../lib/suspensions";
+import { LIFTS, REASONS, TURNED_DOWN } from "../lib/suspensions";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 
@@ -241,10 +241,14 @@ function Choice<T extends string>({
 
 /** For the operator, on a customer's location: what suspends it, and suspending it or its owner. */
 export function SuspendReviews({ location }: { location: Location }) {
-  const all = useAll();
+  const all = useQuery({
+    queryKey: [...SUSPENSIONS, location.id],
+    queryFn: () => api.reviewSuspensionsReaching(location.id),
+    refetchInterval: 60_000,
+  });
   const { busy, ask, dialog } = useStep();
   const [scope, setScope] = useState<"location" | "organization">("location");
-  const active = reaching(all.data?.suspensions ?? [], location);
+  const active = all.data?.suspensions ?? [];
   return (
     <section className="card set-card" aria-label="Suspend review requests">
       <h2 className="set-title">Suspend review requests</h2>
@@ -252,7 +256,15 @@ export function SuspendReviews({ location }: { location: Location }) {
         {all.data &&
           (active.length === 0
             ? "Not suspended"
-            : `Suspended: ${active.map((s) => REASONS[s.reason].toLowerCase()).join("; ")}`)}
+            : `Suspended: ${active
+                .map(
+                  (s) =>
+                    REASONS[s.reason].toLowerCase() +
+                    (s.organization_id === null || s.organization_id === location.organization_id
+                      ? ""
+                      : ` (made against ${s.organization})`),
+                )
+                .join("; ")}`)}
       </p>
       <p className="set-sub">
         Lift a suspension or answer an appeal on the Operator page. It also stops the same verified

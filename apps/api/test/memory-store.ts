@@ -1635,8 +1635,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async privacyHelp(organizationId) {
       return ownsOrg(organizationId) ? privacy.help(organizationId) : null;
     },
-    async reviewSuspensions() {
-      return isOperator ? suspensions.list() : null;
+    async reviewSuspensions(locationId) {
+      return isOperator ? suspensions.list(locationId) : null;
     },
     async reviewSuspensionStep(change) {
       return isOperator ? suspensions.step(change) : null;

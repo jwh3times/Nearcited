@@ -19,6 +19,10 @@ create table public.review_suspensions (
   location_id uuid references public.locations on delete set null,
   -- The verified businesses there when it was made, still known once a location is removed.
   business_keys bytea[] not null default '{}',
+  -- For one location, the organization's others at that moment, and those of them verified as the
+  -- same business. Kept here because a member can write when a location was made.
+  others uuid[] not null default '{}',
+  branches uuid[] not null default '{}',
   reason text not null check (reason in
     ('consent','manipulation','abuse','volume','exclusions','complaints','opt_outs','incident','recovery')),
   suspended_at timestamptz not null,
@@ -43,22 +47,26 @@ create policy no_direct_access on public.review_suspensions for all using (false
 -- Whether a suspension reaches a location. It follows the verified business, so opening another
 -- account, or adding the place again, does not get round it. Only a verified reference counts: one
 -- somebody merely claimed must not restrict the business it belongs to. Another location that was
--- there already is left alone when one location is suspended.
+-- there already is left alone when one location is suspended, unless it turns into that business.
+-- Once the suspended location is removed, one added since is taken for it until it is verified as
+-- another business.
 create function public.review_suspension_covers(s public.review_suspensions, loc uuid) returns boolean
 language sql stable security definer set search_path='' as $$
   select exists(select from public.locations l
-    left join lateral (select c.business_key from public.business_reviews c where c.location_id=l.id
+    left join lateral (select c.business_key,c.status from public.business_reviews c where c.location_id=l.id
       order by c.current_review desc,c.reviewed_at desc,c.id desc limit 1) k on true
     cross join lateral (select coalesce(k.business_key=any(s.business_keys),false) or exists(
       select from public.business_reviews b where b.organization_id=s.organization_id and b.status='verified'
-        and (s.scope='organization' or b.location_id=s.location_id)
+        and (b.location_id=s.location_id
+          or (s.scope='organization' and (b.location_id is not null or b.reviewed_at>s.suspended_at)))
         and b.business_key=k.business_key) as same_business) m
     where l.id=loc and case s.scope
       when 'service' then true
       when 'organization' then l.organization_id=s.organization_id or m.same_business
       else l.id=s.location_id
-        or (m.same_business and (l.organization_id<>s.organization_id or l.created_at>s.suspended_at))
-        or (s.location_id is null and l.organization_id=s.organization_id and l.created_at>s.suspended_at)
+        or (m.same_business and l.id<>all(s.branches))
+        or (s.location_id is null and l.organization_id=s.organization_id and l.id<>all(s.others)
+          and (s.business_keys='{}' or k.status is distinct from 'verified'))
       end);
 $$;
 revoke execute on function public.review_suspension_covers(public.review_suspensions,uuid)
@@ -97,8 +105,8 @@ $$;
 revoke execute on function public.lapse_suspended_reviews(uuid[]) from public,anon,authenticated,service_role;
 
 -- What a new suspension does to the locations it reaches. Organizations before actions before
--- links, as in every reservation, handoff and withdrawal, so each of those either finished first
--- or sees the suspension. Every readable address goes too: nothing may be sent to it now, and a
+-- links, as in every reservation, handoff, withdrawal, claim and retry, so each of those either
+-- finished first or sees the suspension. Every readable address goes too: nothing may be sent to it now, and a
 -- later request needs the customer to choose again. Delivery reports, opt-outs, consent evidence
 -- and the repeat check are not touched.
 create function public.end_suspended_reviews(suspension uuid) returns integer
@@ -264,6 +272,11 @@ declare
   took date;
   try integer;
 begin
+  -- The organization before the request, as a suspension takes them. Claiming its allowance below
+  -- takes the same lock, so this one is no weaker.
+  perform 1 from public.organizations o where o.id = (
+    select l.organization_id from public.actions r join public.locations l on l.id = r.location_id
+    where r.id = action and r.kind = 'review_request') for update;
   select * into a from public.actions where id = action for update;
   if not found or a.status <> 'approved'
     or (a.carrying_since is not null and a.carrying_since >= now() - interval '10 minutes')
@@ -277,7 +290,7 @@ begin
   end if;
 
   -- One that was with a worker when its location was suspended ends here, before another try.
-  if a.kind='review_request' and public.review_suspended(a.location_id) then
+  if a.kind='review_request' and public.review_suspended(a.location_id,a.proposed_at) then
     perform public.lapse_suspended_reviews(array[a.id]);
     return 0;
   end if;
@@ -500,7 +513,8 @@ begin
   return made.status::text;
 end;
 $$;
--- As before, and a request that failed is not asked for again while its location is suspended.
+-- As before, and a request that failed is not asked for again while its location is suspended, or
+-- after a suspension it was made before.
 create or replace function public.retry_action(action uuid)
 returns setof public.actions
 language plpgsql security definer set search_path = ''
@@ -510,6 +524,9 @@ declare
   a public.actions;
   terms public.action_kind_terms;
 begin
+  perform 1 from public.organizations o where o.id = (
+    select l.organization_id from public.actions r join public.locations l on l.id = r.location_id
+    where r.id = action and r.kind = 'review_request') for key share;
   select * into a from public.actions where id = action for update;
   if not found or not public.can_access_location(a.location_id) then
     return;
@@ -517,8 +534,8 @@ begin
   if a.status <> 'failed' then
     raise exception 'Only an action that failed can be asked for again.' using errcode = 'NC013';
   end if;
-  if a.kind = 'review_request' and public.review_suspended(a.location_id) then
-    raise exception 'Nearcited has suspended review requests here, so this is not asked for again.'
+  if a.kind = 'review_request' and public.review_suspended(a.location_id, a.proposed_at) then
+    raise exception 'Nearcited suspended review requests here, so this is not asked for again.'
       using errcode = 'NC013';
   end if;
   if a.not_before is not null and a.lapses_at <= now() then
@@ -628,18 +645,21 @@ $$;
 revoke execute on function public.review_suspension_view(uuid) from public,anon,authenticated,service_role;
 
 -- Every suspension in force, and those lifted in the last thirty days: appeals waiting for an
--- answer first, the soonest due at the top. Null for anyone but the operator.
-create function public.operator_review_suspensions() returns jsonb
+-- answer first, the soonest due at the top. Given a location, only those in force that reach it,
+-- wherever they were made. Null for anyone but the operator.
+create function public.operator_review_suspensions(loc uuid default null) returns jsonb
 language sql stable security definer set search_path='' as $$
   select case when coalesce(public.is_operator(),false) then coalesce(
     (select jsonb_agg(public.review_suspension_view(s.id)
         order by a.due_at nulls last,s.lifted_at desc nulls first,s.suspended_at desc,s.id)
       from public.review_suspensions s
         left join public.review_appeals a on a.suspension_id=s.id and a.decided_at is null
-      where s.lifted_at is null or s.lifted_at>public.review_clock()-interval '30 days'),'[]') end;
+      where case when loc is null
+        then s.lifted_at is null or s.lifted_at>public.review_clock()-interval '30 days'
+        else s.lifted_at is null and public.review_suspension_covers(s,loc) end),'[]') end;
 $$;
-revoke execute on function public.operator_review_suspensions() from public,anon,service_role;
-grant execute on function public.operator_review_suspensions() to authenticated;
+revoke execute on function public.operator_review_suspensions(uuid) from public,anon,service_role;
+grant execute on function public.operator_review_suspensions(uuid) to authenticated;
 
 -- One step of the operator's, recorded in the same transaction (ADR 0005). Null where the caller
 -- may not, or what it names is not there. A step that does not fit changes nothing and says why in
@@ -653,7 +673,9 @@ declare
   instant timestamptz := public.review_clock();
   org uuid;
   loc uuid;
+  keys bytea[];
   ended integer;
+  also jsonb;
   refused text;
 begin
   if not coalesce(public.is_operator(),false) then return null; end if;
@@ -670,10 +692,21 @@ begin
       select id into org from public.organizations where id=(change->>'organization_id')::uuid;
       if not found then return null; end if;
     end if;
+    -- A business the organization no longer has a location for counts unless another account runs it.
+    keys := array(select distinct b.business_key from public.business_reviews b
+      where b.organization_id=org and b.status='verified' and case when loc is not null then b.location_id=loc
+        else b.location_id is not null or not exists(select from public.business_reviews c
+          where c.business_key=b.business_key and c.organization_id<>org
+            and c.status='verified' and c.location_id is not null) end);
     insert into public.review_suspensions
-      (scope,organization_id,location_id,business_keys,reason,suspended_at,suspended_by)
-      values(change->>'scope',org,loc,array(select distinct b.business_key from public.business_reviews b
-        where b.organization_id=org and b.status='verified' and (loc is null or b.location_id=loc)),
+      (scope,organization_id,location_id,business_keys,others,branches,reason,suspended_at,suspended_by)
+      values(change->>'scope',org,loc,keys,
+        array(select l.id from public.locations l where loc is not null and l.organization_id=org and l.id<>loc),
+        array(select l.id from public.locations l cross join lateral (
+            select c.business_key,c.status from public.business_reviews c where c.location_id=l.id
+              order by c.current_review desc,c.reviewed_at desc,c.id desc limit 1) k
+          where loc is not null and l.organization_id=org and l.id<>loc
+            and k.status='verified' and k.business_key=any(keys)),
         why,instant,auth.uid())
       on conflict do nothing returning * into s;
     if not found then
@@ -682,6 +715,10 @@ begin
         and organization_id is not distinct from org and location_id is not distinct from loc;
     else
       ended := public.end_suspended_reviews(s.id);
+      if org is not null then
+        select jsonb_agg(distinct l.organization_id) into also from public.locations l
+          where l.organization_id<>org and public.review_suspension_covers(s,l.id);
+      end if;
     end if;
 
   elsif step in ('reinstate','reject') then
@@ -711,7 +748,7 @@ begin
     insert into public.operator_actions(actor_id,organization_id,action,detail)
       values(auth.uid(),s.organization_id,'review_suspension',jsonb_strip_nulls(jsonb_build_object(
         'suspension',s.id,'step',step,'scope',s.scope,'location_id',s.location_id,
-        'reason',why,'ended',ended)));
+        'reason',why,'ended',ended,'also',also)));
   end if;
   return jsonb_build_object('suspension',public.review_suspension_view(s.id),'refused',refused);
 end;

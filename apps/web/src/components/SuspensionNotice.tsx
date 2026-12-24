@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
 import { formatDate } from "../lib/format";
+import { useIsOwner } from "../lib/owner";
 import { reviewRequestsKey } from "../lib/review-requests";
 import { explained, TURNED_DOWN } from "../lib/suspensions";
 import { ErrorNote } from "./ErrorNote";
@@ -16,15 +17,11 @@ const suspensionsKey = (id: string) => [...reviewRequestsKey(id), "suspensions"]
 
 /** What suspends a location's review requests. Only an owner is told. */
 export function useSuspensions(id: string, organizationId: string) {
-  // Only an owner's account carries its billing.
-  const account = useQuery({
-    queryKey: ["account", organizationId],
-    queryFn: () => api.organizationAccount(organizationId),
-  });
+  const isOwner = useIsOwner(organizationId);
   return useQuery({
     queryKey: suspensionsKey(id),
     queryFn: () => api.reviewSuspensionsAt(id),
-    enabled: account.data?.billing != null,
+    enabled: isOwner,
     refetchInterval: 60_000,
   });
 }
@@ -75,7 +72,7 @@ function Suspension({
                   ? `We have your appeal of ${formatDate(appeal.submitted_at)}. Our answer is late, and we’re sorry.`
                   : `We have your appeal of ${formatDate(appeal.submitted_at)}. We aim to answer by ${formatDate(appeal.due_at)}.`}
           </p>
-          <details>
+          <details className="set-more">
             <summary>What you sent</summary>
             <p className="appeal-words">{appeal.statement}</p>
           </details>

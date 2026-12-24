@@ -175,7 +175,7 @@ system works; this file only settles vocabulary.
   **review invitations** and send automated **review requests**, at one location, one
   organization or everywhere. Customers can still cancel, opt out and exercise their privacy
   choices.
-- **Appeal**: an owner's answer to a **review request suspension**, with evidence of what was
+- **Suspension appeal**: an owner's answer to a **review request suspension**, with evidence of what was
   corrected. It lifts nothing by itself.
 - **Reinstatement**: the operator's dated decision to lift a **review request suspension**. Only a
   new transaction and new **customer consent** can lead to a request after it.

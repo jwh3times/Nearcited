@@ -365,6 +365,9 @@ export const api = {
     json(ReviewAppealedSchema, "POST", `/review-suspensions/${id}/appeals`, { statement }),
   /** Every suspension of review requests. Operator only, as is each step on one. */
   reviewSuspensions: () => json(ReviewSuspensionsSchema, "GET", "/operator/review-suspensions"),
+  /** Those in force that reach a location, wherever they were made. */
+  reviewSuspensionsReaching: (locationId: string) =>
+    json(ReviewSuspensionsSchema, "GET", `/operator/review-suspensions?location_id=${locationId}`),
   workReviewSuspension: (change: ReviewSuspensionStep) =>
     json(ReviewSuspensionSteppedSchema, "POST", "/operator/review-suspensions", change),
   ownerTerms: (id: string) => json(OwnerTermsSchema, "GET", `/organizations/${id}/terms`),
