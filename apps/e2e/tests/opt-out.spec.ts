@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { createAccount, grantRole, signIn, withScannedLocation } from "../support/account";
+import { privacyExercise } from "../support/privacy";
 
 /** A link no review request ever carried. */
 const MADE_UP = "/opt-out/made-up-token-that-no-email-carried";
@@ -115,118 +117,9 @@ test("says the business won't ask again once the click is taken", async ({ page 
 test("verifies a mailbox before showing one business's records, and resubscribes only on a separate choice", async ({
   page,
 }) => {
-  // The real server-rendered page over the in-memory store. No deployment installs it.
-  const { PrivacyCenter } = await import("../../api/src/privacy-center");
-  const { askingKeys } = await import("../../api/src/actions/review-requests");
-  const { createMemoryDb, memoryStore } = await import("../../api/test/memory-store");
-  const keys = await askingKeys(btoa("a".repeat(32)));
-  if (!keys) throw new Error("Missing synthetic signing key");
-  const now = "2026-12-22T18:00:00.000Z";
-  const db = createMemoryDb();
-  db.now = now;
-  const owner = "a0000000-0000-4000-8000-000000000001";
-  db.testAccounts.add(owner);
-  const store = memoryStore(db, owner);
-  const organization = await store.createOrganization("Raleigh Pizza Group");
-  /** A business with one invitation of Jane's waiting for tomorrow. */
-  const business = async (name: string, website: string) => {
-    const key = crypto.randomUUID();
-    const location = await store.createLocation(organization.id, {
-      name,
-      website,
-      address_line: null,
-      city: "Raleigh",
-      region: "NC",
-      country_code: "US",
-      google_place_id: null,
-      primary_category: "Restaurant",
-      time_zone: "America/New_York",
-      phone: null,
-      postal_code: null,
-    });
-    db.businessReviews.set(location.id, {
-      facts: "",
-      revision: "",
-      key: "",
-      businessKey: key,
-      status: "verified",
-      reviewed_at: now,
-    });
-    const token = crypto.randomUUID();
-    const receipt = crypto.randomUUID();
-    db.reviewChoices.set(receipt, {
-      token,
-      org: organization.id,
-      business: key,
-      fingerprint: await keys.fingerprint("jane@example.test"),
-      cancelled: false,
-    });
-    db.reviewLinks.push({
-      approval: null,
-      locationId: location.id,
-      transactionId: crypto.randomUUID(),
-      token,
-      form: "https://g.page/r/example/review",
-      zone: "America/New_York",
-      day: "2026-12-22",
-      reservation: { receipt, verified_at: now, scheduled_at: "2026-12-23T15:00:00.000Z" },
-    });
-    db.reviewConsents.set(token, {
-      fingerprint: "e".repeat(64),
-      record: {
-        invitation: token,
-        business_key: "b".repeat(64),
-        location_id: location.id,
-        transaction_id: crypto.randomUUID(),
-        consent_at: now,
-        consent_version: "2026-12-18",
-        zone: "America/New_York",
-        adult: true,
-        nc_resident: true,
-        verified_at: now,
-        withdrawn_at: null,
-        outcome: "sample_unsent",
-        expires_at: "2029-12-22T18:00:00.000Z",
-      },
-    });
-    return { key, receipt, link: await keys.choiceToken(receipt) };
-  };
+  const { db, inbox, business, code, verify } = await privacyExercise(page);
   const pizza = await business("Joe's Pizza", "https://joes.example");
   const tacos = await business("Durham Tacos", "https://tacos.example");
-  const inbox: string[] = [];
-  const center = new PrivacyCenter(
-    () => Date.parse(now),
-    (_, text) => inbox.push(text),
-    memoryStore(db, null),
-    keys,
-  );
-  await page.route("**/api/privacy-center*", async (route) => {
-    const incoming = route.request();
-    const result = await center.respond(
-      new Request(incoming.url(), {
-        method: incoming.method(),
-        headers: {
-          "CF-Connecting-IP": "192.0.2.15",
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: incoming.postData(),
-      }),
-    );
-    await route.fulfill({
-      status: result.status,
-      headers: Object.fromEntries(result.headers),
-      body: await result.text(),
-    });
-  });
-  await page.route("**/api/opt-out/**", (route) =>
-    route.fulfill({ json: { marketing: "unavailable" } }),
-  );
-  const verify = async (address: string) => {
-    await page.getByLabel(/Sample email address/).fill(address);
-    await page.getByRole("button", { name: "Email me a code" }).click();
-    await page.getByLabel("Enter your code").fill(inbox.at(-1)?.match(/\d{6}/)?.[0] ?? "");
-    await page.getByRole("button", { name: "Verify code" }).click();
-  };
 
   // Someone holding Jane's link proves their own mailbox, and sees nothing of Jane's.
   await page.goto(`/opt-out/${pizza.link}`);
@@ -244,7 +137,7 @@ test("verifies a mailbox before showing one business's records, and resubscribes
   await page.getByLabel(/Sample email address/).fill("jane@example.test");
   await page.getByLabel("The business’s website").fill("joes.example");
   await page.getByRole("button", { name: "Email me a code" }).click();
-  const right = inbox.at(-1)?.match(/\d{6}/)?.[0] ?? "";
+  const right = code();
   await page.getByLabel("Enter your code").fill(right === "000000" ? "111111" : "000000");
   await page.getByRole("button", { name: "Verify code" }).click();
   await expect(page.getByLabel("Enter your code")).toBeVisible();
@@ -280,4 +173,67 @@ test("verifies a mailbox before showing one business's records, and resubscribes
   );
   expect(db.reviewChoices.get(tacos.receipt)?.cancelled).toBe(false);
   expect(inbox).toHaveLength(2);
+});
+
+test("answers a deletion on the page it was asked on, with the owner's help, and takes an appeal", async ({
+  page,
+}) => {
+  const { db, business, verify, serveSignedIn } = await privacyExercise(page);
+  const { link } = await business("Joe's Pizza", "https://joes.example");
+  await serveSignedIn();
+  const mine = async () => {
+    await page.goto(`/api/privacy-center?link=${encodeURIComponent(link)}`);
+    await verify("jane@example.test");
+  };
+  await mine();
+  await page.getByRole("button", { name: "Ask for deletion" }).click();
+  await expect(page.getByText("We’ll acknowledge it here by December 24, 2026.")).toBeVisible();
+  const id = db.privacyRequests[0]?.id ?? "";
+
+  const operator = await createAccount();
+  await grantRole(operator, "operator");
+  const { location } = await withScannedLocation(operator);
+  await signIn(page, operator, "/operator");
+  const section = page.getByRole("region", { name: "Privacy requests" });
+  await expect(section).toContainText("Joe's Pizza");
+  // Nothing on the operator's page says whose request it is.
+  await expect(section).not.toContainText(/@example|jane/i);
+  await section.getByText("Delete what is held").click();
+  // Filled in from what the customer declared.
+  await expect(section.getByLabel("State or country")).toHaveValue("US-NC");
+  await section.getByRole("button", { name: "Acknowledge" }).click();
+  await section.getByRole("button", { name: "Look up what is held" }).click();
+  await expect(section.getByText("1 unsent request")).toBeVisible();
+
+  await section.getByLabel("Ask for help from").selectOption("The business’s owner");
+  await section.getByRole("button", { name: "Record that you asked" }).click();
+  await page.goto(`/locations/${location.id}`);
+  const notice = page.getByRole("region", { name: "Privacy request" });
+  await expect(notice).toContainText(id);
+  await expect(notice).not.toContainText(/@example|jane/i);
+
+  await page.goto("/operator");
+  await section.getByText("Delete what is held").click();
+  await section.getByRole("button", { name: "Carry it out" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Carry it out" }).click();
+  await expect(section.getByText("0 unsent requests")).toBeVisible();
+  await section.getByRole("button", { name: "Close the request" }).click();
+  const closing = page.getByRole("dialog").getByRole("button", { name: "Close the request" });
+  await closing.click();
+  await expect(section.getByRole("alert")).toContainText("waiting_on_help");
+  await section.getByRole("button", { name: "The business’s owner answered" }).click();
+  await section.getByRole("button", { name: "Close the request" }).click();
+  await closing.click();
+  await expect(section.getByText("Closed: done")).toBeVisible();
+  await expect(section.getByRole("button", { name: /Close the request|Carry it out/ })).toHaveCount(
+    0,
+  );
+
+  await mine();
+  await expect(page.getByText("Done on December 22, 2026.")).toBeVisible();
+  await expect(page.getByText(/The record of your consent, without your address/)).toBeVisible();
+  await page.getByRole("button", { name: "Appeal this answer" }).click();
+  await expect(page.getByRole("status")).toContainText("Your appeal is recorded.");
+  await page.goto("/operator");
+  await expect(section.getByText("Appeal", { exact: true })).toBeVisible();
 });

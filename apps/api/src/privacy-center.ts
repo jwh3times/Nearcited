@@ -1,6 +1,8 @@
 import {
   CORRECTION_SUBJECTS,
   hostOf,
+  type PRIVACY_KEPT,
+  type PrivacyAnswer,
   type PrivacyChange,
   PrivacyFormSchema,
   type PrivacyPlace,
@@ -63,9 +65,102 @@ const SUBJECT: Record<(typeof CORRECTION_SUBJECTS)[number], string> = {
   choice: "I didn’t make that choice",
 };
 
+/** The deadlines are kept on this clock, so every day is shown on it. */
 const day = (at: string) =>
-  new Date(at).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
+  new Date(at).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "America/New_York" });
+/** A version is a day with no time, so it is the same day everywhere. */
+const versionDay = (version: string) => day(`${version}T12:00:00Z`);
 
+/** What stays after a deletion, and why. An access answer names the same things. */
+const KEPT: Record<(typeof PRIVACY_KEPT)[number], string> = {
+  address: "Your email address, until the review request you asked for is sent or ends",
+  evidence: "The record of your consent, without your address, in case the email is disputed",
+  repeat: "That a review request was sent, so that you aren’t asked again within twelve months",
+  stop: "Your opt-out, so that we can honor it",
+  links: "The links in your recent review emails, for about a month, so that they go on working",
+  marketing: "Your request to stop the business’s other marketing emails, so that it is honored",
+};
+/**
+ * What no answer covers, told to everyone alike. Saying it only where it applied would reveal
+ * another business.
+ */
+const UNCOVERED = `<p>Some records can’t be part of this answer. A consent record no longer leads back to your address once its email links have expired, or twelve months after its review request was sent. We also keep codes made from addresses that an email couldn’t reach, that reported one as spam, or that a business has already asked, so that they aren’t emailed again. We tell everyone this, because saying more could reveal another business.</p>`;
+const list = (items: string[]) => `<ul>${items.map((item) => `<li>${item}</li>`).join("\n")}</ul>`;
+
+function consentText(consent: NonNullable<PrivacyAnswer["consents"]>[number]) {
+  const said = [
+    consent.adult && "were at least 18",
+    consent.nc_resident && "lived in North Carolina",
+  ].filter(Boolean);
+  return [
+    consent.location && `${escaped(consent.location)}.`,
+    `You asked for a review email on ${day(consent.consent_at)} and verified your address on ${day(consent.verified_at)}.`,
+    `Wording of ${versionDay(consent.consent_version)}.`,
+    said.length > 0 && `You said you ${said.join(" and ")}.`,
+    consent.sent_at && `Sent on ${day(consent.sent_at)}.`,
+    `${STATUS[consent.outcome]}.`,
+    consent.withdrawn_at && `Withdrawn on ${day(consent.withdrawn_at)}.`,
+    ...consent.corrections.map((subject) => `You told us: ${SUBJECT[subject]}.`),
+    `We keep this record until ${day(consent.expires_at)}. Visit reference ${consent.transaction_id}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Where a filed request stands and, once it is closed, its answer. */
+function answerText(
+  kind: PrivacyRecord["filed"][number]["kind"],
+  answer: PrivacyAnswer,
+  now: number,
+) {
+  const late = (due: string) => Date.parse(due) <= now;
+  const parts = [answer.appealed_at && `<p>Appealed on ${day(answer.appealed_at)}.</p>`];
+  if (answer.state === "received")
+    parts.push(
+      late(answer.ack_due_at)
+        ? `<p>We’re late. We should have acknowledged this by ${day(answer.ack_due_at)}.</p>`
+        : `<p>We’ll acknowledge it here by ${day(answer.ack_due_at)}.</p>`,
+    );
+  if (answer.state === "acknowledged")
+    parts.push(
+      late(answer.due_at)
+        ? `<p>Acknowledged. We’re late. We aimed to finish by ${day(answer.due_at)}.</p>`
+        : `<p>Acknowledged. We aim to finish by ${day(answer.due_at)}.</p>`,
+    );
+  if (!answer.closed_at) return parts.filter(Boolean).join("\n");
+
+  if (answer.outcome === "declined") {
+    const why =
+      answer.reason === "accurate"
+        ? "We checked the record and found it accurate, so we left it as it was."
+        : kind === "correction"
+          ? "We found no consent record of yours to correct at this business."
+          : "We found nothing about you at this business.";
+    parts.push(`<p>Answered on ${day(answer.closed_at)}. ${why}</p>`);
+    if (answer.reason === "nothing_held") parts.push(UNCOVERED);
+  } else {
+    parts.push(`<p>Done on ${day(answer.closed_at)}.</p>`);
+    const kept = list(answer.kept.map((item) => KEPT[item]));
+    if (kind === "correction")
+      parts.push("<p>Your correction is on the record, and nothing more will be sent on it.</p>");
+    if (kind === "deletion")
+      parts.push(`${answer.kept.length ? `<p>We deleted the rest and kept:</p>${kept}` : ""}
+<p>Copies in our backups last until those backups expire. If we ever restore one, we delete your address again. We also keep this request and its answer for three years.</p>
+${UNCOVERED}`);
+    if (kind === "access" && !answer.consents)
+      parts.push("<p>We no longer show the records here. Ask again to see them.</p>");
+    if (kind === "access" && answer.consents)
+      parts.push(`${answer.kept.length ? `<p>Besides what this page shows, we hold:</p>${kept}` : ""}
+${answer.consents.length ? `<p>Your consent records:</p>${list(answer.consents.map(consentText))}` : "<p>We hold no record of your consent.</p>"}
+${answer.consents_until ? `<p>You can read these records here until ${day(answer.consents_until)}.</p>` : ""}
+<p>${answer.kept.includes("address") ? "Everywhere else" : "Here"}, we know you only by a code made from your address. We also keep this request and its answer for three years.</p>
+${UNCOVERED}`);
+  }
+  return parts.filter(Boolean).join("\n");
+}
+
+const FILED =
+  "Your request is recorded. Keep the reference below. Come back and verify your address again to read our answer. We won’t email it.";
 const field = (name: string, value: string) =>
   `<input type="hidden" name="${name}" value="${escaped(value)}">`;
 
@@ -100,7 +195,7 @@ const RESUBSCRIBE = {
   }),
 };
 
-function recordPage(record: PrivacyRecord, session: string, notice = "") {
+function recordPage(record: PrivacyRecord, session: string, now: number, notice = "") {
   const business = record.business ? escaped(record.business) : "this business";
   const wording = RESUBSCRIBE[RESUBSCRIBE_VERSION](business);
   const form = (step: string, label: string, inside = "") =>
@@ -111,9 +206,18 @@ function recordPage(record: PrivacyRecord, session: string, notice = "") {
     ) => `<li>${request.consent_at ? `Requested ${day(request.consent_at)}. ` : ""}${STATUS[request.status]}
 ${request.cancellable ? form("cancel", "Cancel this request", field("receipt", request.receipt)) : ""}</li>`,
   );
+  // Only a verified request has a record to correct.
+  const correctable = record.requests.filter((request) => request.consent_at);
   const filed = record.filed.map(
     (item) =>
-      `<li>${KIND[item.kind]}${item.subject ? `: ${SUBJECT[item.subject]}` : ""}. ${day(item.received_at)}. Reference ${item.id}</li>`,
+      `<li>${KIND[item.kind]}${item.subject ? `: ${SUBJECT[item.subject]}` : ""}. ${day(item.received_at)}. Reference ${item.id}
+${item.answer ? answerText(item.kind, item.answer, now) : ""}
+${
+  item.answer?.appeal_until
+    ? `<p>Think we got this wrong? You can appeal until ${day(item.answer.appeal_until)}. We’ll look again and answer within thirty days.</p>
+${form("appeal", "Appeal this answer", field("request", item.id))}`
+    : ""
+}</li>`,
   );
   return start(`${notice && `<p role="status">${notice}</p>`}
 <p>This page covers your verified address and ${business}, at every location. It says nothing about any other business.</p>
@@ -133,14 +237,24 @@ ${form(
 ${form("stop", `Stop all review requests from ${business}`)}`
 }
 <h2>What we hold about you</h2>
-<p>We may keep limited records of your choices after your address is gone. Each request below is recorded with a reference. Asking doesn’t stop emails by itself, and we keep what we need to honor an opt-out.</p>
+<p>We may keep limited records of your choices after your address is gone. Each request below is recorded with a reference, and we answer it on this page: verify your address again to read the answer. Asking doesn’t stop emails by itself, and we keep what we need to honor an opt-out.</p>
 ${form("access", "Ask to see what you hold")}
 ${form(
   "correction",
   "Ask for a correction",
   `<label>What is wrong?<select name="subject">${CORRECTION_SUBJECTS.map(
     (value) => `<option value="${value}">${SUBJECT[value]}</option>`,
-  ).join("")}</select></label>`,
+  ).join("")}</select></label>${
+    correctable.length > 1
+      ? `<label>Which request?<select name="receipt"><option value="">All of them</option>${correctable
+          .map(
+            ({ receipt, consent_at, status }) =>
+              `<option value="${receipt}">${day(consent_at ?? "")}: ${STATUS[status]}</option>`,
+          )
+          .join("")}</select></label>`
+      : ""
+  }
+<p>We mark the record, cancel what is still waiting on it and delete the address kept to send it.</p>`,
 )}
 ${form("deletion", "Ask for deletion")}
 ${filed.length ? `<h2>Your recorded requests and changes</h2><ul>${filed.join("\n")}</ul>` : ""}
@@ -223,7 +337,7 @@ export class PrivacyCenter {
       );
     }
     if (!record) return reply(ENDED);
-    return reply(recordPage(record, session, this.notice(change, record)));
+    return reply(recordPage(record, session, this.clock(), this.notice(change, record)));
   }
 
   private notice(change: PrivacyChange, record: PrivacyRecord) {
@@ -239,8 +353,18 @@ export class PrivacyCenter {
         return record.stopped
           ? `You’re still opted out. An earlier opt-out covers more than this business, so we can’t lift it here. Write to ${contact}.`
           : `Your opt-out for ${business} is lifted. Nothing was sent. Other limits may still apply.`;
+      case "appeal": {
+        const answer = record.filed.find((item) => item.id === change.request)?.answer;
+        return answer?.appealed_at && !answer.closed_at
+          ? "Your appeal is recorded."
+          : "Nothing was changed.";
+      }
+      case "correction":
+        if (change.receipt && !record.requests.some((r) => r.receipt === change.receipt))
+          return "Nothing was recorded.";
+        return FILED;
       default:
-        return "Your request is recorded. Keep the reference below. Come back and verify your address again to see it.";
+        return FILED;
     }
   }
 
@@ -328,6 +452,6 @@ ${entry(named)}`),
       );
     const session = crypto.randomUUID();
     this.sessions.set(session, { fingerprint, place, until: this.clock() + 10 * MINUTE });
-    return reply(recordPage(record, session));
+    return reply(recordPage(record, session, this.clock()));
   }
 }

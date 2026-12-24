@@ -6,6 +6,7 @@ import { AnswersTab } from "../components/AnswersTab";
 import { LocationHeader, LocationTabs } from "../components/LocationHeader";
 import { RenewalNotice } from "../components/MerchantOnboarding";
 import { OverviewTab } from "../components/OverviewTab";
+import { PrivacyHelpNotice } from "../components/PrivacyHelpNotice";
 import { PromptsTab } from "../components/PromptsTab";
 import { SettingsTab } from "../components/SettingsTab";
 import { SourcesTab } from "../components/SourcesTab";
@@ -116,6 +117,7 @@ export function LocationDetail() {
         readOnly={readOnly}
         onScanStarted={refresh}
       />
+      {!readOnly && <PrivacyHelpNotice organizationId={location.organization_id} />}
       {!readOnly && (
         <RenewalNotice
           id={location.id}

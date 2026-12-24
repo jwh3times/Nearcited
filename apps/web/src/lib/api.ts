@@ -58,6 +58,10 @@ import {
   PlanSchema,
   type PlanSettings,
   PriceChangeSchema,
+  PrivacyCasesSchema,
+  PrivacyHelpSchema,
+  type PrivacyStep,
+  PrivacySteppedSchema,
   PromptPageSchema,
   PublicAuditSchema,
   ReceiptSenderSchema,
@@ -343,6 +347,12 @@ export const api = {
     }),
   unmatchConnectionLocation: (connectionId: string, locationId: string) =>
     send("DELETE", `/connections/${connectionId}/locations/${locationId}`).then(() => undefined),
+  /** What privacy requests need the owner's help with. Owners only. */
+  privacyHelp: (id: string) => json(PrivacyHelpSchema, "GET", `/organizations/${id}/privacy-help`),
+  /** The privacy requests to work. Operator only, as is each step on one. */
+  privacyRequests: () => json(PrivacyCasesSchema, "GET", "/operator/privacy-requests"),
+  workPrivacyRequest: (id: string, change: PrivacyStep) =>
+    json(PrivacySteppedSchema, "POST", `/operator/privacy-requests/${id}`, change),
   ownerTerms: (id: string) => json(OwnerTermsSchema, "GET", `/organizations/${id}/terms`),
   acceptTerms: (id: string) =>
     json(OwnerTermsSchema, "POST", `/organizations/${id}/terms`, { version: TERMS_VERSION }),

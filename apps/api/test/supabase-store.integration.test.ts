@@ -1,3 +1,4 @@
+import type { PrivacyStep } from "@nearcited/shared";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { createSupabaseStore } from "../src/store/supabase";
@@ -2756,7 +2757,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(await owner.listLocationActions(loc.id)).toEqual(before);
     await Promise.all(
       [1, 2].map(() =>
-        worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit" }),
+        worker.privacyCenter(fingerprint, place, { step: "correction", subject: "visit", receipt }),
       ),
     );
     const again = await worker.privacyCenter(fingerprint, place, { step: "stop" });
@@ -2766,6 +2767,50 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       ["correction", "visit"],
       ["resubscribe", null],
     ]);
+    // The operator works the request, and the customer reads its answer where it was filed.
+    const asked = again?.filed.find(({ kind }) => kind === "correction");
+    if (!asked) throw new Error("Missing correction");
+    expect(asked.answer).toMatchObject({ state: "received", outcome: null, consents: null });
+    for (const outsider of [visitor, owner]) {
+      expect(await outsider.privacyCases().catch(() => null)).toBeNull();
+      expect(await outsider.privacyStep(asked.id, { step: "breach" }).catch(() => null)).toBeNull();
+      await expect(outsider.privacyAttention()).rejects.toThrow();
+    }
+    expect(await operator.privacyCases()).toMatchObject([
+      { id: asked.id, business: loc.name, subject: "visit", declared: "US-NC", help: [] },
+    ]);
+    const take = async (change: PrivacyStep) => {
+      const result = await operator.privacyStep(asked.id, change);
+      expect(result?.refused, change.step).toBeNull();
+      return result;
+    };
+    expect(await operator.privacyStep(asked.id, { step: "look" })).toMatchObject({
+      refused: "not_acknowledged",
+    });
+    await take({ step: "acknowledge", jurisdiction: "US-NC", legal_due_on: null });
+    await take({ step: "ask", party: "merchant" });
+    expect(await owner.privacyHelp(org.id)).toMatchObject([
+      { id: asked.id, business: loc.name, days: [expect.any(String)] },
+    ]);
+    expect(await operator.privacyHelp(org.id)).toBeNull();
+    await take({ step: "confirm", party: "merchant" });
+    expect(await take({ step: "look" })).toMatchObject({ held: { consents: 1, opted_out: true } });
+    await take({ step: "carry_out" });
+    await take({ step: "breach" });
+    expect(await worker.privacyAttention()).toEqual({ breaches: 1, unacknowledged: 0, overdue: 0 });
+    await take({ step: "assess", breach_case: crypto.randomUUID() });
+    await take({ step: "close", outcome: "done", reason: null });
+    const corrected = await worker.reviewConsent(next, loser.proof.address_key);
+    expect(corrected).toMatchObject({ outcome: "cancel", corrections: ["visit"] });
+    const appealed = await worker.privacyCenter(fingerprint, place, {
+      step: "appeal",
+      request: asked.id,
+    });
+    expect(appealed?.filed.find(({ id }) => id === asked.id)?.answer).toMatchObject({
+      state: "received",
+      appealed_at: expect.any(String),
+      appeal_until: null,
+    });
     const final = await owner.issueReviewLink(loc.id, crypto.randomUUID());
     if (!final) throw new Error("Missing final invitation");
     const finalReceipt = crypto.randomUUID();

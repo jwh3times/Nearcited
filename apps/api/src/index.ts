@@ -113,7 +113,8 @@ export default {
   /**
    * Cron. Every five minutes it deletes the addresses typed for a review request that are past
    * their deadline, which a customer was promised within fifteen. Every quarter of an hour it also
-   * deletes the customer contacts no longer needed, clears abandoned scans and unfinished audits,
+   * deletes the customer contacts no longer needed, says in the log how many privacy requests are
+   * late or a suspected breach, clears abandoned scans and unfinished audits,
    * and asks again for any connection's removal or first sync that has not been finished, any
    * approved action nobody is carrying out that is due, any draft nobody is writing and any
    * closing of an account nobody finished, checks again every answer subdomain still waiting for
@@ -134,6 +135,12 @@ export default {
     if (controller.cron === SWEEP_ONLY_CRON && minute % SWEEP_MINUTES !== 0) return;
     const spent = await store.dropSpentContacts();
     if (spent > 0) console.log(`Deleted ${spent} customer contacts no longer needed`);
+    // Said again at every sweep until each is dealt with. Counts alone, with no reference.
+    const late = await store.privacyAttention();
+    if (late.breaches + late.unacknowledged + late.overdue > 0)
+      console.warn(
+        `Privacy requests need attention: ${late.breaches} suspected breaches, ${late.unacknowledged} unacknowledged, ${late.overdue} overdue`,
+      );
     const abandoned = await failStaleScans(store);
     if (abandoned > 0) console.log(`Failed ${abandoned} abandoned scans`);
     const unfinished = await failStaleAudits(store);

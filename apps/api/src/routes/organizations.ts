@@ -46,6 +46,14 @@ organizationRoutes.get("/organizations/:organizationId/terms", async (c) => {
   return c.json(terms);
 });
 
+/** What privacy requests need the owner's help with. It names no customer. */
+organizationRoutes.get("/organizations/:organizationId/privacy-help", async (c) => {
+  const id = uuidParam(c, "organizationId", "Organization");
+  const requests = await c.get("store").privacyHelp(id);
+  if (!requests) throw notFound("Organization");
+  return c.json({ requests });
+});
+
 organizationRoutes.post("/organizations/:organizationId/terms", async (c) => {
   const id = uuidParam(c, "organizationId", "Organization");
   const { version } = await parseJson(c, AcceptTermsSchema);

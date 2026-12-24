@@ -42,9 +42,14 @@ import {
   type PlatformRole,
   PlatformRoleSchema,
   PriceChangeSchema,
+  PrivacyAttentionSchema,
+  PrivacyCasesSchema,
   PrivacyChangeSchema,
+  PrivacyHelpSchema,
   PrivacyPlaceSchema,
   PrivacyRecordSchema,
+  PrivacySteppedSchema,
+  PrivacyStepSchema,
   PromptPageSchema,
   RECEIPT_DROPS,
   RECEIPTS_LISTED,
@@ -1567,13 +1572,37 @@ export function createSupabaseStore(
       return ReviewConsentSchema.nullable().parse(data);
     },
     async privacyCenter(fp, place, change) {
-      const { data, error } = await db.rpc("privacy_center", {
+      const { data, error } = await db.rpc("privacy_record", {
         fp,
         place: PrivacyPlaceSchema.parse(place),
         change: change ? PrivacyChangeSchema.parse(change) : null,
       });
       if (error) fail("Answer a privacy request", error);
       return PrivacyRecordSchema.nullable().parse(data);
+    },
+    async privacyCases() {
+      // One value for the whole list, so it is not cut short at the API's page of rows.
+      const { data, error } = await db.rpc("operator_privacy_cases");
+      if (error) fail("List privacy requests", error);
+      return data ? PrivacyCasesSchema.shape.cases.parse(data) : null;
+    },
+    async privacyStep(request, change) {
+      const { data, error } = await db.rpc("operator_privacy_step", {
+        request,
+        change: PrivacyStepSchema.parse(change),
+      });
+      if (error) fail("Work a privacy request", error);
+      return PrivacySteppedSchema.nullable().parse(data);
+    },
+    async privacyHelp(org) {
+      const { data, error } = await db.rpc("privacy_help", { org });
+      if (error) fail("Read what privacy requests need", error);
+      return data ? PrivacyHelpSchema.shape.requests.parse(data) : null;
+    },
+    async privacyAttention() {
+      const { data, error } = await db.rpc("privacy_attention");
+      if (error) fail("Count late privacy requests", error);
+      return PrivacyAttentionSchema.parse(data);
     },
     async settleSampleReviews() {
       const { data, error } = await db.rpc("settle_sample_reviews");

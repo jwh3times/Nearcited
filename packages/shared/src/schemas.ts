@@ -94,6 +94,9 @@ export const RecommendationStatusSchema = z.enum(["open", "done", "dismissed"]);
 export type RecommendationStatus = z.infer<typeof RecommendationStatusSchema>;
 
 const Id = z.uuid();
+/** A moment as the database writes it, with its offset. */
+const Instant = z.iso.datetime({ offset: true });
+const Count = z.number().int().nonnegative();
 const Timestamp = z.string();
 
 // ---------------------------------------------------------------------------
@@ -403,6 +406,8 @@ export const SampleInvitationSchema = z.object({
   wording: z.literal(REVIEW_EMAIL_VERSION),
 });
 export type SampleInvitation = z.infer<typeof SampleInvitationSchema>;
+/** What a customer can say is wrong. A choice, so nobody types personal details here. */
+export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
 /** Worker-only, scoped to a single supplied invitation and mailbox. */
 export const ReviewConsentSchema = z.strictObject({
   invitation: Id,
@@ -430,6 +435,8 @@ export const ReviewConsentSchema = z.strictObject({
     "fail",
   ]),
   expires_at: z.iso.datetime({ offset: true }),
+  /** What the customer had corrected. Absent from a record nobody disputed. */
+  corrections: z.array(z.enum(CORRECTION_SUBJECTS)).optional(),
 });
 export type ReviewConsent = z.infer<typeof ReviewConsentSchema>;
 const SampleOfferSchema = z.object({
@@ -464,8 +471,6 @@ export const PrivacyPlaceSchema = z.union([
   z.strictObject({ website: z.string().min(1).max(253) }),
 ]);
 export type PrivacyPlace = z.infer<typeof PrivacyPlaceSchema>;
-/** What a customer can say is wrong. A choice, so nobody types personal details here. */
-export const CORRECTION_SUBJECTS = ["visit", "declarations", "choice"] as const;
 /** The wording a customer confirms to lift an opt-out. A new wording takes a new version. */
 export const RESUBSCRIBE_VERSION = "2026-12-22";
 export const PrivacyChangeSchema = z.discriminatedUnion("step", [
@@ -473,10 +478,63 @@ export const PrivacyChangeSchema = z.discriminatedUnion("step", [
   z.strictObject({ step: z.literal("stop") }),
   z.strictObject({ step: z.literal("resubscribe"), version: z.literal(RESUBSCRIBE_VERSION) }),
   z.strictObject({ step: z.literal("access") }),
-  z.strictObject({ step: z.literal("correction"), subject: z.enum(CORRECTION_SUBJECTS) }),
+  z.strictObject({
+    step: z.literal("correction"),
+    subject: z.enum(CORRECTION_SUBJECTS),
+    /** The one review request it is about. Left out, it is about every one. */
+    receipt: Id.optional(),
+  }),
   z.strictObject({ step: z.literal("deletion") }),
+  z.strictObject({ step: z.literal("appeal"), request: Id }),
 ]);
 export type PrivacyChange = z.infer<typeof PrivacyChangeSchema>;
+/** What is still held once a request is answered, each for a purpose of its own. */
+export const PRIVACY_KEPT = [
+  "address",
+  "evidence",
+  "repeat",
+  "stop",
+  "links",
+  "marketing",
+] as const;
+/** Why a request is turned down. A choice, so no answer carries words nobody checked. */
+export const PRIVACY_REASONS = ["nothing_held", "accurate"] as const;
+/** Where one request stands, as the customer who filed it reads it. */
+export const PrivacyAnswerSchema = z.strictObject({
+  state: z.enum(["received", "acknowledged", "closed"]),
+  ack_due_at: Instant,
+  due_at: Instant,
+  closed_at: Instant.nullable(),
+  outcome: z.enum(["done", "declined"]).nullable(),
+  reason: z.enum(PRIVACY_REASONS).nullable(),
+  kept: z.array(z.enum(PRIVACY_KEPT)),
+  appealed_at: Instant.nullable(),
+  /** Null once it cannot be appealed. */
+  appeal_until: Instant.nullable(),
+  /** The last moment `consents` is shown. Null for any other kind of request. */
+  consents_until: Instant.nullable(),
+  /** The answer to an access request, once it is released. */
+  consents: z
+    .array(
+      z.strictObject({
+        consent_at: Instant,
+        verified_at: Instant,
+        consent_version: ReviewConsentSchema.shape.consent_version,
+        adult: z.boolean(),
+        nc_resident: z.boolean(),
+        withdrawn_at: Instant.nullable(),
+        outcome: ReviewConsentSchema.shape.outcome,
+        corrections: z.array(z.enum(CORRECTION_SUBJECTS)),
+        expires_at: Instant,
+        /** Null where nobody verified runs that location now. */
+        location: z.string().nullable(),
+        transaction_id: Id,
+        sent_at: Instant.nullable(),
+      }),
+    )
+    .nullable(),
+});
+export type PrivacyAnswer = z.infer<typeof PrivacyAnswerSchema>;
 /** Worker only: what one verified mailbox may see of the one business it named. */
 export const PrivacyRecordSchema = z.strictObject({
   business: z.string().nullable(),
@@ -495,6 +553,8 @@ export const PrivacyRecordSchema = z.strictObject({
       kind: z.enum(["access", "correction", "deletion", "resubscribe"]),
       subject: z.enum(CORRECTION_SUBJECTS).nullable(),
       received_at: z.iso.datetime({ offset: true }),
+      /** Null for an opt-out the customer lifted, which asks nothing of anyone. */
+      answer: PrivacyAnswerSchema.nullable(),
     }),
   ),
 });
@@ -522,9 +582,136 @@ export const PrivacyFormSchema = z.discriminatedUnion("step", [
     step: z.literal("correction"),
     session: Id,
     subject: z.enum(CORRECTION_SUBJECTS),
+    receipt: Id.or(z.literal("").transform(() => undefined)).optional(),
   }),
   z.strictObject({ step: z.literal("deletion"), session: Id }),
+  z.strictObject({ step: z.literal("appeal"), session: Id, request: Id }),
 ]);
+
+/** Whose help a privacy request can need: the business, or a company that processes data for us. */
+export const PRIVACY_PARTIES = ["merchant", "supabase", "cloudflare", "resend"] as const;
+/** One privacy request as the operator works it. It never says whose it is. */
+export const PrivacyCaseSchema = z.strictObject({
+  id: Id,
+  business: z.string().nullable(),
+  kind: z.enum(["access", "correction", "deletion"]),
+  subject: z.enum(CORRECTION_SUBJECTS).nullable(),
+  received_at: Instant,
+  ack_due_at: Instant,
+  acknowledged_at: Instant.nullable(),
+  /** Where the customer said they live when they gave a consent this is about. */
+  declared: z.string().nullable(),
+  jurisdiction: z.string().nullable(),
+  complex: z.boolean(),
+  legal_due_on: z.iso.date().nullable(),
+  due_at: Instant,
+  overdue: z.boolean(),
+  looked_at: Instant.nullable(),
+  carried_out_at: Instant.nullable(),
+  help: z.array(
+    z.strictObject({
+      party: z.enum(PRIVACY_PARTIES),
+      asked_at: Instant,
+      confirmed_at: Instant.nullable(),
+    }),
+  ),
+  breach_at: Instant.nullable(),
+  breach_assessed_at: Instant.nullable(),
+  closed_at: Instant.nullable(),
+  outcome: z.enum(["done", "declined"]).nullable(),
+  reason: z.enum(PRIVACY_REASONS).nullable(),
+  kept: z.array(z.enum(PRIVACY_KEPT)),
+  appealed_at: Instant.nullable(),
+});
+export type PrivacyCase = z.infer<typeof PrivacyCaseSchema>;
+export const PrivacyCasesSchema = z.strictObject({ cases: z.array(PrivacyCaseSchema) });
+
+/** A state or country as a code, such as US-NC, or "unknown". Never an address. */
+export const JurisdictionSchema = z
+  .string()
+  .regex(/^(unknown|[A-Z]{2}(-[A-Z0-9]{1,3})?)$/, "Use a code such as US-NC, or unknown.");
+export const PrivacyStepSchema = z.union([
+  z.strictObject({
+    step: z.literal("acknowledge"),
+    jurisdiction: JurisdictionSchema,
+    legal_due_on: z.iso.date().nullable(),
+  }),
+  z.strictObject({
+    step: z.literal("deadline"),
+    complex: z.boolean(),
+    legal_due_on: z.iso.date().nullable(),
+  }),
+  z.strictObject({ step: z.enum(["ask", "confirm"]), party: z.enum(PRIVACY_PARTIES) }),
+  z.strictObject({ step: z.enum(["look", "carry_out", "breach"]) }),
+  z.strictObject({ step: z.literal("assess"), breach_case: Id }),
+  z.strictObject({
+    step: z.literal("close"),
+    outcome: z.literal("done"),
+    reason: z.null(),
+  }),
+  z.strictObject({
+    step: z.literal("close"),
+    outcome: z.literal("declined"),
+    reason: z.enum(PRIVACY_REASONS),
+  }),
+]);
+export type PrivacyStep = z.infer<typeof PrivacyStepSchema>;
+/** How much is held for one mailbox at one business. Counts, so nothing here names anyone. */
+export const PrivacyHeldSchema = z.strictObject({
+  unsent: Count,
+  addresses: Count,
+  links: Count,
+  consents: Count,
+  repeat: z.boolean(),
+  opted_out: z.boolean(),
+  marketing: z.boolean(),
+});
+export type PrivacyHeld = z.infer<typeof PrivacyHeldSchema>;
+/** Why a step changed nothing. */
+export const PRIVACY_REFUSALS = [
+  "acknowledged",
+  "not_acknowledged",
+  "too_late",
+  "no_owner",
+  "not_asked",
+  "not_looked",
+  "nothing_to_do",
+  "not_carried_out",
+  "waiting_on_help",
+  "nothing_held",
+  "still_held",
+  "breach_open",
+  "no_breach",
+  "closed",
+] as const;
+export const PrivacySteppedSchema = z.strictObject({
+  case: PrivacyCaseSchema,
+  held: PrivacyHeldSchema.nullable(),
+  refused: z.enum(PRIVACY_REFUSALS).nullable(),
+});
+export type PrivacyStepped = z.infer<typeof PrivacySteppedSchema>;
+/** What is late or urgent, for the scheduled run's log. */
+export const PrivacyAttentionSchema = z.strictObject({
+  breaches: Count,
+  unacknowledged: Count,
+  overdue: Count,
+});
+export type PrivacyAttention = z.infer<typeof PrivacyAttentionSchema>;
+/** What an owner is asked to help with. It names a visit's day only where the visit is disputed. */
+export const PrivacyHelpSchema = z.strictObject({
+  requests: z.array(
+    z.strictObject({
+      id: Id,
+      business: z.string().nullable(),
+      kind: PrivacyCaseSchema.shape.kind,
+      subject: z.enum(CORRECTION_SUBJECTS).nullable(),
+      days: z.array(z.iso.date()),
+      asked_at: Instant,
+      due_at: Instant,
+    }),
+  ),
+});
+export type PrivacyHelp = z.infer<typeof PrivacyHelpSchema>["requests"];
 
 /** Currency of review prerequisites only. Never an authorization to send. */
 export const MerchantRenewalSchema = z.object({

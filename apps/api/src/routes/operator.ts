@@ -21,6 +21,8 @@ import {
   PlanPricesInputSchema,
   PlanSettingsSchema,
   PriceChangeInputSchema,
+  type PrivacyStepped,
+  PrivacyStepSchema,
   planImpact,
   reductions,
   SURFACE_LABELS,
@@ -64,6 +66,42 @@ operatorRoutes.put("/operator/locations/:locationId/business-review", async (c) 
       "Check the latest business details, category and proof of control before reviewing again.",
     );
   return c.json(saved);
+});
+
+/** Why a step on a privacy request cannot be taken, as the operator reads it. */
+const PRIVACY_REFUSED: Record<NonNullable<PrivacyStepped["refused"]>, string> = {
+  acknowledged: "This request is already acknowledged.",
+  not_acknowledged: "Acknowledge the request first.",
+  too_late: "The deadline has passed, so it can’t be moved later.",
+  no_owner: "No verified business has an owner to ask.",
+  not_asked: "Nobody is waiting on that answer.",
+  not_looked: "Look up what is held first.",
+  nothing_to_do: "A request to see data changes nothing. Close it to release the answer.",
+  not_carried_out: "Carry the request out before you close it.",
+  waiting_on_help: "Confirm the help you asked for before you close it.",
+  nothing_held: "There is no record to correct. Decline it because nothing is held.",
+  still_held: "The lookup still finds data that this answer says isn’t there. Nothing was closed.",
+  breach_open: "A suspected breach is open. Record its assessment first.",
+  no_breach: "No suspected breach is open on this request.",
+  closed: "This request is closed.",
+};
+
+operatorRoutes.get("/operator/privacy-requests", async (c) => {
+  const cases = await c.get("store").privacyCases();
+  if (!cases) throw new ApiError(404, "not_found", "Not found");
+  return c.json({ cases });
+});
+
+/** One step on one privacy request. The database records who took it. */
+operatorRoutes.post("/operator/privacy-requests/:requestId", async (c) => {
+  const id = uuidParam(c, "requestId", "Privacy request");
+  const change = await parseJson(c, PrivacyStepSchema);
+  const result = await c.get("store").privacyStep(id, change);
+  if (!result) throw notFound("Privacy request");
+  if (result.refused) throw new ApiError(409, result.refused, PRIVACY_REFUSED[result.refused]);
+  // Logged at once, not at the next sweep, and the one log line that gives a request's reference.
+  if (change.step === "breach") console.error(`Suspected breach on privacy request ${id}`);
+  return c.json(result);
 });
 
 /** How far back scans are read. The missed-scan check looks no further than the attention window. */

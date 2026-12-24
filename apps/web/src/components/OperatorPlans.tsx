@@ -18,6 +18,7 @@ import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
 import { centsToDollars, dollarsToCents, formatDay, formatPrice } from "../lib/billing";
 import { useFormErrors } from "../lib/form";
+import { count } from "../lib/format";
 import { AllowanceFields } from "./AllowanceFields";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
@@ -62,8 +63,6 @@ function lowers(plan: OperatorPlan, to: PlanSettings): boolean {
 
 /** The plan every new organization is put on. */
 const FREE_PLAN = "free";
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * What is on sale and who is on it, and the form that changes what a plan allows. Prices are

@@ -65,8 +65,8 @@ these bind as its own do: read this file before changing anything in this area.
   requests or restore verification on completion.
 - **Install the privacy center on no deployment.** `/api/privacy-center` takes a form only where a
   synthetic exercise passes a `PrivacyCenter` (`AppDeps.privacy`) on mock data. Anywhere else GET
-  names the privacy contact and collects nothing, and POST is 404. It calls `privacy_center()`,
-  which answers only the worker, and `AGENTS.md` keeps the worker's access off request paths, so
+  names the privacy contact and collects nothing, and POST is 404. It calls `privacy_record()`
+  (`privacy_center()` with each request's answer), which answers only the worker, and `AGENTS.md` keeps the worker's access off request paths, so
   serving it live needs that decided first. Show nothing before a code proves control of the
   mailbox, answer alike whether or not a mailbox or business is on file, and limit what follows to
   that mailbox at the one business named. Match a website, and name a business, only from details
@@ -77,6 +77,18 @@ these bind as its own do: read this file before changing anything in this area.
   `asked_addresses`, consent evidence or a marketing stop, and never revives or makes a request. A
   new wording takes a new version, and every earlier one is kept. Take the mailbox's lock before
   recording or lifting an opt-out. The links in emails keep working without a code.
+- **A privacy request is answered on the page it was filed on, from fixed choices**
+  (`docs/adr/0041-a-privacy-request-is-answered-where-it-was-filed.md`). Keep no contact address for
+  one and send nothing. Only the operator works a request, one step at a time through
+  `operator_privacy_step()`, which records each in `operator_actions` without a mailbox, a
+  fingerprint or free text. Show the operator counts of what is held, never whose it is. The
+  database looks again as a request closes, and refuses an answer its records contradict: do not
+  let a caller report the result instead. Only what the mailbox had when it asked is touched, never
+  a later choice, and nothing about another business is counted or shown. What the lookup cannot
+  cover is said to every customer in the same words, never only where it applies. An owner is told only of
+  a request the operator marked as needing them. A deadline once passed never moves later, and an
+  open suspected breach holds the request open. A new exception, reason or party is a new value in
+  the schema, the table's check and the page's wording together.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

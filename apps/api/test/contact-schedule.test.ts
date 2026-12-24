@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import config from "../wrangler.jsonc?raw";
-import { createMemoryDb, type MemoryDb, memoryStore } from "./memory-store";
+import { createMemoryDb, type MemoryDb, memoryStore, openPrivacyCase } from "./memory-store";
 
 /**
  * How often addresses past their deadline are deleted. The schedule itself runs, over the
@@ -87,4 +87,45 @@ it("deletes the contacts no longer needed, and does its other work, every quarte
   const logged = vi.mocked(console.log).mock.calls.flat().join("\n");
   expect(logged).toContain("Deleted 1 customer contacts no longer needed");
   expect(logged).not.toContain("example.org");
+});
+
+it("says every quarter of an hour what privacy work is late or urgent, in counts alone", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await run("2026-12-22T18:30:00.000Z");
+  expect(warned).not.toHaveBeenCalled();
+  db.privacyRequests.push({
+    id: "f0000000-0000-4000-8000-00000000000f",
+    business: "pizza",
+    fingerprint: "a".repeat(64),
+    kind: "deletion",
+    subject: null,
+    received_at: "2026-12-10T18:00:00.000Z",
+    expires_at: "2029-12-10T18:00:00.000Z",
+    case: openPrivacyCase("deletion", "2026-12-10T18:00:00.000Z", []),
+  });
+  for (const at of ["2026-12-22T18:45:00.000Z", "2026-12-22T19:00:00.000Z"]) await run(at);
+  const line = "Privacy requests need attention: 0 suspected breaches, 1 unacknowledged, 1 overdue";
+  expect(warned.mock.calls).toEqual([[line], [line]]);
+
+  // Each is said on its own too.
+  const [only] = db.privacyRequests;
+  const breach_at = "2026-12-22T19:01:00.000Z";
+  const filed = openPrivacyCase("access", "2026-12-15T18:00:00.000Z", []);
+  const acknowledged_at = "2026-12-11T18:00:00.000Z";
+  for (const [item, counts] of [
+    [
+      { ...openPrivacyCase("access", breach_at, []), breach_at },
+      "1 suspected breaches, 0 unacknowledged, 0 overdue",
+    ],
+    [filed, "0 suspected breaches, 1 unacknowledged, 0 overdue"],
+    [
+      { ...openPrivacyCase("deletion", "2026-12-10T18:00:00.000Z", []), acknowledged_at },
+      "0 suspected breaches, 0 unacknowledged, 1 overdue",
+    ],
+  ] as const) {
+    warned.mockClear();
+    if (only) only.case = { ...item };
+    await run("2026-12-22T19:15:00.000Z");
+    expect(warned.mock.calls).toEqual([[`Privacy requests need attention: ${counts}`]]);
+  }
 });
