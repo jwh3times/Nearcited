@@ -11,6 +11,7 @@ import { ErrorNote } from "./ErrorNote";
 import { LocationEditor } from "./LocationEditor";
 import { MerchantOnboarding } from "./MerchantOnboarding";
 import { ReviewRequests } from "./ReviewRequests";
+import { SuspendReviews } from "./ReviewSuspensions";
 
 interface SettingsTabProps {
   detail: LocationDetail;
@@ -60,6 +61,7 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
           }}
         />
         <BusinessVerification location={location} operatorView={readOnly} />
+        {readOnly && <SuspendReviews location={location} />}
         {!readOnly && <MerchantOnboarding key={`setup-${location.id}`} id={location.id} />}
         <ReviewRequests
           location={location}

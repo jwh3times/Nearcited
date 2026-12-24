@@ -10,9 +10,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { reviewRequestsKey } from "../lib/review-requests";
+import { suspended } from "../lib/suspensions";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
+import { useSuspensions } from "./SuspensionNotice";
 
 const steps = {
   contacts: "Reply mailbox and postal address",
@@ -27,9 +29,11 @@ const renewalKey = (id: string) => [...reviewRequestsKey(id), "merchant-renewal"
 
 export function RenewalNotice({
   id,
+  organizationId,
   onSettings,
 }: {
   id: string;
+  organizationId: string;
   onSettings?: (() => void) | undefined;
 }) {
   const { data } = useQuery({
@@ -37,6 +41,9 @@ export function RenewalNotice({
     queryFn: () => api.merchantRenewal(id),
     refetchInterval: 60_000,
   });
+  const suspensions = useSuspensions(id, organizationId);
+  // The suspension has its own notice, which says why and how to appeal.
+  if (data?.state === "restricted" && suspended(suspensions.data?.suspensions ?? [])) return null;
   if (!data?.notice) return null;
   const due = data.due_at && new Date(data.due_at).toLocaleString();
   const title =

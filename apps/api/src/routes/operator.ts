@@ -24,6 +24,9 @@ import {
   type PrivacyStepped,
   PrivacyStepSchema,
   planImpact,
+  ReviewSuspensionSchema,
+  type ReviewSuspensionStepped,
+  ReviewSuspensionStepSchema,
   reductions,
   SURFACE_LABELS,
   withoutReductions,
@@ -101,6 +104,32 @@ operatorRoutes.post("/operator/privacy-requests/:requestId", async (c) => {
   if (result.refused) throw new ApiError(409, result.refused, PRIVACY_REFUSED[result.refused]);
   // Logged at once, not at the next sweep, and the one log line that gives a request's reference.
   if (change.step === "breach") console.error(`Suspected breach on privacy request ${id}`);
+  return c.json(result);
+});
+
+/** Why a step on a suspension changed nothing, as the operator reads it. */
+const SUSPENSION_REFUSED: Record<NonNullable<ReviewSuspensionStepped["refused"]>, string> = {
+  suspended: "Review requests are already suspended there.",
+  lifted: "This suspension was already lifted.",
+  no_appeal: "No appeal is waiting for an answer.",
+};
+
+operatorRoutes.get("/operator/review-suspensions", async (c) => {
+  const at = c.req.query("location_id");
+  if (at !== undefined && !ReviewSuspensionSchema.shape.id.safeParse(at).success)
+    throw notFound("Location");
+  const suspensions = await c.get("store").reviewSuspensions(at);
+  if (!suspensions) throw new ApiError(404, "not_found", "Not found");
+  return c.json({ suspensions });
+});
+
+/** Suspends review requests, or decides on a suspension. The database records who did. */
+operatorRoutes.post("/operator/review-suspensions", async (c) => {
+  const change = await parseJson(c, ReviewSuspensionStepSchema);
+  const result = await c.get("store").reviewSuspensionStep(change);
+  if (!result)
+    throw notFound(change.step === "suspend" ? "Location or organization" : "Suspension");
+  if (result.refused) throw new ApiError(409, result.refused, SUSPENSION_REFUSED[result.refused]);
   return c.json(result);
 });
 

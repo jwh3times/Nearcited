@@ -123,10 +123,9 @@ async function sampleMerchant(website?: string) {
   return { location, ...(await finishSetup(location)) };
 }
 
-/** The operator verifies the business and its owner finishes the setup, as after any change to it. */
-async function finishSetup(location: { id: string }) {
+/** The operator verifies the business. */
+async function verifyBusiness(location: { id: string }) {
   const operator = memoryStore(db, erin);
-  const owner = memoryStore(db, alice);
   const revision = (await operator.businessReview(location.id))?.revision ?? "";
   const contacts = {
     reply_email: "reply@example.com",
@@ -145,6 +144,13 @@ async function finishSetup(location: { id: string }) {
     address_authorized: true,
     mailboxes_confirmed: true,
   });
+  return { operator, contacts };
+}
+
+/** The operator verifies the business and its owner finishes the setup, as after any change to it. */
+async function finishSetup(location: { id: string }) {
+  const { operator, contacts } = await verifyBusiness(location);
+  const owner = memoryStore(db, alice);
   const setup = await owner.merchantSetup(location.id);
   if (!setup) throw new Error("Missing setup");
   const base = { review_id: setup.review_id, version: setup.version };
@@ -1445,6 +1451,33 @@ describe("the privacy center", () => {
     expect(verified).toContain("couldn’t open your choices");
   });
 
+  it("works in full while the whole service is suspended", async () => {
+    const { receipt } = await waiting(JANE);
+    const suspended = await call(erin, "POST", "/operator/review-suspensions", {
+      step: "suspend",
+      scope: "service",
+      reason: "incident",
+    });
+    expect(suspended.status).toBe(200);
+    const { html, session } = await enter(JANE);
+    expect(html).toContain("Joe&#39;s Pizza");
+    expect(html).not.toContain("Waiting to be sent");
+    await post({ session, step: "deletion" });
+    expect(db.privacyRequests).toMatchObject([{ kind: "deletion" }]);
+    await post({ session, step: "stop" });
+    // The link in an email they already have still works too.
+    const link = await keys.choiceToken(receipt);
+    expect((await call(null, "POST", `/opt-out/${link}`)).status).toBe(200);
+    const id = db.privacyRequests[0]?.id;
+    const acknowledged = await call(erin, "POST", `/operator/privacy-requests/${id}`, {
+      step: "acknowledge",
+      jurisdiction: "US-NC",
+      legal_due_on: null,
+    });
+    expect(acknowledged.status).toBe(200);
+    expect((await enter(JANE, { website: SITE }, "192.0.2.9")).html).toContain("Joe&#39;s Pizza");
+  });
+
   describe("answering what was filed", () => {
     /** The operator's step on one request, which must go through. */
     const work = async (id: string, change: Record<string, unknown>) => {
@@ -1773,5 +1806,292 @@ describe("the privacy center", () => {
       expect(sent.status).toBe(404);
     }
     expect(inbox).toEqual([]);
+  });
+});
+
+describe("suspending review requests", () => {
+  const OPERATOR = "/operator/review-suspensions";
+  const EVIDENCE = "We stopped asking only happy customers and retrained everyone on Monday.";
+  let shop: Awaited<ReturnType<typeof sampleMerchant>>;
+  const here = (path: string) => `/locations/${shop.location.id}${path}`;
+  const read = async (response: Response, status = 200) => {
+    const text = await response.text();
+    expect(response.status, text).toBe(status);
+    return JSON.parse(text);
+  };
+  const work = (step: object, user = erin) => call(user, "POST", OPERATOR, step);
+  const suspend = async (change: object = {}): Promise<{ id: string }> =>
+    (
+      await read(
+        await work({
+          step: "suspend",
+          scope: "location",
+          location_id: shop.location.id,
+          reason: "manipulation",
+          ...change,
+        }),
+      )
+    ).suspension;
+  const told = async () =>
+    (await read(await call(alice, "GET", here("/review-suspensions")))).suspensions;
+  /** What the operator is shown as suspending one location. */
+  const reaching = (location: string, user = erin) =>
+    call(user, "GET", `${OPERATOR}?location_id=${location}`);
+  const appeal = (id: string, statement = EVIDENCE, user = alice) =>
+    call(user, "POST", `/review-suspensions/${id}/appeals`, { statement });
+  const invite = async (): Promise<string> =>
+    (
+      await read(
+        await call(bob, "POST", here("/review-links"), {
+          transaction_id: crypto.randomUUID(),
+          completed: true,
+        }),
+      )
+    ).token;
+  const prepare = (token: string, fingerprint: string, receipt: string = crypto.randomUUID()) =>
+    worker().sampleReviewPlace(token, {
+      step: "prepare",
+      receipt,
+      fingerprint,
+      address: "jane@example.test",
+    });
+  const waiting = async (fingerprint = "a".repeat(64)) => {
+    const token = await invite();
+    const receipt = crypto.randomUUID();
+    expect(await prepare(token, fingerprint, receipt)).toBe(true);
+    expect(
+      await worker().sampleReviewPlace(token, {
+        step: "reserve",
+        receipt,
+        address_key: "e".repeat(64),
+        requested_at: db.now ?? "",
+        consent_version: "2026-12-22",
+      }),
+    ).toBe(true);
+    return token;
+  };
+  const pass = (minutes: number) => {
+    db.now = new Date(Date.parse(db.now ?? "") + minutes * 60_000).toISOString();
+  };
+
+  beforeEach(async () => {
+    db.now = "2026-12-21T15:00:00.000Z";
+    shop = await sampleMerchant();
+  });
+
+  it("tells the operator what suspends one location, and nobody else", async () => {
+    const { id } = await suspend();
+    const store = memoryStore(db, crypto.randomUUID());
+    const group = await store.createOrganization("Taco group");
+    const { organization_id: _org, id: _id, ...details } = shop.location;
+    const elsewhere = await store.createLocation(group.id, { ...details, name: "Tacos" });
+    expect((await read(await reaching(shop.location.id))).suspensions).toMatchObject([{ id }]);
+    expect((await read(await reaching(elsewhere.id))).suspensions).toEqual([]);
+    await read(await work({ step: "reinstate", id, reason: "corrected" }));
+    expect((await read(await reaching(shop.location.id))).suspensions).toEqual([]);
+    expect((await reaching("not-a-location")).status).toBe(404);
+    expect((await reaching(shop.location.id, alice)).status).toBe(404);
+  });
+
+  it("ends what waits, refuses a new invitation and hands nothing to the sender", async () => {
+    const link = await waiting();
+    expect(await memoryStore(db, bob).approveReviewRequests(shop.location.id)).toBe(1);
+    const action = db.actions[0];
+    if (!action?.not_before) throw new Error("Missing request");
+    expect(await suspend()).toMatchObject({
+      scope: "location",
+      location: "Joe's Pizza",
+      reason: "manipulation",
+      suspended_at: db.now,
+      lifted_at: null,
+    });
+    expect(await read(await call(bob, "GET", here("/actions")))).toMatchObject({
+      waiting: [],
+      record: [{ status: "lapsed", lapse_reason: "suspended" }],
+    });
+    expect(db.reviewAddresses.size).toBe(0);
+    expect(await shop.owner.reviewCapacity(shop.location.id)).toMatchObject({ waiting: [] });
+
+    const refused = await call(bob, "POST", here("/review-links"), {
+      transaction_id: crypto.randomUUID(),
+      completed: true,
+    });
+    expect(refused.status).toBe(409);
+    expect((await errorOf(refused)).message).toContain("suspended review requests here");
+    // The customer's link still opens the review form, and offers no email.
+    const page = await (await call(null, "GET", `/review-links/${link}`)).text();
+    expect(page).toContain("Leave a review now");
+    expect(page).toMatch(/disabled[^>]*>Email me a review link tomorrow/);
+
+    // A message already queued for it sends nothing when its morning comes.
+    db.now = action.not_before;
+    const inbox: never[] = [];
+    const keys = await askingKeys(btoa("s".repeat(32)));
+    if (!keys) throw new Error("Missing key");
+    expect(
+      await consumeAction(
+        { action_id: action.id, step: "carry_out" },
+        { ack: () => {}, retry: () => {} },
+        {
+          store: worker(),
+          key: null,
+          now: new Date(db.now),
+          sampleHandoff: {
+            provider_id: crypto.randomUUID(),
+            inbox,
+            keys,
+            origin: "https://sample.example",
+            activated: true,
+            sender: true,
+            unsubscribe: true,
+            complaints: true,
+            bounces: true,
+            attempt: 1,
+            response: "accepted",
+            checked_at: db.now,
+          },
+        },
+      ),
+    ).toBe("not_approved");
+    expect(inbox).toEqual([]);
+  });
+
+  it("stops one organization or everyone, and leaves the others to carry on", async () => {
+    const reach = async () =>
+      (
+        await call(bob, "POST", here("/review-links"), {
+          transaction_id: crypto.randomUUID(),
+          completed: true,
+        })
+      ).status;
+    const elsewhere = await suspend({
+      scope: "organization",
+      location_id: undefined,
+      organization_id: shop.location.organization_id,
+    });
+    expect(await reach()).toBe(409);
+    await read(await work({ step: "reinstate", id: elsewhere.id, reason: "in_error" }));
+    expect(await reach()).toBe(200);
+    const everyone = { step: "suspend", scope: "service", reason: "incident" };
+    await read(await work(everyone));
+    expect(await reach()).toBe(409);
+    const twice = await work(everyone);
+    expect(twice.status).toBe(409);
+    expect(await errorOf(twice)).toMatchObject({ code: "suspended" });
+    const { suspensions } = await read(await call(erin, "GET", OPERATOR));
+    expect(suspensions.map((item: { scope: string }) => item.scope)).toEqual([
+      "service",
+      "organization",
+    ]);
+  });
+
+  it("answers the operator alone, and takes only a listed reason", async () => {
+    const step = {
+      step: "suspend",
+      scope: "location",
+      location_id: shop.location.id,
+      reason: "abuse",
+    };
+    for (const user of [alice, bob, carol, dave]) {
+      expect((await work(step, user)).status).toBe(404);
+      expect((await call(user, "GET", OPERATOR)).status).toBe(404);
+    }
+    for (const wrong of [
+      { ...step, reason: "jane@example.test complained" },
+      { ...step, reason: "recovery" },
+      { ...step, note: "Jane complained" },
+      { ...step, scope: "service" },
+      { step: "suspend", scope: "service", reason: "abuse" },
+      { step: "reinstate", id: crypto.randomUUID(), reason: "not_corrected" },
+      { step: "reject", id: crypto.randomUUID(), reason: "corrected" },
+    ])
+      expect((await work(wrong)).status, JSON.stringify(wrong)).toBe(422);
+    expect((await work({ ...step, location_id: crypto.randomUUID() })).status).toBe(404);
+    const missing = { step: "reinstate", id: crypto.randomUUID(), reason: "corrected" };
+    expect((await work(missing)).status).toBe(404);
+    expect((await read(await call(erin, "GET", OPERATOR))).suspensions).toEqual([]);
+  });
+
+  it("tells the owner why, takes one appeal at a time and gives a dated answer", async () => {
+    const logged = (["log", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    expect(await told()).toEqual([]);
+    const { id } = await suspend();
+    expect(await told()).toMatchObject([{ id, reason: "manipulation", can_appeal: true }]);
+    for (const user of [bob, carol, dave, erin]) {
+      expect((await call(user, "GET", here("/review-suspensions"))).status).toBe(404);
+      expect((await appeal(id, EVIDENCE, user)).status).toBe(404);
+    }
+    expect((await appeal(id, "Please ask jane@example.test, who agreed to it.")).status).toBe(422);
+    expect((await appeal(id, "Sorry")).status).toBe(422);
+    await read(await appeal(id), 201);
+    const second = await appeal(id);
+    expect(second.status).toBe(409);
+    expect(await errorOf(second)).toMatchObject({ code: "open" });
+    expect(await told()).toMatchObject([
+      {
+        can_appeal: false,
+        // Five business days from a Monday, over a weekend.
+        appeals: [{ statement: EVIDENCE, due_at: "2026-12-28T15:00:00.000Z", outcome: null }],
+      },
+    ]);
+    pass(60);
+    await read(await work({ step: "reject", id, reason: "not_corrected" }));
+    expect(await told()).toMatchObject([
+      { can_appeal: true, appeals: [{ outcome: "rejected", decided_at: db.now }] },
+    ]);
+    const nothing = await work({ step: "reject", id, reason: "not_corrected" });
+    expect(await errorOf(nothing)).toMatchObject({ code: "no_appeal" });
+    // What an owner wrote is in no log.
+    expect(JSON.stringify(logged.map((spy) => spy.mock.calls))).not.toContain("happy customers");
+    for (const spy of logged) spy.mockRestore();
+  });
+
+  it("asks for a new transaction and consent once reinstated", async () => {
+    const before = await invite();
+    pass(1);
+    const { id } = await suspend();
+    pass(1);
+    await read(await appeal(id), 201);
+    await read(await work({ step: "reinstate", id, reason: "corrected" }));
+    pass(1);
+    expect(await told()).toMatchObject([
+      { lift_reason: "corrected", can_appeal: false, appeals: [{ outcome: "reinstated" }] },
+    ]);
+    expect(await prepare(before, "a".repeat(64))).toBe(false);
+    await waiting();
+    const late = await appeal(id);
+    expect(late.status).toBe(409);
+    expect(await errorOf(late)).toMatchObject({ code: "lifted" });
+  });
+
+  it("is not lifted by a new plan, a new review or a new account for the business", async () => {
+    // The same business under a second account.
+    db.memberships = db.memberships.filter((m) => m.user_id !== alice);
+    const twin = await sampleMerchant();
+    expect(await twin.owner.merchantRenewal(twin.location.id)).toMatchObject({ state: "current" });
+    await suspend();
+    const kept = db.organizations.find((o) => o.id === shop.location.organization_id);
+    if (kept) kept.allowances = { ...kept.allowances, review_requests: 500 };
+    await verifyBusiness(shop.location);
+    for (const location of [shop.location, twin.location])
+      expect(await worker().merchantRenewal(location.id)).toMatchObject({ state: "restricted" });
+    const response = await call(alice, "GET", `/locations/${twin.location.id}/review-suspensions`);
+    expect(await read(response)).toEqual({
+      suspensions: [
+        {
+          id: null,
+          scope: "business",
+          location_id: null,
+          reason: null,
+          suspended_at: null,
+          lifted_at: null,
+          lift_reason: null,
+          can_appeal: false,
+          appeals: [],
+        },
+      ],
+    });
   });
 });

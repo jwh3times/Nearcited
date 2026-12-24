@@ -111,6 +111,11 @@ export function actionState(action: Action, day: (iso: string) => string): strin
         action.declined_at ? ` on ${day(action.declined_at)}` : ""
       }${action.decline_reason ? `: ${action.decline_reason}` : "."}`;
     case "lapsed":
+      if (action.lapse_reason === "suspended") {
+        return `Not sent: Nearcited suspended review requests${
+          action.lapsed_at ? ` on ${day(action.lapsed_at)}` : ""
+        }. It stays cancelled.`;
+      }
       if (action.lapse_reason === "turned_off") {
         return `Not sent: review requests stopped for this location${
           action.lapsed_at ? ` on ${day(action.lapsed_at)}` : ""

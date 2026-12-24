@@ -14,6 +14,7 @@ import { Labelled } from "../components/Labelled";
 import { NewAudit } from "../components/NewAudit";
 import { OperatorPlans } from "../components/OperatorPlans";
 import { PrivacyRequests } from "../components/PrivacyRequests";
+import { ReviewSuspensions } from "../components/ReviewSuspensions";
 import { Spend } from "../components/Spend";
 import { api } from "../lib/api";
 import { formatDate, listOf } from "../lib/format";
@@ -93,6 +94,8 @@ export function Operator() {
           </section>
 
           <PrivacyRequests />
+
+          <ReviewSuspensions />
 
           <section aria-label="Totals">
             <dl className="op-tiles">

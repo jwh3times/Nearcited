@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import { formatDate, listOf } from "../lib/format";
 import { PRIVACY_EMAIL } from "../lib/legal";
+import { useIsOwner } from "../lib/owner";
 
 /** A calendar day, which no time zone moves. */
 const calendarDay = (date: string) =>
@@ -16,15 +17,11 @@ const NEEDS: Record<PrivacyHelp[number]["kind"], string> = {
 
 /** Shown to an owner only while a privacy request waits on them. It names no customer. */
 export function PrivacyHelpNotice({ organizationId }: { organizationId: string }) {
-  // Only an owner is told, and only an owner's account carries its billing.
-  const account = useQuery({
-    queryKey: ["account", organizationId],
-    queryFn: () => api.organizationAccount(organizationId),
-  });
+  const isOwner = useIsOwner(organizationId);
   const { data } = useQuery({
     queryKey: ["privacy-help", organizationId],
     queryFn: () => api.privacyHelp(organizationId),
-    enabled: account.data?.billing != null,
+    enabled: isOwner,
     refetchInterval: 60_000,
   });
   return data?.requests.map((request) => (

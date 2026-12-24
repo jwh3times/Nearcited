@@ -54,6 +54,7 @@ import type {
   Organization,
   OrganizationLimits,
   OwnerTerms,
+  OwnReviewSuspension,
   Plan,
   PlanAssistant,
   PlanSettings,
@@ -74,11 +75,15 @@ import type {
   ReceiptSender,
   Recommendation,
   RecommendationStatus,
+  ReviewAppealed,
   ReviewCapacity,
   ReviewChoice,
   ReviewConsent,
   ReviewPlace,
   ReviewStop,
+  ReviewSuspension,
+  ReviewSuspensionStep,
+  ReviewSuspensionStepped,
   SampleHandoff,
   SampleInvitation,
   Scan,
@@ -615,6 +620,21 @@ export interface Store {
   privacyStep(id: string, change: PrivacyStep): Promise<PrivacyStepped | null>;
   /** What privacy requests need the owner's help with. Null for anyone but the owner. */
   privacyHelp(organizationId: string): Promise<PrivacyHelp | null>;
+  /**
+   * The suspensions of review requests in force, and those lifted in the last thirty days: appeals
+   * waiting for an answer first. Given a location, only those in force that reach it, another
+   * account's of the same business included. Null for anyone but the operator.
+   */
+  reviewSuspensions(locationId?: string): Promise<ReviewSuspension[] | null>;
+  /**
+   * Suspends review requests somewhere, or lifts a suspension or turns its appeal down, recorded
+   * with who did it. Null for anyone but the operator, and for a place that is not there.
+   */
+  reviewSuspensionStep(change: ReviewSuspensionStep): Promise<ReviewSuspensionStepped | null>;
+  /** The suspensions that reach a location. Null for anyone but an owner. */
+  reviewSuspensionsAt(locationId: string): Promise<OwnReviewSuspension[] | null>;
+  /** Takes an owner's appeal, or says why not. Null for anyone but an owner. */
+  appealReviewSuspension(id: string, statement: string): Promise<ReviewAppealed | null>;
   /** How many privacy requests are late or a suspected breach. Worker only. */
   privacyAttention(): Promise<PrivacyAttention>;
   /** Members see only status. Only an operator may submit a decision for this revision. */

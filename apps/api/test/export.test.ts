@@ -192,6 +192,15 @@ describe("downloading everything", () => {
     });
     expect(invited.status).toBe(201);
 
+    db.operators.add(carol);
+    const suspended = await call(carol, "POST", "/operator/review-suspensions", {
+      step: "suspend",
+      scope: "organization",
+      organization_id: organization.id,
+      reason: "volume",
+    });
+    expect(suspended.status).toBe(200);
+
     const response = await call(alice, "GET", `/organizations/${organization.id}/export`);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("application/zip");
@@ -220,6 +229,7 @@ describe("downloading everything", () => {
       "page-fetches.csv",
       "prompts.csv",
       "review-requests.csv",
+      "review-suspensions.csv",
       "scans.csv",
       "site-fetches.csv",
       "standing-permissions.csv",
@@ -245,6 +255,10 @@ describe("downloading everything", () => {
 
     expect(everything.invitations).toEqual([
       expect.objectContaining({ email: "newcomer@example.com", role: "member", outcome: null }),
+    ]);
+
+    expect(everything.review_suspensions).toMatchObject([
+      { scope: "organization", location_id: null, reason: "volume", appeals: [] },
     ]);
 
     // Each spreadsheet holds every row of its list, one to a line, below the line of columns.

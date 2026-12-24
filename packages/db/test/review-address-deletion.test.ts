@@ -668,8 +668,23 @@ describe("a database restored from a backup", () => {
     expect(
       await worker("public.review_consent($1,$2)->>'outcome'", [request.token, "c".repeat(64)]),
     ).toBe("fail");
-    // Asking again starts from the customer.
+    // Asking again waits for the operator, and starts from the customer.
     await setClock("");
+    await expect(invite(joes.location)).rejects.toThrow(/suspended/);
+    const [stop] = await as("authenticated", operator, () =>
+      rows<{ id: string }>(
+        "select s->>'id' as id from jsonb_array_elements(public.operator_review_suspensions()) s",
+      ),
+    );
+    await as("authenticated", operator, () =>
+      db.query("select public.operator_review_suspension($1)", [
+        JSON.stringify({ step: "reinstate", id: stop?.id, reason: "resolved" }),
+      ]),
+    );
+    // An invitation is only good if it was made after that, in a later transaction.
+    await db.exec(
+      "alter table public.review_links alter issued_at set default now()+interval '1 day'",
+    );
     await verified(joes.location);
   });
 });

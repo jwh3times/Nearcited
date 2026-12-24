@@ -131,6 +131,17 @@ async function seeded(name: string, by: string) {
     "insert into public.operator_actions (organization_id, action, detail) values ($1, 'set_limits', '{\"note\": \"operator-log-never-exported\"}')",
     [org],
   );
+  const { id: suspension } = await one<{ id: string }>(
+    `insert into public.review_suspensions
+       (scope, organization_id, location_id, business_keys, reason, suspended_at, suspended_by)
+     values ('location', $1, $2, array[decode('5ec2e7', 'hex')], 'volume', now(), $3) returning id`,
+    [org, location, operator],
+  );
+  await db.query(
+    `insert into public.review_appeals (suspension_id, statement, submitted_at, submitted_by, due_at)
+     values ($1, $2, now(), $3, now() + interval '7 days')`,
+    [suspension, `${name} now sends one invitation a visit.`, by],
+  );
   return { org, location };
 }
 
@@ -166,6 +177,9 @@ describe("downloading everything", () => {
       [org, member, admin],
     );
     await seeded("Carol's Cafe", stranger);
+    await db.query(
+      "insert into public.review_suspensions (scope, reason, suspended_at) values ('service', 'incident', now())",
+    );
   });
   afterAll(async () => {
     await db.close();
@@ -254,6 +268,16 @@ describe("downloading everything", () => {
     expect(exported.site_fetches.map((row) => [row.fetcher, row.path, row.count])).toEqual([
       ["claudebot", "/menu", 4],
     ]);
+    // Its suspensions with what its owner said, and not one of the whole service.
+    expect(exported.review_suspensions).toMatchObject([
+      {
+        scope: "location",
+        location_id: location,
+        reason: "volume",
+        lifted_at: null,
+        appeals: [{ statement: "Joe's Pizza now sends one invitation a visit.", outcome: null }],
+      },
+    ]);
     expect(exported.members.map((row) => [row.email, row.role])).toEqual([
       ["owner@example.com", "owner"],
       ["admin@example.com", "admin"],
@@ -277,6 +301,9 @@ describe("downloading everything", () => {
     expect(text).not.toContain("priced-model-never-exported");
     expect(text).not.toContain("operator-log-never-exported");
     expect(text).not.toContain("Carol's Cafe");
+    // Neither who at Nearcited suspended it nor the business's fingerprint.
+    expect(text).not.toContain(operator);
+    expect(text).not.toContain("5ec2e7");
   });
 
   it("answers nobody but an owner, the operator included", async () => {

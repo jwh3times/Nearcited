@@ -7,6 +7,8 @@ import {
   type Organization,
   qualifyingSites,
   REVIEW_REQUESTS_ALLOWANCE,
+  type ReviewAppealed,
+  ReviewAppealInputSchema,
   ReviewLinkInputSchema,
   type ReviewRequestSettings,
   type ReviewRequestsBar,
@@ -32,12 +34,39 @@ import { requireLocation } from "./locations";
  */
 export const reviewRequestRoutes = new Hono<AppEnv>();
 
+const APPEAL_REFUSED: Record<Exclude<ReviewAppealed, "received">, [409 | 422, string]> = {
+  open: [409, "Your appeal is already with us."],
+  lifted: [409, "This suspension was already lifted."],
+  unusable: [422, "Say what you changed in up to 2,000 characters, with no email addresses."],
+};
+
 reviewRequestRoutes.post("/locations/:locationId/review-links", async (c) => {
   const id = uuidParam(c, "locationId", "Location");
   const declaration = await parseJson(c, ReviewLinkInputSchema);
   const token = await c.get("store").issueReviewLink(id, declaration.transaction_id);
   if (!token) throw notFound("Location or Google review form");
   return c.json({ token });
+});
+
+/** What suspends the location's review requests, for its owner. It names no customer. */
+reviewRequestRoutes.get("/locations/:locationId/review-suspensions", async (c) => {
+  const id = uuidParam(c, "locationId", "Location");
+  const suspensions = await c.get("store").reviewSuspensionsAt(id);
+  if (!suspensions) throw notFound("Location");
+  return c.json({ suspensions });
+});
+
+/** An owner's appeal. What it says goes to the operator alone, and into no log. */
+reviewRequestRoutes.post("/review-suspensions/:suspensionId/appeals", async (c) => {
+  const id = uuidParam(c, "suspensionId", "Suspension");
+  const { statement } = await parseJson(c, ReviewAppealInputSchema);
+  const outcome = await c.get("store").appealReviewSuspension(id, statement);
+  if (!outcome) throw notFound("Suspension");
+  if (outcome !== "received") {
+    const [status, message] = APPEAL_REFUSED[outcome];
+    throw new ApiError(status, outcome, message);
+  }
+  return c.json({ outcome }, 201);
 });
 
 reviewRequestRoutes.get("/locations/:locationId/review-capacity", async (c) => {

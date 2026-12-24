@@ -11,6 +11,7 @@ import { PromptsTab } from "../components/PromptsTab";
 import { SettingsTab } from "../components/SettingsTab";
 import { SourcesTab } from "../components/SourcesTab";
 import { BackLink, CouldNotLoad } from "../components/StatusPage";
+import { SuspensionNotice } from "../components/SuspensionNotice";
 import { WebsiteTab } from "../components/WebsiteTab";
 import { actionsQuery, hasActions } from "../lib/actions";
 import { api } from "../lib/api";
@@ -118,9 +119,11 @@ export function LocationDetail() {
         onScanStarted={refresh}
       />
       {!readOnly && <PrivacyHelpNotice organizationId={location.organization_id} />}
+      {!readOnly && <SuspensionNotice id={location.id} organizationId={location.organization_id} />}
       {!readOnly && (
         <RenewalNotice
           id={location.id}
+          organizationId={location.organization_id}
           onSettings={tab === "settings" ? undefined : openSettings}
         />
       )}
