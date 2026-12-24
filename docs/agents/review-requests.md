@@ -89,6 +89,17 @@ these bind as its own do: read this file before changing anything in this area.
   a request the operator marked as needing them. A deadline once passed never moves later, and an
   open suspected breach holds the request open. A new exception, reason or party is a new value in
   the schema, the table's check and the page's wording together.
+- **Only the operator lifts a suspension** (`docs/adr/0042-only-the-operator-lifts-a-suspension.md`).
+  `review_suspended()` is the one check. Anything new that offers, approves, queues, sends or tries
+  a review request again asks it, directly or through `merchant_renewal_at()`, and what rests on an
+  invitation passes the time it was issued, so one made before a reinstatement stays without email.
+  Nothing else lifts one: not a plan, a verification, a new account, a deployment or a restore, which
+  suspends the whole service. Never gate a stop, a delivery report, a privacy request or the way to
+  the review form on it. Suspend, reinstate and turn an appeal down only through
+  `operator_review_suspension()`, from fixed reasons. An owner's appeal is their own words: refuse an
+  email address in it, and put it in no log, error or `operator_actions` row. Tell an owner nothing
+  about a suspension made against another account but that the business is restricted. A new reason is
+  a new value in the schema, the table's check and the page's wording together.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

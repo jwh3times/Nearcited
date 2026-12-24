@@ -7,7 +7,12 @@ import {
   receiptName,
   reviewRequestEmail,
 } from "../src/review-requests";
-import type { Listing, SourceSummary } from "../src/schemas";
+import {
+  type Listing,
+  ReviewAppealInputSchema,
+  ReviewSuspensionStepSchema,
+  type SourceSummary,
+} from "../src/schemas";
 
 const listing = (site: string, url: string): Listing => ({
   location_id: "00000000-0000-4000-8000-000000000001",
@@ -179,4 +184,32 @@ describe("the email a review request is", () => {
       ].join("\n"),
     );
   });
+});
+
+describe("an appeal against a suspension", () => {
+  const usable = (statement: string) => ReviewAppealInputSchema.safeParse({ statement }).success;
+
+  it("is a sentence or two of the owner's own, up to 2,000 characters", () => {
+    expect(usable("x".repeat(19))).toBe(false);
+    expect(usable("  " + "x".repeat(19) + "  ")).toBe(false);
+    expect(usable("x".repeat(20))).toBe(true);
+    expect(usable("x".repeat(2000))).toBe(true);
+    expect(usable("x".repeat(2001))).toBe(false);
+  });
+
+  it("carries no email address, and may hold an @ that is not one", () => {
+    expect(usable("Ask jane@example.test about her visit on Monday.")).toBe(false);
+    expect(usable("We posted the new rules @ the till on Monday.")).toBe(true);
+  });
+});
+
+it("suspends the whole service only for an incident, and never as a restore does", () => {
+  const step = (change: object) =>
+    ReviewSuspensionStepSchema.safeParse({ step: "suspend", ...change }).success;
+  const location_id = "00000000-0000-4000-8000-000000000001";
+  expect(step({ scope: "service", reason: "incident" })).toBe(true);
+  expect(step({ scope: "service", reason: "abuse" })).toBe(false);
+  expect(step({ scope: "location", location_id, reason: "abuse" })).toBe(true);
+  expect(step({ scope: "location", location_id, reason: "recovery" })).toBe(false);
+  expect(step({ scope: "location", reason: "abuse" })).toBe(false);
 });

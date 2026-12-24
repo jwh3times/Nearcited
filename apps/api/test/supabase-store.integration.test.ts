@@ -2915,4 +2915,101 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     }
     expect((await owner.reviewCapacity(loc.id))?.waiting ?? []).toEqual([]);
   });
+
+  it("suspends a location's review requests against verifications under way, and takes an appeal", async () => {
+    const merchant = "d0000000-0000-4000-8000-000000000004";
+    const reviewer = "e0000000-0000-4000-8000-000000000005";
+    const service = client(await token({ role: "service_role" }));
+    await service
+      .from("platform_roles")
+      .upsert([
+        { user_id: merchant, role: "test" },
+        { user_id: reviewer, role: "operator" },
+      ])
+      .throwOnError();
+    const owner = await storeFor(merchant);
+    const operator = await storeFor(reviewer);
+    const worker = await workerStore();
+    const visitor = createSupabaseStore(client(await token({ role: "anon" })));
+    const { org, loc } = await sampleShop(owner, operator, { ref: "NC-87654", allowance: 9 });
+    const asked = await Promise.all(
+      ["1", "2", "3", "4", "5", "6"].map(async (key) => {
+        const token = await owner.issueReviewLink(loc.id, crypto.randomUUID());
+        if (!token) throw new Error("Missing invitation");
+        const receipt = crypto.randomUUID();
+        const fingerprint = `a${key}`.repeat(32);
+        const address = "jane@example.test";
+        const change = { step: "prepare" as const, receipt, fingerprint, address };
+        const reserve = {
+          step: "reserve" as const,
+          receipt,
+          address_key: fingerprint,
+          requested_at: new Date().toISOString(),
+          consent_version: "2026-12-22" as const,
+        };
+        return { token, change, reserve };
+      }),
+    );
+    for (const { token, change } of asked.slice(0, 3))
+      expect(await worker.sampleReviewPlace(token, change)).toBe(true);
+    const suspend = {
+      step: "suspend" as const,
+      scope: "location" as const,
+      location_id: loc.id,
+      reason: "volume" as const,
+    };
+    // Two decisions at once make one suspension, whatever customers are doing meanwhile.
+    const [first, second] = await Promise.all([
+      operator.reviewSuspensionStep(suspend),
+      operator.reviewSuspensionStep(suspend),
+      ...asked.slice(0, 3).map(({ token, reserve }) => worker.sampleReviewPlace(token, reserve)),
+      ...asked.slice(3).map(({ token, change }) => worker.sampleReviewPlace(token, change)),
+    ]);
+    expect([first?.refused, second?.refused].sort()).toEqual([null, "suspended"].sort());
+    const id = first?.suspension.id ?? "";
+    expect(second?.suspension.id).toBe(id);
+    for (const action of await owner.listLocationActions(loc.id))
+      expect(action).toMatchObject({ status: "lapsed", lapse_reason: "suspended" });
+    for (const { token, change, reserve } of asked) {
+      expect(
+        await worker.sampleReviewPlace(token, { step: "forget", receipt: change.receipt }),
+      ).toBe(false);
+      expect(await worker.sampleReviewPlace(token, reserve)).toBe(false);
+      expect(await visitor.openReviewLink(token)).not.toHaveProperty("sample_offer");
+    }
+    await expect(owner.issueReviewLink(loc.id, crypto.randomUUID())).rejects.toMatchObject({
+      kind: "limit",
+    });
+    expect(await owner.merchantRenewal(loc.id)).toMatchObject({ state: "restricted" });
+
+    const said = "Our till sent one invitation for every item sold. We fixed that.";
+    for (const outsider of [visitor, worker, operator, await storeFor(alice)]) {
+      expect(await outsider.reviewSuspensionsAt(loc.id).catch(() => null)).toBeNull();
+      expect(await outsider.appealReviewSuspension(id, said).catch(() => null)).toBeNull();
+    }
+    for (const outsider of [visitor, worker, owner]) {
+      expect(await outsider.reviewSuspensions().catch(() => null)).toBeNull();
+      expect(await outsider.reviewSuspensionStep(suspend).catch(() => null)).toBeNull();
+    }
+    const appeals = await Promise.all([1, 2].map(() => owner.appealReviewSuspension(id, said)));
+    expect(appeals.sort()).toEqual(["open", "received"]);
+    expect(await owner.reviewSuspensionsAt(loc.id)).toMatchObject([
+      { id, reason: "volume", can_appeal: false, appeals: [{ statement: said, outcome: null }] },
+    ]);
+    const reject = { step: "reject" as const, id, reason: "unsupported" as const };
+    expect(await operator.reviewSuspensionStep(reject)).toMatchObject({ refused: null });
+    expect(await operator.reviewSuspensionStep(reject)).toMatchObject({ refused: "no_appeal" });
+    expect((await operator.reviewSuspensions())?.find((item) => item.id === id)).toMatchObject({
+      organization_id: org.id,
+      location: loc.name,
+      appeals: [{ outcome: "rejected", reason: "unsupported" }],
+    });
+    const lift = { step: "reinstate" as const, id, reason: "corrected" as const };
+    expect(await operator.reviewSuspensionStep(lift)).toMatchObject({
+      refused: null,
+      suspension: { lift_reason: "corrected" },
+    });
+    expect(await owner.appealReviewSuspension(id, said)).toBe("lifted");
+    expect(await owner.issueReviewLink(loc.id, crypto.randomUUID())).toBeTruthy();
+  });
 });

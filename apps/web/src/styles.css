@@ -4251,7 +4251,13 @@ details.act-replaced > summary {
   color: var(--muted);
 }
 
-/* One privacy request: a line to open, and what can be done with it under that. */
+/* An owner's appeal, in their own line breaks. A long unbroken word may not widen the card. */
+.appeal-words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A privacy request or a suspension: a line to open, and what can be done with it under that. */
 .op-request {
   border-top: 1px solid var(--line);
 }

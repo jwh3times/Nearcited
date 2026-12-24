@@ -713,6 +713,116 @@ export const PrivacyHelpSchema = z.strictObject({
 });
 export type PrivacyHelp = z.infer<typeof PrivacyHelpSchema>["requests"];
 
+/** Why the operator may suspend review requests. A choice, so no record carries words. */
+export const SUSPENSION_REASONS = [
+  "consent",
+  "manipulation",
+  "abuse",
+  "volume",
+  "exclusions",
+  "complaints",
+  "opt_outs",
+  "incident",
+] as const;
+/** Why a suspension was lifted. */
+export const LIFT_REASONS = ["corrected", "in_error", "resolved"] as const;
+/** Why an appeal was turned down. */
+export const REJECT_REASONS = ["not_corrected", "unsupported"] as const;
+/** An owner's answer to a suspension, and the operator's dated decision on it. */
+export const ReviewAppealSchema = z.strictObject({
+  statement: z.string(),
+  submitted_at: Instant,
+  due_at: Instant,
+  overdue: z.boolean(),
+  decided_at: Instant.nullable(),
+  outcome: z.enum(["reinstated", "rejected"]).nullable(),
+  reason: z.enum([...LIFT_REASONS, ...REJECT_REASONS]).nullable(),
+});
+export type ReviewAppeal = z.infer<typeof ReviewAppealSchema>;
+/** `recovery` is a restored database's own: the operator lifts it and never chooses it. */
+const SuspensionReasonSchema = z.enum([...SUSPENSION_REASONS, "recovery"]);
+/** One suspension as the operator reads it. */
+export const ReviewSuspensionSchema = z.strictObject({
+  id: Id,
+  scope: z.enum(["location", "organization", "service"]),
+  organization_id: Id.nullable(),
+  organization: z.string().nullable(),
+  /** Null once the location was removed. */
+  location_id: Id.nullable(),
+  location: z.string().nullable(),
+  reason: SuspensionReasonSchema,
+  suspended_at: Instant,
+  lifted_at: Instant.nullable(),
+  lift_reason: z.enum(LIFT_REASONS).nullable(),
+  appeals: z.array(ReviewAppealSchema),
+});
+export type ReviewSuspension = z.infer<typeof ReviewSuspensionSchema>;
+export const ReviewSuspensionsSchema = z.strictObject({
+  suspensions: z.array(ReviewSuspensionSchema),
+});
+export const ReviewSuspensionStepSchema = z.union([
+  z.strictObject({
+    step: z.literal("suspend"),
+    scope: z.literal("location"),
+    location_id: Id,
+    reason: z.enum(SUSPENSION_REASONS),
+  }),
+  z.strictObject({
+    step: z.literal("suspend"),
+    scope: z.literal("organization"),
+    organization_id: Id,
+    reason: z.enum(SUSPENSION_REASONS),
+  }),
+  z.strictObject({
+    step: z.literal("suspend"),
+    scope: z.literal("service"),
+    reason: z.literal("incident"),
+  }),
+  z.strictObject({ step: z.literal("reinstate"), id: Id, reason: z.enum(LIFT_REASONS) }),
+  z.strictObject({ step: z.literal("reject"), id: Id, reason: z.enum(REJECT_REASONS) }),
+]);
+export type ReviewSuspensionStep = z.infer<typeof ReviewSuspensionStepSchema>;
+export const ReviewSuspensionSteppedSchema = z.strictObject({
+  suspension: ReviewSuspensionSchema,
+  /** Why the step changed nothing. */
+  refused: z.enum(["suspended", "lifted", "no_appeal"]).nullable(),
+});
+export type ReviewSuspensionStepped = z.infer<typeof ReviewSuspensionSteppedSchema>;
+/**
+ * One suspension as an owner reads it. `business` is one made against another account of the same
+ * business: that account's details are not theirs to see, so everything else is null.
+ */
+export const OwnReviewSuspensionSchema = z.strictObject({
+  id: Id.nullable(),
+  scope: z.enum(["location", "organization", "service", "business"]),
+  location_id: Id.nullable(),
+  reason: SuspensionReasonSchema.nullable(),
+  suspended_at: Instant.nullable(),
+  lifted_at: Instant.nullable(),
+  lift_reason: z.enum(LIFT_REASONS).nullable(),
+  can_appeal: z.boolean(),
+  appeals: z.array(ReviewAppealSchema),
+});
+export type OwnReviewSuspension = z.infer<typeof OwnReviewSuspensionSchema>;
+export const OwnReviewSuspensionsSchema = z.strictObject({
+  suspensions: z.array(OwnReviewSuspensionSchema),
+});
+export const APPEAL_LENGTH = { min: 20, max: 2000 } as const;
+export const ReviewAppealInputSchema = z.strictObject({
+  statement: z
+    .string()
+    .trim()
+    .min(APPEAL_LENGTH.min, "Say what happened and what you changed, in a sentence or two.")
+    .max(APPEAL_LENGTH.max, `Keep this to ${APPEAL_LENGTH.max.toLocaleString("en-US")} characters.`)
+    .refine((text) => !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(text), {
+      message: "Leave email addresses out. We never need a customer’s details here.",
+    }),
+});
+export const ReviewAppealedSchema = z.strictObject({
+  outcome: z.enum(["received", "open", "lifted", "unusable"]),
+});
+export type ReviewAppealed = z.infer<typeof ReviewAppealedSchema>["outcome"];
+
 /** Currency of review prerequisites only. Never an authorization to send. */
 export const MerchantRenewalSchema = z.object({
   state: z.enum(["unstarted", "review", "restricted", "expired", "agreement", "setup", "current"]),
@@ -2209,7 +2319,7 @@ export const ActionSchema = z.object({
   /** Why it failed, or why the last try did not work. */
   failure: z.string().nullable(),
   lapsed_at: Timestamp.nullable(),
-  lapse_reason: z.enum(["expired", "out_of_date", "turned_off"]).nullable(),
+  lapse_reason: z.enum(["expired", "out_of_date", "turned_off", "suspended"]).nullable(),
   /** The failed action this one was asked for again from. */
   retry_of: Id.nullable(),
   /** The action this one takes back, where a member asked to have it taken back. */
@@ -3416,6 +3526,13 @@ export const ExportFoundAnswerSchema = LocationFoundAnswersSchema.shape.months.e
   sample_data: z.boolean(),
 });
 
+/** A suspension of the organization's own review requests, with its owners' appeals. */
+export const ExportReviewSuspensionSchema = ReviewSuspensionSchema.omit({
+  organization_id: true,
+  organization: true,
+  location: true,
+});
+
 /**
  * Everything an organization holds, as its owner downloads it. Each list's rows are the same
  * wire types the app is sent. Never a sign-in, the operator's record of changes or what the
@@ -3449,6 +3566,7 @@ export const AccountExportSchema = z.object({
   analytics_visits: z.array(ExportAnalyticsVisitSchema),
   review_requests: z.array(ExportReviewRequestsSchema),
   found_answers: z.array(ExportFoundAnswerSchema),
+  review_suspensions: z.array(ExportReviewSuspensionSchema),
 });
 export type AccountExport = z.infer<typeof AccountExportSchema>;
 

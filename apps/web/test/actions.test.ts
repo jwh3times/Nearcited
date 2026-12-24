@@ -198,6 +198,17 @@ describe("actionState", () => {
       ),
     ).toBe("Lapsed on 2026-10-26: nobody answered in fourteen days.");
     expect(
+      actionState(
+        action({
+          kind: "review_request",
+          status: "lapsed",
+          lapse_reason: "suspended",
+          lapsed_at: "2026-12-24T09:00:00.000Z",
+        }),
+        day,
+      ),
+    ).toBe("Not sent: Nearcited suspended review requests on 2026-12-24. It stays cancelled.");
+    expect(
       actionState(action({ status: "lapsed", lapse_reason: "out_of_date", ...approved }), day),
     ).toBe(
       "Not done: what it would have replaced had changed since it was proposed. Approved by owner@example.com.",

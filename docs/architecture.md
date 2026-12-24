@@ -2973,6 +2973,17 @@ sweep clears which receipts and invitations it was about, unless a suspected bre
 waiting on them, on their locations' pages. A suspected breach goes to the top of the list, is
 logged at once by reference, and stays until the operator records the incident file's ID.
 
+The operator can suspend review requests at one location, one organization or everywhere
+(`operator_review_suspension()`, `/api/operator/review-suspensions`,
+[ADR 0042](adr/0042-only-the-operator-lifts-a-suspension.md)). In one transaction it records the
+suspension in `review_suspensions`, cancels what waits as `suspended`, gives back the places and
+deletes the addresses. `review_suspended()` then holds setup, invitations, offers, approval,
+receipts, retries and the handoff shut. A request already handed over still takes delivery reports,
+and the privacy center, opt-outs and links to the review form work as before. An owner reads why on
+the location's page (`review_suspensions_at()`) and appeals there (`appeal_review_suspension()`,
+`review_appeals`), with an answer due in five business days. The page shows a reinstatement for
+thirty days. After one, only an invitation made later can offer the email.
+
 A backup holds a request as it stood. After a restore `end_reviews_after_restore()` deletes the
 address again and the request keeps its first deadlines, but requests filed and steps taken after the
 backup are lost.
@@ -3255,8 +3266,8 @@ vendors' published ones, read on 2026-12-22. The owner confirms the project's ow
 
 A restored backup brings deleted addresses and withdrawn consent back, so nothing runs against it
 until `end_reviews_after_restore()` has
-([ADR 0040](adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md)). The steps are in the
-private companion.
+([ADR 0040](adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md)). That also suspends
+review requests everywhere until the operator lifts it. The steps are in the private companion.
 
 ## Downloading everything
 
@@ -3278,7 +3289,8 @@ A cell a spreadsheet would run as a formula is prefixed with an apostrophe. The 
 It holds no sign-in (`connection_secrets` is not read), no row of the operator's record of changes
 (`operator_actions`), nothing about what the providers were paid (`provider_usage`), and no customer
 contact, receipt sender or dropped receipt
-(`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`). The web
+(`docs/adr/0031-a-customer-contact-is-read-only-by-the-worker.md`). It does hold each suspension of
+the organization's own review requests with its owners' appeals, but not who decided them. The web
 app's Account settings shows the owner a "Your data" card with the button.
 
 ## Closing an account

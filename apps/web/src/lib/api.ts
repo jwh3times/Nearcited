@@ -52,6 +52,7 @@ import {
   type OrganizationLimits,
   OrganizationSchema,
   OwnerTermsSchema,
+  OwnReviewSuspensionsSchema,
   type PlanChangeInput,
   PlanImpactSchema,
   type PlanPricesInput,
@@ -67,11 +68,15 @@ import {
   ReceiptSenderSchema,
   RecommendationSchema,
   type RecommendationStatus,
+  ReviewAppealedSchema,
   ReviewApprovalResultSchema,
   ReviewCapacitySchema,
   ReviewLinkSchema,
   ReviewRequestSettingsSchema,
   type ReviewRequestsInput,
+  type ReviewSuspensionStep,
+  ReviewSuspensionSteppedSchema,
+  ReviewSuspensionsSchema,
   ScanSchema,
   StandingPermissionSchema,
   type StartCheckout,
@@ -353,6 +358,15 @@ export const api = {
   privacyRequests: () => json(PrivacyCasesSchema, "GET", "/operator/privacy-requests"),
   workPrivacyRequest: (id: string, change: PrivacyStep) =>
     json(PrivacySteppedSchema, "POST", `/operator/privacy-requests/${id}`, change),
+  /** What suspends a location's review requests. Owners only, as is an appeal. */
+  reviewSuspensionsAt: (id: string) =>
+    json(OwnReviewSuspensionsSchema, "GET", `/locations/${id}/review-suspensions`),
+  appealSuspension: (id: string, statement: string) =>
+    json(ReviewAppealedSchema, "POST", `/review-suspensions/${id}/appeals`, { statement }),
+  /** Every suspension of review requests. Operator only, as is each step on one. */
+  reviewSuspensions: () => json(ReviewSuspensionsSchema, "GET", "/operator/review-suspensions"),
+  workReviewSuspension: (change: ReviewSuspensionStep) =>
+    json(ReviewSuspensionSteppedSchema, "POST", "/operator/review-suspensions", change),
   ownerTerms: (id: string) => json(OwnerTermsSchema, "GET", `/organizations/${id}/terms`),
   acceptTerms: (id: string) =>
     json(OwnerTermsSchema, "POST", `/organizations/${id}/terms`, { version: TERMS_VERSION }),

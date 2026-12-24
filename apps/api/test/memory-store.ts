@@ -106,6 +106,7 @@ import {
   type ZoneMatch,
 } from "../src/store/types";
 import { openPrivacyCase, type PrivacyCaseRow, privacyCases } from "./privacy-cases";
+import { type ReviewSuspensionRow, reviewSuspensions } from "./review-suspensions";
 import { atLocalTime, nextSameTime, twelveMonthsBefore } from "./zoned-time";
 
 export { openPrivacyCase };
@@ -296,7 +297,9 @@ export interface MemoryDb {
     about?: string;
     case?: PrivacyCaseRow;
   })[];
+  reviewSuspensions: ReviewSuspensionRow[];
   reviewLinks: {
+    issued_at: string;
     actionId?: string;
     approver?: string;
     handoff?: { business: string; fingerprint: string; at: string; provider?: string };
@@ -501,6 +504,7 @@ export function createMemoryDb(): MemoryDb {
     joinedAt: new Map(),
     drafts: [],
     listings: [],
+    reviewSuspensions: [],
     reviewLinks: [],
     reviewChoices: new Map(),
     reviewAddresses: new Map(),
@@ -740,6 +744,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (s) => s.location_id === l.id && s.site === "google.com" && s.url === r.form,
       ) &&
       (await memoryStore(db, null).merchantRenewal(l.id))?.state === "current" &&
+      !suspensions.suspended(l.id, r.issued_at) &&
       r.reservation &&
       !r.reservation.released &&
       db.reviewConsents.get(r.token)?.record.outcome === "sample_unsent"
@@ -762,16 +767,51 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     if (action.contact_id) forgetContacts((contact) => contact.id === action.contact_id);
   };
   /** Mirrors end_sample_reviews(), and what stop_review_requests() deletes. */
-  const stopReviews = (at: (locationId: string) => boolean) => {
+  const stopReviews = (
+    at: (locationId: string) => boolean,
+    why: "turned_off" | "suspended" = "turned_off",
+  ) => {
     for (const link of db.reviewLinks) {
       const a = db.actions.find((a) => a.id === link.actionId);
       if (!at(link.locationId) || (a?.status !== "proposed" && a?.status !== "approved")) continue;
       releaseReview(link, "fail");
-      a.lapse_reason = "turned_off";
+      a.lapse_reason = why;
     }
     for (const [receipt, kept] of db.reviewAddresses)
       if (at(kept.location)) db.reviewAddresses.delete(receipt);
   };
+  /** Mirrors lapse_suspended_reviews(), for the older requests made from receipts. */
+  const suspendAction = (action: MemoryDb["actions"][number]) => {
+    const now = nowIso();
+    const carried = action.carrying_since;
+    if (carried && Date.parse(carried) >= Date.parse(now) - 10 * 60_000) return;
+    const organizationId = organizationOf(action.location_id)?.id;
+    if (action.allowance_month && organizationId) {
+      const key = `${organizationId}:${REVIEW_REQUESTS_ALLOWANCE}:${action.allowance_month}`;
+      db.allowanceUse.set(key, Math.max((db.allowanceUse.get(key) ?? 0) - 1, 0));
+    }
+    Object.assign(action, {
+      status: "lapsed",
+      lapsed_at: now,
+      lapse_reason: "suspended",
+      carrying_since: null,
+      allowance_month: null,
+    });
+  };
+  const suspensions = reviewSuspensions(db, {
+    now: () => nowIso(),
+    end: (at) => {
+      stopReviews(at, "suspended");
+      for (const action of db.actions)
+        if (
+          at(action.location_id) &&
+          action.kind === "review_request" &&
+          (action.status === "proposed" || action.status === "approved")
+        )
+          suspendAction(action);
+      forgetContacts((contact) => at(contact.location_id));
+    },
+  });
   /** Mirrors end_retired_reviews(). */
   const retireReview = (locationId: string) => {
     for (const link of db.reviewLinks)
@@ -1340,6 +1380,11 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async issueReviewLink(locationId, transactionId) {
       const l = readableLocation(locationId);
       if (!l || !userId || isOperator || closing(l.organization_id)) return null;
+      if (suspensions.suspended(locationId))
+        throw new StoreError(
+          "limit",
+          "Nearcited has suspended review requests here, so no new invitation can be made. Your printed code and links you already shared still open the review form.",
+        );
       const form = db.listings.find(
         (s) => s.location_id === locationId && s.site === "google.com",
       )?.url;
@@ -1357,6 +1402,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const zone = l.time_zone;
       const token = crypto.randomUUID();
       db.reviewLinks.push({
+        issued_at: nowIso(),
         approval,
         locationId,
         transactionId,
@@ -1389,6 +1435,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         row.zone &&
         location.time_zone === row.zone &&
         row.day === invitationDay(row.zone) &&
+        !suspensions.suspended(location.id, row.issued_at) &&
         (await memoryStore(db, null).merchantRenewal(location.id))?.state === "current";
       return {
         ...(sample && row.zone && row.day
@@ -1587,6 +1634,19 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     },
     async privacyHelp(organizationId) {
       return ownsOrg(organizationId) ? privacy.help(organizationId) : null;
+    },
+    async reviewSuspensions() {
+      return isOperator ? suspensions.list() : null;
+    },
+    async reviewSuspensionStep(change) {
+      return isOperator ? suspensions.step(change) : null;
+    },
+    async reviewSuspensionsAt(id) {
+      const organizationId = organizationOf(id)?.id;
+      return userId && organizationId && ownsOrg(organizationId) ? suspensions.at(id) : null;
+    },
+    async appealReviewSuspension(id, statement) {
+      return userId ? suspensions.appeal(id, statement, ownsOrg) : null;
     },
     async privacyAttention() {
       if (userId !== null) throw new Error("Worker only");
@@ -1851,7 +1911,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const owners = db.memberships.filter(
         (m) => m.organization_id === l.organization_id && m.role === "owner",
       );
-      if (status === "denied") return { ...result, state: "restricted", notice: true };
+      if (status === "denied" || suspensions.suspended(id))
+        return { ...result, state: "restricted", notice: true };
       if (
         status !== "verified" ||
         !owners.length ||
@@ -1903,7 +1964,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         isOperator ||
         !ownsOrg(l.organization_id) ||
         !review ||
-        (await this.businessReview(id))?.status !== "verified"
+        (await this.businessReview(id))?.status !== "verified" ||
+        suspensions.suspended(id)
       )
         return null;
       const proof = db.verifiedContacts.get(review.revision);
@@ -2122,6 +2184,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
             receipt_address: receiptAddress(receipt_address),
           })),
         found_answers: db.foundAnswers.filter((counted) => at.has(counted.location_id)),
+        review_suspensions: suspensions.exported(organizationId),
       });
     },
 
@@ -2258,6 +2321,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (kept) => kept.organization_id !== organizationId,
       );
       db.subscriptions.delete(organizationId);
+      db.reviewSuspensions = db.reviewSuspensions.filter(
+        (kept) => kept.organization_id !== organizationId,
+      );
       return db.organizations.length < before;
     },
 
@@ -2732,6 +2798,12 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         throw new StoreError("limit", "Only an action that failed can be asked for again.");
       }
       const asked = db.now ?? new Date().toISOString();
+      if (failed.kind === "review_request" && suspensions.suspended(failed.location_id)) {
+        throw new StoreError(
+          "limit",
+          "Nearcited has suspended review requests here, so this is not asked for again.",
+        );
+      }
       if (failed.not_before !== null && failed.lapses_at <= asked) {
         throw new StoreError(
           "limit",
@@ -2918,6 +2990,10 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         (l) => l.id === action?.location_id,
       )?.organization_id;
       if (!action || (organizationId && organizationHeld(organizationId))) return 0;
+      if (action.kind === "review_request" && suspensions.suspended(action.location_id)) {
+        suspendAction(action);
+        return 0;
+      }
       const under = db.standingPermissions.find((kept) => kept.id === action.approved_under);
       if (action.approved_under !== null && (action.always_asks || !under || under.ended_at)) {
         returnToWaiting(action);
@@ -3766,6 +3842,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const locationId = kept.location_id;
       if (
         kept.released_at !== null ||
+        suspensions.suspended(locationId) ||
         ["paused", "removing", "removed"].includes(connection.status)
       ) {
         countDrop(locationId, "not_on");
@@ -4120,6 +4197,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       );
       if (
         !settings ||
+        suspensions.suspended(contact.location_id) ||
         db.connections.find((c) => c.id === settings.connection_id)?.status !== "working"
       ) {
         return "not_on";
@@ -5397,6 +5475,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async deleteLocation(id) {
       if (!seesLocation(id)) return false;
       db.locations = db.locations.filter((location) => location.id !== id);
+      for (const kept of db.reviewSuspensions) if (kept.location_id === id) kept.location_id = null;
       db.reviewLinks = db.reviewLinks.filter((link) => link.locationId !== id);
       for (const [receipt, kept] of db.reviewAddresses)
         if (kept.location === id) db.reviewAddresses.delete(receipt);

@@ -172,8 +172,13 @@ system works; this file only settles vocabulary.
   automated **review requests** after setup and a controlled test. Each request still
   needs **customer consent** and the business's approval.
 - **Review request suspension**: a restriction on a business's ability to issue new
-  **review invitations** and send automated **review requests**. Customers can still
-  cancel, opt out and exercise their privacy choices.
+  **review invitations** and send automated **review requests**, at one location, one
+  organization or everywhere. Customers can still cancel, opt out and exercise their privacy
+  choices.
+- **Appeal**: an owner's answer to a **review request suspension**, with evidence of what was
+  corrected. It lifts nothing by itself.
+- **Reinstatement**: the operator's dated decision to lift a **review request suspension**. Only a
+  new transaction and new **customer consent** can lead to a request after it.
 - **Review request**: one message from the product to one of a business's customers, asking for a
   review on a site that lets a business ask. The same eligibility rules apply to everyone,
   regardless of the rating expected, and nothing is offered in return.

@@ -55,6 +55,7 @@ export async function privacyExercise(page: Page) {
       cancelled: false,
     });
     db.reviewLinks.push({
+      issued_at: now,
       approval: null,
       locationId: location.id,
       transactionId: crypto.randomUUID(),

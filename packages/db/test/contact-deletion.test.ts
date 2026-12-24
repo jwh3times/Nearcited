@@ -520,6 +520,8 @@ describe("deleting customer contacts once they are no longer needed", () => {
           [ended],
         ),
       ).toEqual({ status: "lapsed", due_at: null, carrying_since: null, allowance_month: null });
+    // It suspends the whole service too, which would stop the tests after this one.
+    await db.query("delete from public.review_suspensions");
   });
 
   it("keeps a location's totals when the customers they count are deleted", async () => {

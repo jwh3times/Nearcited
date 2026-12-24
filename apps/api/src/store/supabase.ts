@@ -37,6 +37,7 @@ import {
   OperatorAuditSchema,
   OrganizationSchema,
   OwnerTermsSchema,
+  OwnReviewSuspensionsSchema,
   PageFetchesSchema,
   PlanSchema,
   type PlatformRole,
@@ -56,11 +57,15 @@ import {
   type ReceiptDrop,
   ReceiptSenderSchema,
   RecommendationSchema,
+  ReviewAppealedSchema,
   ReviewCapacitySchema,
   ReviewChoiceSchema,
   ReviewConsentSchema,
   ReviewPlaceSchema,
   ReviewStopSchema,
+  ReviewSuspensionSteppedSchema,
+  ReviewSuspensionStepSchema,
+  ReviewSuspensionsSchema,
   SampleHandoffSchema,
   SampleInvitationSchema,
   ScanResultSchema,
@@ -1598,6 +1603,28 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("privacy_help", { org });
       if (error) fail("Read what privacy requests need", error);
       return data ? PrivacyHelpSchema.shape.requests.parse(data) : null;
+    },
+    async reviewSuspensions() {
+      const { data, error } = await db.rpc("operator_review_suspensions");
+      if (error) fail("List review request suspensions", error);
+      return data ? ReviewSuspensionsSchema.shape.suspensions.parse(data) : null;
+    },
+    async reviewSuspensionStep(change) {
+      const { data, error } = await db.rpc("operator_review_suspension", {
+        change: ReviewSuspensionStepSchema.parse(change),
+      });
+      if (error) fail("Change a review request suspension", error);
+      return ReviewSuspensionSteppedSchema.nullable().parse(data);
+    },
+    async reviewSuspensionsAt(loc) {
+      const { data, error } = await db.rpc("review_suspensions_at", { loc });
+      if (error) fail("Read a location's suspensions", error);
+      return data ? OwnReviewSuspensionsSchema.shape.suspensions.parse(data) : null;
+    },
+    async appealReviewSuspension(suspension, statement) {
+      const { data, error } = await db.rpc("appeal_review_suspension", { suspension, statement });
+      if (error) fail("Appeal a suspension", error);
+      return ReviewAppealedSchema.shape.outcome.nullable().parse(data);
     },
     async privacyAttention() {
       const { data, error } = await db.rpc("privacy_attention");
