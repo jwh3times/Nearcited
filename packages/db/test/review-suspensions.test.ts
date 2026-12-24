@@ -762,6 +762,22 @@ describe("reinstating", () => {
     ).rejects.toThrow(/suspended review requests here/);
   });
 
+  it("sends nothing that was with a worker while it was suspended", async () => {
+    const connection = await turnOn(joes);
+    const carrying = await legacy(await ready(joes, connection, "lee@example.org"), "carrying");
+    const { id } = await take(atLocation(joes));
+    await lift(id);
+    // The worker never came back, so its next try would be allowed.
+    await db.query(
+      "update public.actions set carrying_since=now()-interval '11 minutes',due_at=now() where id=$1",
+      [carrying],
+    );
+    expect(await worker("public.claim_action($1)", [carrying])).toBe(0);
+    expect(
+      await one("select status,lapse_reason from public.actions where id=$1", [carrying]),
+    ).toEqual({ status: "lapsed", lapse_reason: "suspended" });
+  });
+
   it("lifts only the one suspension it names", async () => {
     await later(-10);
     const location = await take(atLocation(joes));
@@ -854,6 +870,28 @@ describe("what does not lift a suspension", () => {
     await expect(invite(branch)).rejects.toThrow(/suspended/);
   });
 
+  it("verifying another location that only claimed to be the business", async () => {
+    const claim = { ...joes, location: await locationOf(joes.org, "joes") };
+    await db.query(
+      "update public.business_reviews set status='needs_review' where location_id=$1",
+      [claim.location],
+    );
+    await take(atLocation(joes));
+    await expect(invite(claim)).rejects.toThrow(/suspended/);
+    await db.query("update public.business_reviews set status='verified' where location_id=$1", [
+      claim.location,
+    ]);
+    await expect(invite(claim)).rejects.toThrow(/suspended/);
+  });
+
+  it("removing a location that was never verified and adding one that is", async () => {
+    await db.query("delete from public.business_reviews where location_id=$1", [joes.location]);
+    await take(atLocation(joes));
+    await db.query("delete from public.locations where id=$1", [joes.location]);
+    const added = { ...joes, location: await locationOf(joes.org, "joes") };
+    await expect(invite(added)).rejects.toThrow(/suspended/);
+  });
+
   it("removing the location and adding it again", async () => {
     await take(atLocation(joes));
     await db.query("delete from public.locations where id=$1", [joes.location]);
@@ -914,6 +952,31 @@ describe("what does not lift a suspension", () => {
     await db.query("delete from public.locations where id=$1", [closed]);
     await later(1);
     await take(atOrganization(joes));
+    const tacos = await shopOf("Joe's tacos", "tacos", other);
+    await expect(invite(tacos)).rejects.toThrow(/suspended/);
+  });
+
+  it.each([
+    [
+      "only claims to be it",
+      "update public.business_reviews set status='needs_review' where location_id=$1",
+    ],
+    ["has removed it too", "delete from public.locations where id=$1"],
+  ])("and one it removed, where the other account %s", async (_, change) => {
+    const closed = await locationOf(joes.org, "tacos");
+    await db.query("delete from public.locations where id=$1", [closed]);
+    const former = await shopOf("Taco group", "tacos", other);
+    await db.query(change, [former.location]);
+    await later(1);
+    await take(atOrganization(joes));
+    const tacos = await shopOf("Joe's tacos", "tacos", other);
+    await expect(invite(tacos)).rejects.toThrow(/suspended/);
+  });
+
+  it("and one it added, verified and removed while it was suspended", async () => {
+    await take(atOrganization(joes));
+    const added = await locationOf(joes.org, "tacos");
+    await db.query("delete from public.locations where id=$1", [added]);
     const tacos = await shopOf("Joe's tacos", "tacos", other);
     await expect(invite(tacos)).rejects.toThrow(/suspended/);
   });

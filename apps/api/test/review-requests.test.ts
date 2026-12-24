@@ -1881,9 +1881,12 @@ describe("suspending review requests", () => {
 
   it("tells the operator what suspends one location, and nobody else", async () => {
     const { id } = await suspend();
-    const elsewhere = db.locations.find((l) => l.organization_id !== shop.location.organization_id);
+    const store = memoryStore(db, crypto.randomUUID());
+    const group = await store.createOrganization("Taco group");
+    const { organization_id: _org, id: _id, ...details } = shop.location;
+    const elsewhere = await store.createLocation(group.id, { ...details, name: "Tacos" });
     expect((await read(await reaching(shop.location.id))).suspensions).toMatchObject([{ id }]);
-    if (elsewhere) expect((await read(await reaching(elsewhere.id))).suspensions).toEqual([]);
+    expect((await read(await reaching(elsewhere.id))).suspensions).toEqual([]);
     await read(await work({ step: "reinstate", id, reason: "corrected" }));
     expect((await read(await reaching(shop.location.id))).suspensions).toEqual([]);
     expect((await reaching("not-a-location")).status).toBe(404);
