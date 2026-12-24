@@ -18,8 +18,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
 - Reading or changing another organization's locations, queries, scans, results or
   recommendations.
 - Acting as the operator without the role. The operator may read every organization, and may
-  change only an organization's limits and a plan's settings and prices, each through a function
-  that records it. Without the role, each of these is a report:
+  change only an organization's limits, a plan's settings and prices, a business's verification and
+  a customer's privacy request, each through a function that records it. Without the role, each of
+  these is a report:
   - reading another organization's rows, the `audits`, `provider_usage` or `operator_actions`
     tables, or a row from `usage_by_month()`, which adds up `provider_usage`;
   - calling `operator_accounts()`, which lists every account's email and sign-in times;

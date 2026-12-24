@@ -2491,7 +2491,7 @@ complained about any organization's review request, have row-level security on, 
 grant for any API role, the operator included. The restricted stop RPC and worker functions
 `mark_asked()`,
 `opt_out_address()`, `stop_address()`, `asking_record()` and `propose_review_request()` reach them
-(see "Actions"), as does `privacy_center()`, which reads and lifts opt-outs alone. `stopped_addresses` belongs to no organization and is kept when one is deleted.
+(see "Actions"), as do `privacy_center()`, which reads and lifts opt-outs alone, and `privacy_held()`, which only reads whether there is one. `stopped_addresses` belongs to no organization and is kept when one is deleted.
 `standing_permissions` is read by the organization's members and the operator and written by no API
 role, only by `give_standing_permission()` and `end_standing_permission()`, which answer an owner or
 admin alone, and by the database's own functions when a take-back or the plan ends one (see "Actions").
@@ -2749,8 +2749,9 @@ organization's rows by writing to them: the routes answer 404 for an update or d
 `docs/adr/0004-the-operator-reads-through-policies.md`.
 
 The operator's view is `/operator` in the web app, served by `GET /api/operator/overview` and
-`GET /api/operator/organizations/:organizationId`, plus `GET /api/operator/accounts` and
-`GET /api/operator/audits`, all 401 without a sign-in and 404 to other signed-in users. It
+`GET /api/operator/organizations/:organizationId`, plus `GET /api/operator/accounts`,
+`GET /api/operator/spend`, `GET /api/operator/plans`, `GET /api/operator/audits` and
+`GET /api/operator/privacy-requests`, all 401 without a sign-in and 404 to other signed-in users. It
 reads through the request's store, never the secret key. A list it reads across every
 organization (the week's scans, say, or every location) is read a page at a time, because the
 database's API answers with at most 1,000 rows and says nothing about the rest (see "Limits to
@@ -2919,7 +2920,7 @@ decided. A website identifies a business only through a location whose review is
 none where two verified businesses have used it. An unexpired link identifies the business it
 was issued for. The page names the business only from a location still as reviewed, and
 otherwise says "this business". From there the customer can cancel one request, opt out of the
-business, resubscribe, or ask for access, a correction or deletion.
+business, resubscribe, ask for access, a correction or deletion, or appeal an answer.
 
 Resubscribing is a form of its own with an empty checkbox, and `RESUBSCRIBE` keeps each version
 of its wording. It lifts the `business_review_stops` row, and an older `opted_out_addresses` row
@@ -2965,9 +2966,10 @@ with the records that can no longer be traced.
 
 The customer reads all of it on the privacy center and nowhere else
 ([ADR 0041](adr/0041-a-privacy-request-is-answered-where-it-was-filed.md)). An access answer shows the
-mailbox its own consent records for 60 days and gives the day that ends. For 60 days after an answer they can appeal it once, which starts
-the request again with thirty days to finish. After that the sweep clears which receipts and
-invitations it was about. `privacy_help()` tells an owner of a request only while the operator is
+mailbox its own consent records for 60 days and gives the day that ends. For 60 days after an answer
+they can appeal it once, which starts the request again with thirty days to finish. After that the
+sweep clears which receipts and invitations it was about, unless a suspected breach is still open.
+`privacy_help()` tells an owner of a request only while the operator is
 waiting on them, on their locations' pages. A suspected breach goes to the top of the list, is
 logged at once by reference, and stays until the operator records the incident file's ID.
 
@@ -2988,8 +2990,10 @@ invitation and supplied mailbox. It needs the same dedicated 32-byte key as veri
 The address stays in the Worker. Only the invitation and its scoped HMAC reach
 `review_consent`. The Worker retrieves the form by version with a placeholder for the
 business name. Keep earlier templates when adding versions. The simulated privacy center
-shows a verified mailbox its own consent date and outcome. No other HTTP route, account
-export, member or operator view exposes the evidence.
+shows a verified mailbox its own consent date and outcome. The answer to an access request adds the
+declarations, wording version, location, visit reference and dates. The operator working a request
+sees how many records there are and whether one declares North Carolina. No other HTTP route,
+account export, member or operator view exposes the evidence.
 
 The simulation proposes three UTC calendar years from verification, subject to counsel
 confirmation before live use. For a hold, document authority, reason and deadline in a
@@ -3221,7 +3225,7 @@ separately before publication.
 | Terms version, owner ID and acceptance time for each organization | Accepting owner and operator | Deleted with the organization | Accept twice, check the original receipt and try reading as a nonmember |
 | Business verification evidence, reference fingerprint, reviewer and decision | Operator and service role. Members see the status. Owners also see the review date and renewal state, and during setup the reply mailbox and display address after matching both | Removing a location leaves the evidence until the organization is deleted | Check access as an owner and operator, then remove the location and close the organization |
 | Review link token, transaction ID, location, form, local day, zone, creation time and optional review ID | Members can issue. Anyone with a token sees only the current form and email expiry. No direct table access | Deleted with the location | Retry the same declaration, use a copy after midnight and replace the form |
-| Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
+| Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome, and the record itself once an access request is answered. The operator sees a count and the state declared. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
@@ -3246,7 +3250,7 @@ vendors' published ones, read on 2026-12-22. The owner confirms the project's ow
 | --- | --- | --- |
 | Supabase database backups | Any row there when the backup was taken, a customer's address included | Daily backups are kept 7 days on Pro, 14 on Team and up to 30 on Enterprise. Point-in-time recovery reaches back as far as was bought ([Supabase](https://supabase.com/docs/guides/platform/backups)) |
 | Resend | The address and text of an email it sent. No review request is sent today | Its [webhook guide](https://resend.com/docs/dashboard/webhooks/how-to-store-webhooks-data) says 30 days, and its [metrics reference](https://resend.com/docs/api-reference/emails/get-metrics) says it depends on the plan. Settle it with Resend before live delivery |
-| Cloudflare Workers Logs | Counts and action IDs. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
+| Cloudflare Workers Logs | Counts, action IDs and the reference of a privacy request with a suspected breach. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
 | Cloudflare Queues, the dead-letter queue included | IDs and keyed fingerprints | 4 days unless configured otherwise ([Cloudflare](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/)) |
 
 A restored backup brings deleted addresses and withdrawn consent back, so nothing runs against it
