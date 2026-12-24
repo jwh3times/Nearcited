@@ -304,6 +304,25 @@ describe("filing a privacy request", () => {
     expect(await cases()).toEqual([]);
   });
 
+  it("keeps closed cases in view below the open ones, newest first and never late", async () => {
+    const close = async (fingerprint: string) => {
+      const id = await file("access", fingerprint);
+      for (const change of [ACKNOWLEDGE, LOOK, DONE]) await take(id, change);
+      return id;
+    };
+    const older = await close(JANE);
+    await at("2026-12-19T20:00:00.000Z");
+    const newer = await close(SAM);
+    const open = await file("deletion", SAM);
+    await at("2027-02-01T20:00:00.000Z");
+    const listed = await cases();
+    expect(listed?.map((item) => [item.id, item.overdue])).toEqual([
+      [open, true],
+      [newer, false],
+      [older, false],
+    ]);
+  });
+
   it("lists cases to the operator alone, and never says whose they are", async () => {
     await request(pizza, JANE);
     await file("access");
@@ -477,6 +496,41 @@ describe("asking for help with a request", () => {
       { party: "merchant", confirmed_at: expect.any(String) },
       { party: "resend", confirmed_at: null },
     ]);
+  });
+
+  it("shows an owner only the days at their own locations, and only while they run the business", async () => {
+    const other = await location(
+      await organization("Second group", tacoOwner),
+      "Joe's Two",
+      "https://two.example",
+      "pizza",
+    );
+    await request(pizza, JANE);
+    await at("2026-12-21T20:00:00.000Z");
+    await request(other, JANE);
+    const id = await file("correction", JANE, PIZZA, "visit");
+    await take(id, ACKNOWLEDGE);
+    await take(id, { step: "ask", party: "merchant" });
+    expect(await help(owner, pizza.org)).toMatchObject([{ days: ["2026-12-18"] }]);
+    expect(await help(tacoOwner, other.org)).toMatchObject([{ days: ["2026-12-21"] }]);
+    await db.query("update public.business_reviews set current_review=false where id=$1", [
+      pizza.review,
+    ]);
+    expect(await help(owner, pizza.org)).toEqual([]);
+  });
+
+  it("waits again when the same party is asked again", async () => {
+    const id = await file("access");
+    await take(id, ACKNOWLEDGE);
+    const party = "resend";
+    await take(id, { step: "ask", party });
+    await take(id, { step: "confirm", party });
+    expect(await refusal(id, { step: "confirm", party })).toBe("not_asked");
+    await take(id, { step: "ask", party });
+    await take(id, { step: "look" });
+    expect(await refusal(id, { step: "close", outcome: "done", reason: null })).toBe(
+      "waiting_on_help",
+    );
   });
 
   it("names no visit for a request that is not about one", async () => {
@@ -827,6 +881,65 @@ describe("finding everything the answer is about", () => {
   });
 });
 
+describe("counting only what is still held for the one mailbox", () => {
+  it("counts no request already cancelled or released, so a deletion can close", async () => {
+    await request(pizza, JANE, false);
+    const { id, held } = await looked("deletion");
+    expect(held).toMatchObject({ unsent: 1, consents: 0 });
+    expect((await take(id, CARRY_OUT)).held).toMatchObject({ unsent: 0, addresses: 0 });
+    await take(id, DONE);
+
+    const expired = await request(pizza, SAM);
+    await db.query(
+      "update public.review_links set released_at=now(),release_reason='expire' where token=$1",
+      [expired.token],
+    );
+    expect((await looked("access", SAM)).held).toMatchObject({ unsent: 0, consents: 1 });
+  });
+
+  it("counts no other mailbox's choices, or this one's at another business", async () => {
+    await customer(SAM, PIZZA, { step: "stop" });
+    await customer(JANE, TACOS, { step: "stop" });
+    await db.query(
+      "insert into public.opted_out_addresses(organization_id,fingerprint) values ($1,$2),($3,$4)",
+      [pizza.org, SAM, tacos.org, JANE],
+    );
+    await db.exec(`insert into public.marketing_routes(business_key,digest,verified_at,completion_window)
+      select sha256(convert_to(k,'UTF8')),sha256(convert_to(k,'UTF8')),now(),interval '7 days'
+      from unnest(array['pizza','tacos']) k`);
+    await db.query(
+      `insert into public.marketing_stops(business_key,fingerprint,customer,requested_at,due_at)
+       values (sha256('pizza'),$1,gen_random_uuid(),now(),now()+interval '7 days'),
+         (sha256('tacos'),$2,gen_random_uuid(),now(),now()+interval '7 days')`,
+      [SAM, JANE],
+    );
+    const { id, held } = await looked("access");
+    expect(held).toMatchObject({ opted_out: false, marketing: false });
+    await take(id, declined("nothing_held"));
+    expect((await looked("access", SAM)).held).toMatchObject({ opted_out: true, marketing: true });
+  });
+
+  it("counts a consent given between the filing and the lookup", async () => {
+    const mine = await request(pizza, JANE, false);
+    const id = await file("access");
+    await verify(mine);
+    await take(id, ACKNOWLEDGE);
+    expect((await take(id, LOOK)).held).toMatchObject({ consents: 1 });
+  });
+
+  it("names no location in an answer once nobody verified runs it", async () => {
+    const mine = await request(pizza, JANE);
+    const { id } = await looked("access");
+    await take(id, DONE);
+    await db.query("update public.business_reviews set current_review=false where id=$1", [
+      pizza.review,
+    ]);
+    expect((await answer(id, JANE, { receipt: mine.receipt }))?.consents).toMatchObject([
+      { location: null },
+    ]);
+  });
+});
+
 const corrections = (token: string) =>
   rows<{ corrections: string[] }>(
     "select corrections from public.review_consents where invitation=$1",
@@ -940,6 +1053,26 @@ describe("asking again", () => {
   });
 });
 
+describe("telling one filing from another on the same day", () => {
+  it("files for each business, and for each request a correction is about, once", async () => {
+    await file("deletion");
+    await file("deletion", JANE, TACOS);
+    expect(await cases()).toHaveLength(2);
+    const [first, second] = [await request(pizza, JANE), await request(pizza, JANE)];
+    for (const { receipt } of [first, second, second])
+      await file("correction", JANE, PIZZA, "visit", receipt);
+    expect(await cases()).toHaveLength(4);
+  });
+
+  it("takes nobody else's review request, or one at another business, for new data", async () => {
+    await file("deletion");
+    await request(pizza, SAM);
+    await request(tacos, JANE);
+    await file("deletion");
+    expect(await cases()).toHaveLength(1);
+  });
+});
+
 describe("appealing", () => {
   const appeal = (id: string, fingerprint = JANE, place: object = PIZZA) =>
     customer(fingerprint, place, { step: "appeal", request: id });
@@ -979,6 +1112,38 @@ describe("appealing", () => {
     expect(await answer(id)).toMatchObject({ state: "closed" });
   });
 
+  it("keeps its thirty days, and drops the first round's legal deadline", async () => {
+    const id = await file("access");
+    await take(id, { ...ACKNOWLEDGE, legal_due_on: "2026-12-28" });
+    await take(id, LOOK);
+    await take(id, DONE);
+    await at("2027-01-04T15:00:00.000Z");
+    await appeal(id);
+    expect((await find(id)).legal_due_on).toBeNull();
+    const { case: item } = await take(id, ACKNOWLEDGE);
+    expect(item.complex).toBe(true);
+    expect(iso(item.due_at)).toBe("2027-02-03T15:00:00.000Z");
+    // Counted from the appeal, not from the first filing.
+    const { case: routine } = await take(id, {
+      step: "deadline",
+      complex: false,
+      legal_due_on: null,
+    });
+    expect(iso(routine.due_at)).toBe("2027-01-18T15:00:00.000Z");
+  });
+
+  it("has a deletion carried out again before it closes", async () => {
+    await request(pizza, JANE);
+    const { id } = await looked("deletion");
+    await take(id, CARRY_OUT);
+    await take(id, DONE);
+    await appeal(id);
+    expect(await answer(id)).toMatchObject({ kept: [] });
+    await take(id, ACKNOWLEDGE);
+    await take(id, LOOK);
+    expect(await refusal(id, DONE)).toBe("not_carried_out");
+  });
+
   it("takes none once sixty days have passed", async () => {
     const { id } = await looked("access");
     await take(id, DONE);
@@ -1009,15 +1174,34 @@ describe("a suspected breach", () => {
     await take(id, DONE);
   });
 
+  it("can be suspected again after an assessment, which stands as it was recorded", async () => {
+    const id = await file("access");
+    await take(id, { step: "breach" });
+    await take(id, ASSESS);
+    expect(await refusal(id, ASSESS)).toBe("no_breach");
+    await take(id, { step: "breach" });
+    expect((await find(id)).breach_assessed_at).toBeNull();
+    expect(await refusal(id, { step: "breach" })).toBe("breach_open");
+  });
+
   it("can be raised before a request is acknowledged and after it is closed", async () => {
     const waiting = await file("deletion");
     await take(waiting, { step: "breach" });
     const { id } = await looked("access");
     await take(id, DONE);
     await take(id, { step: "breach" });
+    // Above every open request without one.
+    const other = await file("deletion", SAM);
+    expect(
+      (await cases())
+        ?.map((item) => item.id)
+        .slice(0, 2)
+        .sort(),
+    ).toEqual([id, waiting].sort());
+    expect((await cases())?.at(-1)?.id).toBe(other);
     // Kept in view past the usual time.
     await at("2027-06-01T15:00:00.000Z");
-    expect((await cases())?.map((item) => item.id).sort()).toEqual([id, waiting].sort());
+    expect((await cases())?.map((item) => item.id).sort()).toEqual([id, waiting, other].sort());
   });
 });
 
@@ -1071,6 +1255,70 @@ describe("watching, keeping and restoring", () => {
     await take(id, { step: "assess", breach_case: crypto.randomUUID() });
     await sweep();
     expect(await points()).toEqual({ points: 0 });
+  });
+
+  it("lets go of consents found after their links expired", async () => {
+    await sent(await request(pizza, JANE));
+    await linksExpire();
+    const { id } = await looked("access");
+    await take(id, DONE);
+    await at("2027-02-16T20:00:00.000Z");
+    await sweep();
+    expect(await one("select receipts,invitations from public.privacy_cases")).toEqual({
+      receipts: [],
+      invitations: [],
+    });
+  });
+
+  it("records what each step decided, and nothing a caller adds", async () => {
+    const id = await file("correction", SAM, PIZZA, "choice");
+    const breach_case = crypto.randomUUID();
+    const legal_due_on = "2026-12-30";
+    for (const change of [
+      ACKNOWLEDGE,
+      { step: "deadline", complex: true, legal_due_on },
+      { step: "ask", party: "resend" },
+      { step: "confirm", party: "resend" },
+      { step: "breach" },
+      { step: "assess", breach_case },
+      { ...LOOK, note: "sam@example.test" },
+      declined("nothing_held"),
+    ])
+      await take(id, change);
+    const recorded = await rows<{ detail: { step: string } }>(
+      "select detail from public.operator_actions where actor_id=$1 and action='privacy_request'",
+      [operator],
+    );
+    const of = (name: string) => recorded.find(({ detail }) => detail.step === name)?.detail;
+    expect(recorded).toHaveLength(8);
+    expect(of("deadline")).toEqual({ request: id, step: "deadline", complex: true, legal_due_on });
+    expect(of("ask")).toEqual({ request: id, step: "ask", party: "resend" });
+    expect(of("confirm")).toEqual({ request: id, step: "confirm", party: "resend" });
+    expect(of("assess")).toEqual({ request: id, step: "assess", breach_case });
+    expect(of("look")).toEqual({ request: id, step: "look" });
+    expect(of("close")).toEqual({
+      request: id,
+      step: "close",
+      outcome: "declined",
+      reason: "nothing_held",
+    });
+  });
+
+  it("opens to each API role only the functions it needs", async () => {
+    const open = await rows<{ role: string; name: string }>(
+      `select r as role,p.proname as name from pg_proc p, unnest(array['anon','authenticated','service_role']) r
+       where p.pronamespace='public'::regnamespace and p.proname like '%privacy%'
+         and has_function_privilege(r,p.oid,'execute') order by 1,2`,
+    );
+    expect(open.map(({ role, name }) => `${role} ${name}`)).toEqual([
+      "authenticated operator_privacy_cases",
+      "authenticated operator_privacy_step",
+      "authenticated privacy_help",
+      "service_role privacy_attention",
+      "service_role privacy_center",
+      "service_role privacy_record",
+      "service_role privacy_request_hold",
+    ]);
   });
 
   it("keeps a case without the account and drops it with its request", async () => {

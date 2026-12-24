@@ -107,13 +107,25 @@ it("says every quarter of an hour what privacy work is late or urgent, in counts
   const line = "Privacy requests need attention: 0 suspected breaches, 1 unacknowledged, 1 overdue";
   expect(warned.mock.calls).toEqual([[line], [line]]);
 
-  // A suspected breach is said on its own, when nothing is late.
-  warned.mockClear();
+  // Each is said on its own too.
   const [only] = db.privacyRequests;
   const breach_at = "2026-12-22T19:01:00.000Z";
-  if (only) only.case = { ...openPrivacyCase("access", breach_at, []), breach_at };
-  await run("2026-12-22T19:15:00.000Z");
-  expect(warned.mock.calls).toEqual([
-    ["Privacy requests need attention: 1 suspected breaches, 0 unacknowledged, 0 overdue"],
-  ]);
+  const filed = openPrivacyCase("access", "2026-12-15T18:00:00.000Z", []);
+  const acknowledged_at = "2026-12-11T18:00:00.000Z";
+  for (const [item, counts] of [
+    [
+      { ...openPrivacyCase("access", breach_at, []), breach_at },
+      "1 suspected breaches, 0 unacknowledged, 0 overdue",
+    ],
+    [filed, "0 suspected breaches, 1 unacknowledged, 0 overdue"],
+    [
+      { ...openPrivacyCase("deletion", "2026-12-10T18:00:00.000Z", []), acknowledged_at },
+      "0 suspected breaches, 0 unacknowledged, 1 overdue",
+    ],
+  ] as const) {
+    warned.mockClear();
+    if (only) only.case = { ...item };
+    await run("2026-12-22T19:15:00.000Z");
+    expect(warned.mock.calls).toEqual([[`Privacy requests need attention: ${counts}`]]);
+  }
 });

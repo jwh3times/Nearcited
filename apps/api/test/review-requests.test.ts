@@ -1524,6 +1524,107 @@ describe("the privacy center", () => {
       expect(await post({ step: "stop", session })).toContain("Done on");
     });
 
+    /** The page as it stands, read in an open session without changing anything. */
+    const read = (session: string) =>
+      post({ step: "cancel", session, receipt: crypto.randomUUID() });
+    const consentOf = ({ receipt }: { receipt: string }) => {
+      const record = db.reviewConsents.get(db.reviewChoices.get(receipt)?.token ?? "")?.record;
+      if (!record) throw new Error("Missing consent");
+      return record;
+    };
+
+    it("says only where the request stands, and offers an appeal only once it is answered", async () => {
+      // Eight in the evening in Raleigh, already the next day in UTC.
+      db.now = "2026-12-23T01:00:00.000Z";
+      const { id, session, html } = await fileAs(JANE, { step: "deletion" });
+      expect(html).toContain("We’ll acknowledge it here by December 24, 2026.");
+      expect(html).not.toContain("Acknowledged.");
+      expect(html).not.toContain("Appeal this answer");
+      const early = await post({ step: "appeal", session, request: id });
+      expect(early).toContain("Nothing was changed.");
+      await work(id, acknowledge);
+      const acknowledged = await read(session);
+      expect(acknowledged).toContain("Acknowledged. We aim to finish by December 29, 2026.");
+      expect(acknowledged).not.toContain("We’ll acknowledge");
+      expect(acknowledged).not.toContain("Appeal this answer");
+      for (const change of [{ step: "look" }, { step: "carry_out" }, done]) await work(id, change);
+      const answered = await read(session);
+      expect(answered).toContain("Appeal this answer");
+      // Nothing was held, so nothing is said to be kept.
+      expect(answered).not.toContain("We deleted the rest and kept");
+      expect(answered).toContain("Some records can’t be part of this answer.");
+      db.now = "2027-02-22T18:00:00.000Z";
+      expect((await enter(JANE)).html).not.toContain("Appeal this answer");
+    });
+
+    it("answers a correction by what the record bears out", async () => {
+      const mine = await waiting(JANE);
+      const correct = async (address: string, answers: Record<string, unknown>[]) => {
+        const { id, session } = await fileAs(address, { step: "correction", subject: "choice" });
+        for (const change of [acknowledge, { step: "look" }, ...answers]) await work(id, change);
+        return read(session);
+      };
+      const close = (reason: string) => ({ step: "close", outcome: "declined", reason });
+      const accurate = await correct(JANE, [close("accurate")]);
+      expect(accurate).toContain("We checked the record and found it accurate");
+      expect(accurate).not.toContain("Some records can’t be part of this answer.");
+      expect(consentOf(mine)).not.toHaveProperty("corrections");
+      const none = await correct(SAM, [close("nothing_held")]);
+      expect(none).toContain("We found no consent record of yours to correct at this business.");
+      expect(none).not.toContain("We found nothing about you");
+      const marked = await correct(JANE, [{ step: "carry_out" }, done]);
+      expect(marked).toContain("Your correction is on the record");
+    });
+
+    it("spells out each consent record in an access answer", async () => {
+      const [sent, cancelled] = [await waiting(JANE), await waiting(JANE)];
+      const token = db.reviewChoices.get(sent.receipt)?.token;
+      const link = db.reviewLinks.find((l) => l.token === token);
+      if (!link) throw new Error("Missing link");
+      link.handoff = { business: "", fingerprint: "", at: "2026-12-20T15:00:00.000Z" };
+      Object.assign(consentOf(sent), { outcome: "sample_delivered", corrections: ["visit"] });
+      Object.assign(consentOf(cancelled), {
+        outcome: "cancel",
+        withdrawn_at: "2026-12-21T15:00:00.000Z",
+      });
+      db.reviewAddresses.clear();
+      const { id, session } = await fileAs(JANE, { step: "access" });
+      for (const change of [acknowledge, { step: "look" }, done]) await work(id, change);
+      const html = await read(session);
+      const lines = html.split("<li>").filter((line) => line.includes("You asked for a review"));
+      expect(lines).toHaveLength(2);
+      const line = (outcome: string) => lines.find((text) => text.includes(outcome)) ?? "";
+      expect(line("Delivered.")).toContain("Sent on December 20, 2026.");
+      expect(line("Delivered.")).toContain("You told us: I wasn’t the customer for that visit.");
+      expect(line("Delivered.")).toContain("We keep this record until December 22, 2029.");
+      expect(line("Delivered.")).toContain(`Visit reference ${consentOf(sent).transaction_id}.`);
+      expect(line("Delivered.")).not.toContain("Withdrawn");
+      expect(line("Cancelled.")).toContain("Withdrawn on December 21, 2026.");
+      expect(line("Cancelled.")).not.toContain("Sent on");
+      expect(html).toContain("Here, we know you only by a code made from your address.");
+    });
+
+    it("says so when an access answer holds no consent", async () => {
+      await post({ step: "stop", session: (await enter(SAM)).session });
+      const { id, session } = await fileAs(SAM, { step: "access" });
+      for (const change of [acknowledge, { step: "look" }, done]) await work(id, change);
+      const html = await read(session);
+      expect(html).toContain("We hold no record of your consent.");
+      expect(html).toContain("Your opt-out, so that we can honor it");
+    });
+
+    it("asks which request only where there is more than one to correct", async () => {
+      await waiting(JANE);
+      const token = await shop.owner.issueReviewLink(shop.location.id, crypto.randomUUID());
+      const fingerprint = await keys.fingerprint(JANE);
+      const receipt = crypto.randomUUID();
+      const prepare = { step: "prepare", receipt, fingerprint, address: JANE } as const;
+      expect(await worker().sampleReviewPlace(token ?? "", prepare)).toBe(true);
+      const { html } = await enter(JANE);
+      expect(html).toContain("Address not verified");
+      expect(html).not.toContain("Which request?");
+    });
+
     it("corrects the one request the customer picks", async () => {
       const [first, second] = [await waiting(JANE), await waiting(JANE)];
       const { html } = await enter(JANE);
@@ -1532,11 +1633,9 @@ describe("the privacy center", () => {
       const { id, session } = await fileAs(JANE, correction);
       for (const change of [acknowledge, { step: "look" }, { step: "carry_out" }, done])
         await work(id, change);
-      const marked = ({ receipt }: { receipt: string }) =>
-        db.reviewConsents.get(db.reviewChoices.get(receipt)?.token ?? "")?.record;
-      expect(marked(first)).toMatchObject({ corrections: ["visit"], outcome: "cancel" });
-      expect(marked(second)).toMatchObject({ outcome: "sample_unsent" });
-      expect(marked(second)).not.toHaveProperty("corrections");
+      expect(consentOf(first)).toMatchObject({ corrections: ["visit"], outcome: "cancel" });
+      expect(consentOf(second)).toMatchObject({ outcome: "sample_unsent" });
+      expect(consentOf(second)).not.toHaveProperty("corrections");
 
       // Left on "all of them", the form sends an empty choice.
       expect(await post({ ...correction, session, receipt: "" })).toContain(
@@ -1601,8 +1700,15 @@ describe("the privacy center", () => {
       ).toBe(422);
       const note = { ...done, note: "jane@example.test" };
       expect((await call(erin, "POST", `/operator/privacy-requests/${id}`, note)).status).toBe(422);
-      const free = { ...acknowledge, jurisdiction: "12 Main Street" };
-      expect((await call(erin, "POST", `/operator/privacy-requests/${id}`, free)).status).toBe(422);
+      for (const wrong of [
+        { ...acknowledge, jurisdiction: "12 Main Street" },
+        { ...acknowledge, jurisdiction: "Jane US-NC" },
+        { ...done, reason: "nothing_held" },
+        { ...done, outcome: "declined" },
+      ]) {
+        const answered = await call(erin, "POST", `/operator/privacy-requests/${id}`, wrong);
+        expect(answered.status, JSON.stringify(wrong)).toBe(422);
+      }
     });
 
     it("answers the operator alone, and shows an owner only what needs their help", async () => {
@@ -1642,6 +1748,7 @@ describe("the privacy center", () => {
       await work(id, { step: "breach" });
       expect(reported.mock.calls).toEqual([[`Suspected breach on privacy request ${id}`]]);
       expect(await refused(id, { step: "breach" })).toMatchObject({ code: "breach_open" });
+      await work(id, acknowledge);
       expect(reported).toHaveBeenCalledTimes(1);
       reported.mockRestore();
     });

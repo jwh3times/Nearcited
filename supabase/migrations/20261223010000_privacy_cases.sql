@@ -176,13 +176,13 @@ $$;
 revoke execute on function public.privacy_case_view(uuid)
   from public,anon,authenticated,service_role;
 
--- Every open case, a suspected breach first and then by the next deadline, and those closed within
--- the time a customer has to appeal. One value, so no page limit cuts it short.
+-- Every open case and those closed within the time a customer has to appeal. A suspected breach comes
+-- first, on a closed case too, then the open ones by their next deadline. One value, so no page limit cuts it short.
 create function public.operator_privacy_cases() returns jsonb
 language sql stable security definer set search_path='' as $$
   select case when public.is_operator() then coalesce(
-    (select jsonb_agg(v.item order by c.closed_at is not null,
-        not public.privacy_breach_open(c),
+    (select jsonb_agg(v.item order by not public.privacy_breach_open(c),
+        c.closed_at is not null,
         case when c.closed_at is null then public.privacy_next_due(c) end,
         c.closed_at desc,c.request_id)
       from public.privacy_cases c cross join lateral (select public.privacy_case_view(c.request_id) as item) v

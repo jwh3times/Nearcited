@@ -270,7 +270,7 @@ export function privacyCases(db: MemoryDb, { now, withdraw, stopped }: Context) 
       return item && { case: item, ...result };
     },
     list(): PrivacyCase[] {
-      const rank = (c: PrivacyCase) => [c.closed_at ? 1 : 0, breached(c) ? 0 : 1, nextDue(c)];
+      const rank = (c: PrivacyCase) => [breached(c) ? 0 : 1, c.closed_at ? 1 : 0, nextDue(c)];
       return db.privacyRequests
         .flatMap(({ id }) => view(id) ?? [])
         .filter((c) => !c.closed_at || now() < (appealUntil(c.closed_at) ?? "") || breached(c))
