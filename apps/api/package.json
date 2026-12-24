@@ -11,12 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
+    "@anthropic-ai/sdk": "^1.24.0",
     "@nearcited/shared": "workspace:*",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "fflate": "^0.8.4",
-    "hono": "^5.0.3",
-    "resend": "^6.50.0",
+    "hono": "^5.0.4",
+    "resend": "^6.50.1",
     "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
@@ -24,6 +24,6 @@
     "@cloudflare/workers-types": "^5.20261217.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.2"
   }
 }
