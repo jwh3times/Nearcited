@@ -17,11 +17,13 @@ and the handoff already read. New invitations and the older path from copied rec
 
 **It follows the verified business.** A suspended location or organization also stops the same
 verified business under another account, and a location added again. Once a suspended location is
-removed, one added since counts as it until the operator verifies it as another business. A business
-that somebody only claimed to be is not reached, so a false claim cannot stop someone else, and nor
-is a shop the organization gave up that another account already runs. What was there is recorded with
-the suspension and never worked out from a location's own dates, which its members can write. The
-other account learns that its business is restricted and nothing more, and writes to support.
+removed, one added since counts as it until the operator verifies it as another business. Where the
+suspended location was never verified, nothing can tell the two apart, so one added since counts as
+it until the suspension is lifted. A business that somebody only claimed to be is not reached, so a
+false claim cannot stop someone else, and nor is a shop the organization gave up that another
+account already runs. What was there is recorded with the suspension and never worked out from a
+location's own dates, which its members can write. The other account learns that its business is
+restricted and nothing more, and writes to support.
 
 **What was waiting ends for good.** Suspending cancels every request not yet handed over, gives its
 place back and deletes the address, in one transaction. A request already handed over is settled by

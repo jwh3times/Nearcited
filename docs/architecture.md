@@ -2251,6 +2251,12 @@ A decision about what the product may change on a business's site is in
   it is not sent, and `finish_action()` ends it out of date and gives the month back. The Actions
   tab says "Not sent: review requests stopped for this location on <day>, turned off or no longer
   on the plan."
+- **A review request lapses when the operator suspends its location.** `lapse_suspended_reviews()`
+  ends every one still proposed or approved, with `lapse_reason` `suspended`, and gives back what it
+  took from the month. One being carried out may be out already, so it is left to `finish_action()`,
+  and `claim_action()` ends it before another try. `retry_action()` refuses one while its location is
+  suspended, or if a suspension was lifted after it was proposed. The Actions tab says "Not sent:
+  Nearcited suspended review requests on <day>. It stays cancelled." (see "Tenancy").
 - **Who reads and writes.** `actions` has a `select` policy for whoever can read the location and
   one for the operator, and no write grant for any API role: every change goes through the
   functions above, except `told_at` and `waiting_told_at`, which the Worker's secret key writes.
@@ -2480,12 +2486,13 @@ or admin of the location's organization alone, and by the worker's `finish_conne
 and the operator and written by no API role: only the worker's `receive_receipt()`,
 `record_receipt_drop()`, `drop_expired_held_contacts()` and `drop_spent_contacts()` write them,
 with the `stop_review_requests` and `forget_asked_contact` triggers, which delete a location's
-contacts when its review requests stop and a contact when its request ends,
-`operator_review_suspension()`, which deletes those of every location a suspension reaches, and `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner
-or admin of the organization and no one else, the operator included, decide a sender. The database's owner alone runs
-`end_reviews_after_restore()`, which empties `customer_contacts` after a restore. `customer_contacts.address` is
-granted to no API role, the operator included: every other column is granted by name, so a
-caller reads a contact masked (see "Connections").
+contacts when its review requests stop and a contact when its request ends, and
+`operator_review_suspension()`, which deletes those of every location a suspension reaches.
+`confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner or admin of the
+organization and no one else, the operator included, decide a sender. The database's owner alone
+runs `end_reviews_after_restore()`, which empties `customer_contacts` after a restore.
+`customer_contacts.address` is granted to no API role, the operator included: every other column is
+granted by name, so a caller reads a contact masked (see "Connections").
 `asked_addresses`, `opted_out_addresses` and `stopped_addresses`, the keyed fingerprints of the
 addresses an organization asked, of those that opted out of it, and of those that bounced hard or
 complained about any organization's review request, have row-level security on, no policy and no
@@ -2741,23 +2748,27 @@ of one (see "Tasks").
 Organizations are created only through `create_organization()`, which makes the caller the owner.
 
 **The operator reads every row, through policies.** `is_operator()` is true for an account with the
-`operator` platform role, and each table, including `audits` and `provider_usage`, has a `select`
-policy that answers it, except `connection_secrets`, `connection_kind_allowances`, `sample_listings` and `action_kind_terms`, which no policy opens to anyone. Only `select` policies exist, so the operator cannot change another
-organization's rows by writing to them: the routes answer 404 for an update or delete and 403 for an insert. The one change the operator can make goes through
-`operator_set_limits()`, below. Because
-"every organization I can read" now means all of them for the operator, `listOrganizations` asks
-`my_organizations()`, which goes by membership. See
+`operator` platform role, and each table a signed-in user may read, including `audits` and
+`provider_usage`, has a `select` policy that answers it. The rest no policy opens to anyone, the
+operator included: `connection_secrets`, `connection_kind_allowances`, `sample_listings`,
+`action_kind_terms`, `closings`, and most of the records behind review requests and privacy requests,
+such as `privacy_cases` and `review_suspensions`, which the operator reads only through a function.
+Only `select` policies exist, so the operator cannot change another organization's rows by writing to
+them: the routes answer 404 for an update or delete and 403 for an insert. What the operator changes
+goes through functions that each change only what they name and record it, such as
+`operator_set_limits()`, below. Because "every organization I can read" now means all of them for
+the operator, `listOrganizations` asks `my_organizations()`, which goes by membership. See
 `docs/adr/0004-the-operator-reads-through-policies.md`.
 
 The operator's view is `/operator` in the web app, served by `GET /api/operator/overview` and
 `GET /api/operator/organizations/:organizationId`, plus `GET /api/operator/accounts`,
-`GET /api/operator/spend`, `GET /api/operator/plans`, `GET /api/operator/audits` and
-`GET /api/operator/privacy-requests`, all 401 without a sign-in and 404 to other signed-in users. It
-reads through the request's store, never the secret key. A list it reads across every
-organization (the week's scans, say, or every location) is read a page at a time, because the
-database's API answers with at most 1,000 rows and says nothing about the rest (see "Limits to
-design around"). `buildOperatorOverview` in
-`packages/shared/src/operator.ts` decides what needs attention and never counts a test organization.
+`GET /api/operator/spend`, `GET /api/operator/plans`, `GET /api/operator/audits`,
+`GET /api/operator/privacy-requests` and `GET /api/operator/review-suspensions`, all 401 without a
+sign-in and 404 to other signed-in users. It reads through the request's store, never the secret key.
+A list it reads across every organization (the week's scans, say, or every location) is read a page
+at a time, because the database's API answers with at most 1,000 rows and says nothing about the
+rest (see "Limits to design around"). `buildOperatorOverview` in `packages/shared/src/operator.ts`
+decides what needs attention and never counts a test organization.
 The Organizations table reads `latest_organization_scans()` as the operator.
 It shows each organization's newest scan across its locations, even a failure older than a week.
 "Never" means there is no scan. Only failures from the last seven days count toward the weekly
@@ -2814,7 +2825,8 @@ until a fresh decision covers identity, category, reply mailbox and postal addre
 the owner repeats setup. An outdated agreement version requires fresh acceptance.
 The database supplies the clock and actor. The worker checks completed setup by a current
 owner and uses the earliest still-current approval if several owners finish. The notice
-stays visible until setup is complete. A restriction takes precedence over renewal.
+stays visible until setup is complete. A restriction takes precedence over renewal. While a
+suspension is in force the owner sees its own notice in place of this one.
 No renewal changes a privacy choice.
 
 `merchantPrerequisitesCurrent` checks before proposing a simulated request and again
@@ -3241,6 +3253,7 @@ separately before publication.
 | Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome, and the record itself once an access request is answered. The operator sees a count and the state declared. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
+| Suspension of review requests: scope, reason, dates, who decided and the business fingerprints it follows, with each owner's appeal in their own words | Operator, without the fingerprints. Owners of the organization in the app and the account export, without who decided. An owner of the same business elsewhere learns only that it is restricted. No direct table access | Deleted with the organization. One of the whole service has no scheduled expiry | Suspend, appeal and lift one with a generated account, read it from a second account of the same business, then close the first |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |
@@ -3249,8 +3262,8 @@ separately before publication.
 | Connection credentials, property and zone choices | Worker decrypts secrets for Google Analytics, Cloudflare or WordPress. Redirect passes through browser. Members can see connection labels | Removal clears secrets, attempts Google and WordPress revocation. Zone token remains at Cloudflare | Check scope, failed revocation and removal in connection tests |
 | Changes, permissions, hosted content, DNS and published pages | Members approve work according to role. WordPress and public readers receive published content. Cloudflare serves hosted pages. IndexNow gets the hostname and URL on publication and withdrawal | Location deletion removes local history and pages. Hosted caches can last five minutes. External posts and DNS need separate removal | Inspect IndexNow request fixtures, exercise hosted pages and WordPress removal, inspect Pages cache headers |
 | Referral, crawler and Analytics totals | Browser, Pages Worker, Cloudflare zone and Google reports supply paths and sources for location counts | Location deletion removes counts. Request logs are separate | Compare script requests in visits journey with database totals and Analytics fixtures |
-| Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days. Deleted with its mask once the request is sent, declined or lapses. Failed or never asked, after job week. Disable clears contacts. Delete location for sender records | Check receipts, customer contact grants, contact deletion and account export tests |
-| Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt if unverified, which is never after local midnight. On acceptance, cancellation, expiry or disablement if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
+| Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days. Deleted with its mask once the request is sent, declined or lapses. Failed or never asked, after job week. Disable or a suspension clears contacts. Delete location for sender records | Check receipts, customer contact grants, contact deletion and account export tests |
+| Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt if unverified, which is never after local midnight. On acceptance, cancellation, expiry, disablement or a suspension if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
 | Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The sweep deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
 | Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates, and each request's deadlines, jurisdiction, steps and outcome | The verified mailbox through the simulated privacy center. The operator sees a request without its mailbox, and an owner only one that needs their help. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the sweep. Which receipts and invitations a request was about go 60 days after it closes. A documented hold can keep a resubscription | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |

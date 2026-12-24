@@ -228,9 +228,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
 - Review request suspensions. Report an invitation, offer, approval or handoff at a suspended
   location, or one that rests on an invitation made before its reinstatement; a suspension lifted by
   anything but the operator's own step; suspending, lifting or deciding as anyone but the operator;
-  reading or appealing one as anyone but an owner of its organization; another account's details in a
-  notice; an appeal's words in a log or `operator_actions`; and a customer's stop or privacy request
-  refused because of one.
+  reading one as anyone but the operator or an owner at a location it reaches, or appealing one as
+  anyone but an owner of its organization; another account's details in a notice; an appeal's words
+  in a log or `operator_actions`; and a customer's stop or privacy request refused because of one.
 - Business verification. Report any non-operator decision, disclosure of review evidence
   beyond an owner's own confirmed display details, unauthorized merchant acceptance,
   stale approval after expiry, identity or ownership changes, a renewal that clears a
