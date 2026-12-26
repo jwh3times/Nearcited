@@ -19,8 +19,9 @@ import { GoogleReturn } from "./pages/GoogleReturn";
 import { LocationDetail } from "./pages/LocationDetail";
 import { Locations } from "./pages/Locations";
 import { Bot } from "./pages/legal/Bot";
-import { Privacy } from "./pages/legal/Privacy";
-import { PrivacyOctober2026 } from "./pages/legal/PrivacyOctober2026";
+import { LegalDrafts } from "./pages/legal/LegalDrafts";
+import { PolicyPage } from "./pages/legal/PolicyPage";
+import { PRIVACY_VERSIONS } from "./pages/legal/privacy-versions";
 import { Terms } from "./pages/legal/Terms";
 import { TermsOctober2026 } from "./pages/legal/TermsOctober2026";
 import { Onboarding } from "./pages/Onboarding";
@@ -36,6 +37,7 @@ export function App() {
   const session = useSession();
   const audit = useMatch("/audit/:token");
   const optOut = useMatch("/opt-out/:token");
+  const privacyOn = useMatch("/privacy/:day")?.params.day;
   const { pathname } = useLocation();
 
   // A shareable audit is for someone who has no account, so it comes before everything else.
@@ -43,8 +45,15 @@ export function App() {
   // So does the page a customer opts out of a business's review requests on.
   if (optOut?.params.token) return <OptOut token={optOut.params.token} />;
   // So do the policies, which have to be readable before signing in.
-  if (pathname === "/privacy") return <Privacy />;
-  if (pathname === "/privacy/2026-10-31") return <PrivacyOctober2026 />;
+  if (pathname === "/privacy" || privacyOn)
+    return (
+      <PolicyPage
+        title="Privacy policy"
+        path="/privacy"
+        versions={PRIVACY_VERSIONS}
+        {...(privacyOn ? { requested: privacyOn } : {})}
+      />
+    );
   if (pathname === "/terms" || pathname === `/terms/${TERMS_VERSION}`) return <Terms />;
   if (pathname === "/terms/2026-10-31") return <TermsOctober2026 />;
   if (pathname === "/bot") return <Bot />;
@@ -133,8 +142,11 @@ function SignedIn() {
         <Route path="connections" element={<Connections organization={organization} />} />
         <Route path="wordpress/return" element={<WordPressReturn />} />
         <Route path="google/return" element={<GoogleReturn />} />
-        {/* Only an operator has this page. The server refuses everyone else whatever is shown. */}
+        {/* Only an operator has these pages. The server refuses everyone else what the first one reads. */}
         {me.data.platform_role === "operator" && <Route path="operator" element={<Operator />} />}
+        {me.data.platform_role === "operator" && (
+          <Route path="operator/legal-drafts" element={<LegalDrafts />} />
+        )}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

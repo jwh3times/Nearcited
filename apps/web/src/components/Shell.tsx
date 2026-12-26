@@ -40,7 +40,8 @@ export function Shell({ me, organization, children }: ShellProps) {
   const { base, readOnly } = useViewing();
   const open = useMatch(`${base}/locations/:id`)?.params.id;
   const onSettings = useMatch("/settings") !== null;
-  const onOperator = useMatch("/operator") !== null;
+  const onDrafts = useMatch("/operator/legal-drafts") !== null;
+  const onOperator = useMatch("/operator") !== null || onDrafts;
   const onPlan = useMatch(`${base}/plan`) !== null;
   const onConnections = useMatch(`${base}/connections`) !== null;
   // The link is there once the page has something to show: an account connected, or one that

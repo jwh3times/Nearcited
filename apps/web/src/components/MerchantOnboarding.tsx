@@ -1,19 +1,18 @@
 import {
-  MERCHANT_SAMPLE_CODE,
+  CUSTOMER_WORDING_VERSION,
   type MerchantChange,
   type MerchantSetup,
-  REVIEW_EMAIL_VERSION,
-  REVIEW_SENDER,
-  reviewInvitation,
 } from "@nearcited/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../lib/api";
 import { reviewRequestsKey } from "../lib/review-requests";
 import { suspended } from "../lib/suspensions";
+import { CustomerPreviews, ReviewEmail, VerificationEmail } from "./CustomerPreviews";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { Field } from "./Field";
+import { MerchantAgreement } from "./MerchantAgreement";
 import { useSuspensions } from "./SuspensionNotice";
 
 const steps = {
@@ -218,27 +217,7 @@ function SetupStep({
       return (
         <>
           <h3>Merchant agreement · {version}</h3>
-          <p>
-            I have authority to represent {setup.business}. I will offer the same choice to every
-            eligible customer after service, obtain permission for one email and honor withdrawals
-            immediately. I will never offer incentives, screen for positive sentiment or manipulate
-            reviews.
-          </p>
-          <p>
-            I will protect confidential information, exclude sensitive transactions, share only
-            permitted data and help customers exercise their privacy rights.
-          </p>
-          <p>
-            Nearcited processes data only on documented instructions, limits access to authorized
-            staff and processors, safeguards records and prohibits reuse. Both parties will support
-            audits, cooperate on incidents and privacy requests, and delete data when no longer
-            needed.
-          </p>
-          <p>
-            Either party can suspend or terminate service. Requests stop on suspension or
-            termination. On termination, processors must delete remaining data except records
-            required for compliance or withdrawals. Renew annually and after material changes.
-          </p>
+          <MerchantAgreement business={setup.business} />
           <button type="button" disabled={busy} onClick={() => setAsking(true)}>
             Review acceptance
           </button>
@@ -260,11 +239,13 @@ function SetupStep({
     case "preview":
       return (
         <>
-          <Previews setup={setup} />
+          <CustomerPreviews setup={setup} origin={window.location.origin} />
           <button
             type="button"
             disabled={busy}
-            onClick={() => submit({ ...base, step, approved: true, wording: REVIEW_EMAIL_VERSION })}
+            onClick={() =>
+              submit({ ...base, step, approved: true, wording: CUSTOMER_WORDING_VERSION })
+            }
           >
             Approve previews
           </button>
@@ -282,7 +263,7 @@ function SetupStep({
             Simulated inbox for customer@example.com. Enter the code from this sample email to check
             the review message. No email will be sent.
           </p>
-          <VerificationEmail />
+          <VerificationEmail setup={setup} origin={window.location.origin} />
           <Field
             label="Sample code"
             name="code"
@@ -305,88 +286,11 @@ function SetupStep({
           </p>
           <details className="set-more">
             <summary>View the simulated inbox</summary>
-            <ReviewEmail setup={setup} />
+            <ReviewEmail setup={setup} origin={window.location.origin} />
           </details>
         </>
       );
     case "renew":
       return null;
   }
-}
-
-function VerificationEmail() {
-  return (
-    <>
-      <h4>Verification email</h4>
-      <p>
-        Enter {MERCHANT_SAMPLE_CODE} to verify your email address. The code expires in ten minutes.
-        If you did not request it, ignore this message.
-      </p>
-    </>
-  );
-}
-
-function ReviewEmail({ setup }: { setup: MerchantSetup }) {
-  const { business, reply_email, postal_address } = setup;
-  if (!reply_email || !postal_address || !setup.destination) return null;
-  const mail = reviewInvitation(
-    { business, reply_email, postal_address },
-    {
-      review: `${window.location.origin}/r/[personal link]`,
-      unsubscribe: `${window.location.origin}/opt-out/[personal link]`,
-      privacy: `${window.location.origin}/privacy`,
-    },
-  );
-  return (
-    <>
-      <h4>Review email</h4>
-      <p>
-        Sample links are inactive. Customers can skip the optional question and go straight to{" "}
-        {setup.destination}.
-      </p>
-      <p className="set-wording">
-        From {mail.from_name} &lt;{REVIEW_SENDER}&gt; · Reply to {mail.reply_to}
-      </p>
-      <strong>{mail.subject}</strong>
-      <p className="set-wording">{mail.text}</p>
-    </>
-  );
-}
-
-function Previews({ setup }: { setup: MerchantSetup }) {
-  return (
-    <>
-      <p>Sample screens only. Links and choices are inactive.</p>
-      <h4>Consent page</h4>
-      <strong>Would you like to leave a review?</strong>
-      <p>
-        Your feedback is optional. We welcome honest reviews, positive or negative. Your choice will
-        not affect your purchase or service.
-      </p>
-      <p>
-        {setup.business} · Google · {setup.zone}
-      </p>
-      <ul>
-        <li>Leave a review now</li>
-        <li>Email me a review link tomorrow</li>
-      </ul>
-      <p>
-        ☐ I agree to receive one review request from {setup.business} through Nearcited tomorrow
-        morning at 10 a.m. local time. I can cancel before it is sent.
-      </p>
-      <p>☐ I am at least 18 years old and live in North Carolina.</p>
-      <p>We will email you a verification code first.</p>
-      <p>Privacy</p>
-      <p>
-        Nearcited processes your email address on behalf of {setup.business} to verify your address
-        and send the review request you choose. We delete your readable address within 24 hours
-        after our email provider accepts the review request for sending. We retain limited records
-        of your permission and communication preferences. You can cancel or manage your privacy
-        choices at any time.
-      </p>
-      <p>Email address · Request a code</p>
-      <VerificationEmail />
-      <ReviewEmail setup={setup} />
-    </>
-  );
 }

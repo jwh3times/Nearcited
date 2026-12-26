@@ -2,6 +2,7 @@ import {
   type FoundMessage,
   FoundMessageSchema,
   type FoundOutcome,
+  REVIEW_CHOICE_NOTE,
   type ReviewChoice,
   readTap,
 } from "@nearcited/shared";
@@ -29,7 +30,7 @@ export function reviewChoicePage({ form, expired }: ReviewChoice) {
     page(
       question,
       `<h1>${question}</h1>
-<p>Honest feedback on Google, positive or negative, is optional and has no effect on your service.</p>
+<p>${REVIEW_CHOICE_NOTE}</p>
 <div class="choices">
 <a rel="noreferrer" href="${escaped(form)}">Leave a review now</a>
 <button type="button" aria-describedby="availability" disabled>Email me a review link tomorrow</button>

@@ -7,6 +7,8 @@ import { useTheme } from "../../lib/theme";
 interface LegalPageProps {
   title: string;
   updated?: string;
+  /** What the header says of the date, where it is not when the page was last updated. */
+  dated?: string;
   /** One or two sentences that say what the page covers, in plain words. */
   summary: string;
   children: ReactNode;
@@ -16,6 +18,7 @@ interface LegalPageProps {
 export function LegalPage({
   title,
   updated = POLICIES_UPDATED,
+  dated = `Last updated ${updated}`,
   summary,
   children,
 }: LegalPageProps) {
@@ -32,7 +35,7 @@ export function LegalPage({
     <>
       <header className="audit-head">
         <Logo plain />
-        <span>Last updated {updated}</span>
+        <span>{dated}</span>
       </header>
       <main className="prose">
         <h1>{title}</h1>

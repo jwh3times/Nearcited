@@ -316,13 +316,14 @@ test("verifies a sample mailbox only after both declarations and supports cancel
     FROM_GOOGLE,
   );
   await page.getByText("Email me a review link tomorrow").click();
-  await expect(page.getByText(/Nearcited verifies your address/)).toContainText("Joe's Pizza");
+  await expect(page.getByText(/If Joe's Pizza approves your request/)).toBeVisible();
+  await expect(page.getByText(/we delete it within 15 minutes of your last chance/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Privacy notice" })).toHaveAttribute(
     "href",
     "/privacy",
   );
-  const consent = page.getByLabel(/I request one email tomorrow at 10 a.m./);
-  const eligible = page.getByLabel(/I am at least 18 and live in North Carolina/);
+  const consent = page.getByLabel(/I agree to receive one review request from Joe's Pizza/);
+  const eligible = page.getByLabel(/I am at least 18 years old and live in North Carolina/);
   await expect(consent).not.toBeChecked();
   await expect(eligible).not.toBeChecked();
   await page.getByLabel(/Sample email address/).fill("demo@example.test");
@@ -342,7 +343,7 @@ test("verifies a sample mailbox only after both declarations and supports cancel
   await full.goto(secondPath);
   await full.getByText("Email me a review link tomorrow").click();
   await full.getByLabel(/Sample email address/).fill("another@example.test");
-  await full.getByLabel(/I request one email/).check();
+  await full.getByLabel(/I agree to receive one review request/).check();
   await full.getByLabel(/I am at least 18/).check();
   await full.getByRole("button", { name: "Request a verification code" }).click();
   await expect(full.getByLabel("Enter your code")).toBeVisible();

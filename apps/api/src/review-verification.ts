@@ -1,4 +1,12 @@
-import { ReviewVerificationSchema, type SampleOffer } from "@nearcited/shared";
+import {
+  CUSTOMER_WORDING_VERSION,
+  consentWording,
+  REVIEW_CHOICE_NOTE,
+  type ReviewConsent,
+  ReviewVerificationSchema,
+  type SampleOffer,
+  verificationEmail,
+} from "@nearcited/shared";
 import { type AskingKeys, askingKeys } from "./actions/review-requests";
 import { CodeLimits, drawCode, ephemeralKey, MINUTE, readFields, signText } from "./mailbox-code";
 import { escaped, PAGE_HEADERS, page } from "./review-page";
@@ -51,7 +59,7 @@ function response(form: string, body: string) {
       "Would you like to leave a review?",
       `<p>Sample only · No email will be sent</p>
 <h1>Would you like to leave a review?</h1>
-<p>Honest feedback on Google, positive or negative, is optional and has no effect on your service.</p>
+<p>${REVIEW_CHOICE_NOTE}</p>
 <div class="choices"><a rel="noreferrer" href="${escaped(form)}">Leave a review now</a>
 ${body}</div>`,
     ),
@@ -59,41 +67,61 @@ ${body}</div>`,
   );
 }
 
-// Preserve each version for disputes. Substitute a placeholder for the business
-// display name, which is deliberately absent from the evidence.
 /** The wrong codes one invitation allows. */
 const MOST_MISTAKES = 5;
-const version = "2026-12-22";
-const wording = {
+type Asked = Pick<SampleOffer, "zone" | "business">;
+type Entry = (offer: Asked, previous?: string, challenge?: string) => string;
+// Preserve each version for disputes. Substitute a placeholder for the business
+// display name, which is deliberately absent from the evidence.
+const wording: Record<ReviewConsent["consent_version"], Entry> = {
   "2026-12-18": entryWith("We discard your readable address after the code request."),
   "2026-12-22":
     entryWith(`If you don’t verify your address, we delete it within 15 minutes of your last chance to enter
 the code, which is never later than midnight. If you do, we delete it when the request is sent, cancelled or expires.`),
+  [CUSTOMER_WORDING_VERSION]: (offer, previous, challenge) => {
+    const { explained, consent, eligible } = consentWording(offer);
+    return entryForm(
+      `${explained.map((text) => `<p>${escaped(text)}</p>`).join("\n")}
+<p><a href="/privacy">Privacy notice</a></p>`,
+      { consent: escaped(consent), eligible: escaped(eligible) },
+      previous,
+      challenge,
+    );
+  },
 };
 function entry(offer: SampleOffer, previous?: string, challenge = "") {
-  return wording[version](offer, previous, challenge);
+  return wording[CUSTOMER_WORDING_VERSION](offer, previous, challenge);
 }
-/** The form both versions share. Only what it says of deleting the address differs. */
-function entryWith(deletion: string) {
-  return (offer: Pick<SampleOffer, "zone" | "business">, previous?: string, challenge = "") =>
-    entryForm(deletion, offer, previous, challenge);
+/** The first two versions. Only what they say of deleting the address differs. */
+function entryWith(deletion: string): Entry {
+  return (offer, previous, challenge) =>
+    entryForm(
+      `<p>Nearcited verifies your address with a code and handles one Google review link for ${escaped(offer.business)}.
+Cancel on the confirmation page before delivery. The code lasts ten minutes, until local midnight at the latest.</p>
+<p>${deletion} Limited records of the transaction,
+declarations, verification and cancellation remain in this simulation. <a href="/privacy">Privacy notice</a></p>`,
+      {
+        consent: `I request one email tomorrow at 10 a.m. in the business’s local time (${escaped(offer.zone)}).`,
+        eligible: "I am at least 18 and live in North Carolina.",
+      },
+      previous,
+      challenge,
+    );
 }
+/** The form every version shares, around words already made safe for a page. */
 function entryForm(
-  deletion: string,
-  offer: Pick<SampleOffer, "zone" | "business">,
+  explained: string,
+  { consent, eligible }: { consent: string; eligible: string },
   previous?: string,
   challenge = "",
 ) {
   return `<details${challenge ? " open" : ""}><summary>Email me a review link tomorrow</summary>
-<p>Nearcited verifies your address with a code and handles one Google review link for ${escaped(offer.business)}.
-Cancel on the confirmation page before delivery. The code lasts ten minutes, until local midnight at the latest.</p>
-<p>${deletion} Limited records of the transaction,
-declarations, verification and cancellation remain in this simulation. <a href="/privacy">Privacy notice</a></p>
+${explained}
 <form method="post" autocomplete="off">
 <input type="hidden" name="step" value="request">
 ${previous ? `<input type="hidden" name="previous" value="${escaped(previous)}">` : ""}
-<label><input name="consent" required type="checkbox" value="yes"> I request one email tomorrow at 10 a.m. in the business’s local time (${escaped(offer.zone)}).</label>
-<label><input name="eligible" required type="checkbox" value="yes"> I am at least 18 and live in North Carolina.</label>
+<label><input name="consent" required type="checkbox" value="yes"> ${consent}</label>
+<label><input name="eligible" required type="checkbox" value="yes"> ${eligible}</label>
 <label>Sample email address (use @example.test)<input name="address" type="email" maxlength="254" required></label>
 ${challenge}
 <button>Request a verification code</button></form></details>`;
@@ -234,7 +262,12 @@ export class SampleVerification {
         const origin = new URL(request.url).origin;
         this.outbox(
           input.address,
-          `Your Nearcited verification code is ${code}. It expires in ten minutes or at local midnight, whichever comes first. If you didn't request it, ignore this message.\nCancel this request or stop all requests from ${offer.business} at ${origin}/opt-out/${choice}\nYou can also reply STOP to stop all requests from this business.`,
+          verificationEmail({
+            business: offer.business,
+            code,
+            stop: `${origin}/opt-out/${choice}`,
+            privacy: `${origin}/privacy`,
+          }),
           {
             "List-Unsubscribe": `<${origin}/api/opt-out/${choice}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -274,7 +307,7 @@ export class SampleVerification {
         receipt: receiptId,
         address_key: row.evidenceKey,
         requested_at: new Date(row.requested).toISOString(),
-        consent_version: version,
+        consent_version: CUSTOMER_WORDING_VERSION,
       }))
     ) {
       // The code is used up and no request was made, so nothing needs the address.

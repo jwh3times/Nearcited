@@ -86,8 +86,31 @@ test("a visitor can check privacy choices and the previous policy", async ({ pag
   await main.getByRole("link", { name: "October 31, 2026" }).click();
   await expect(page.getByRole("banner")).toContainText("October 31, 2026");
   await expect(main).toContainText("everything under it is deleted within minutes");
+  await expect(main).toContainText("This version has been replaced.");
   await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
+});
+
+test("keeps the current privacy policy at its own date, and a draft at no address", async ({
+  page,
+}) => {
+  await page.goto("/privacy/2026-12-17");
+  await expect(page.getByRole("banner")).toContainText("Last updated December 17, 2026");
+  await expect(page.getByRole("main")).toContainText("does not send review requests");
+  for (const address of ["draft", "2026-12-26"]) {
+    await page.goto(`/privacy/${address}`);
+    const main = page.getByRole("main");
+    await expect(main).toContainText("There is no version with that date.");
+    await expect(main).not.toContainText("What a review email involves");
+    await main.getByRole("link", { name: "current privacy policy" }).click();
+    await expect(page).toHaveURL(/\/privacy$/);
+    await expect(main).toContainText("rejects forwarded receipts");
+    await expect(main).not.toContainText("What a review email involves");
+  }
+  // Signed out, the operator's page of drafts is the sign-in page.
+  await page.goto("/operator/legal-drafts");
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await expect(page.getByText("Not approved and not in effect.")).toHaveCount(0);
 });
 
 test("says a report is gone when its link names none", async ({ page }) => {

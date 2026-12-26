@@ -135,6 +135,35 @@ it("enforces ten minutes, five mistakes, three sends and the local midnight cuto
   expect(sent).toHaveLength(4);
 });
 
+it("tells the customer what happens to their address before asking for it", async () => {
+  const { ask, page, sent } = await exercise();
+  const form = await page();
+  const explained = form.slice(0, form.indexOf('name="address"'));
+  for (const told of [
+    // The business decides, so a request can come to nothing.
+    "If Sample approves your request",
+    // What the code proves, and all it proves.
+    "check that you can read mail at this address",
+    // How far each way out reaches.
+    "cancel this request",
+    "stop all review requests from Sample at every location",
+    "You can skip the question",
+    // What outlasts the address, and who else holds a copy.
+    "for three years, or longer if it is disputed",
+    "Our email provider and our backups keep their own copies",
+    "I agree to receive one review request from Sample through Nearcited",
+    "I can cancel before it is sent.",
+    "I am at least 18 years old and live in North Carolina.",
+  ])
+    expect(explained).toContain(told);
+  expect(explained).not.toContain("24 hours");
+  expect(explained).toContain('href="/privacy"');
+
+  await ask("purchase");
+  expect(sent[0]).toContain("https://example.test/privacy");
+  expect(sent[0]).toContain("Cancel this request or stop all review requests from Sample");
+});
+
 it("stores the address only to verify it, and forgets it with the fifth mistake", async () => {
   const { ask, places, page, sent, advance } = await exercise();
   const form = await page();

@@ -6,8 +6,8 @@ import { listedSite } from "./source-kinds";
 
 export const REVIEW_SENDER = "reviews@nearcited.com";
 
-/** Shared by the owner preview and simulated inbox. Change REVIEW_EMAIL_VERSION
- * and retire previous approvals whenever the message changes materially. */
+/** Shared by the owner preview and simulated inbox. A material change takes a new
+ * `CUSTOMER_WORDING_VERSION`, which retires previous approvals. */
 export function reviewInvitation(
   merchant: { business: string; reply_email: string; postal_address: string },
   links: { review: string; unsubscribe: string; privacy: string },

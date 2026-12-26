@@ -1249,7 +1249,7 @@ visits: one more for that location, day (UTC), assistant and page
   can write. No score, alert, task or bill is worked out from it, and the card says so beside the
   counts ([ADR 0017](adr/0017-a-visit-is-counted-for-whoever-holds-the-site-key.md)).
 - **The privacy policy says what the line collects**
-  (`apps/web/src/pages/legal/Privacy.tsx`).
+  (`apps/web/src/pages/legal/privacy-versions.ts`).
 
 ## Connections
 
@@ -2811,10 +2811,18 @@ Activation stays pending even after a successful test.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
 For material agreement changes, bump the version in the shared schema and a
 new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
-For material email edits, change `REVIEW_EMAIL_VERSION` and migrate the preview
-and sender checks together. Archive earlier approvals and resume at preview with
-the original agreement date. A stale preview cannot approve the new wording.
-Earlier receipts remain with the review until organization deletion.
+The consent page, the email with the code and the review email share one edition,
+`CUSTOMER_WORDING_VERSION` (`packages/shared/src/customer-wording.ts`), and the previews are
+made from the same words as the page and the emails. A material change to any of them:
+
+1. Freeze the old consent wording under its date in `apps/api/src/review-verification.ts`.
+2. Change the words and the version, and add the version to `ReviewConsentSchema`.
+3. Add a migration that replaces `customer_wording()`, archives the approvals of the earlier
+   edition, resumes setup at preview with the original agreement date, and lets
+   `review_consents` hold the new version beside every earlier one.
+
+A stale preview cannot approve the new wording. Setup and the simulated handoff both ask for the
+current edition. Earlier receipts remain with the review until organization deletion.
 During rollout the previous Worker can still use `merchant_setup()`. Its unversioned
 preview and test timestamps cannot authorize the current email.
 
@@ -3227,6 +3235,33 @@ unfamiliar version asks for a reload. Check both dated pages, stale submissions
 and renewed acceptance with a synthetic owner. The browser test seeds the earlier
 receipt directly in the local Supabase Docker container because the API rejects
 stale versions. Never backfill acceptance for real owners.
+
+## Publishing a policy version
+
+A merge deploys, so wording that counsel has not approved must never be served.
+`apps/web/src/lib/policies.ts` decides what is. A version of the privacy policy is served only with
+the day counsel's approval was documented (`approved_on`) and a later day it takes effect
+(`effective_on`). From the release that carries both, the current page announces it and
+`/privacy/<day>` shows it. On its day, counted in New York, it becomes `/privacy` and the one before
+is marked as replaced at its own address. A missing, impossible or late approval leaves the current
+version up and gives the new one no address.
+
+The next privacy policy (`PrivacyDraft.tsx`) and merchant agreement (`MerchantAgreementDraft`)
+wait on `/operator/legal-drafts`, which only the operator can open. The code is public, so a draft
+is unpublished and not secret. To publish the privacy policy, once counsel's decision and
+the notice to account holders are settled in the private record:
+
+1. Check each statement in the draft against the table below.
+2. Rename the file and its component for its month, freeze the identity and contact in it, and add
+   it to `PRIVACY_VERSIONS` with both days. Leave earlier versions' words alone.
+3. Update the date and phrases `apps/e2e/tests/public.spec.ts` expects.
+
+To put the merchant agreement in force, freeze the words in force under their date, put the draft's in their place, then change
+`MERCHANT_VERSION` with its migration ("Automated review setup" above). Every owner then accepts it again.
+The terms of service have their own steps under "Versioned terms".
+
+Publishing a policy enables no collection and no delivery. The consent page still answers with
+a form only in a synthetic exercise on sample data.
 
 ## Checking the privacy policy against the service
 

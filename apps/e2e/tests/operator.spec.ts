@@ -126,6 +126,9 @@ test("reviews business evidence in the operator view and shows only status to th
   await setup.getByRole("button", { name: "Review acceptance" }).click();
   await ownerPage.getByRole("dialog").getByRole("button", { name: "Accept agreement" }).click();
   await expect(setup).toContainText("Consent page");
+  // The same words the consent page and the emails use.
+  await expect(setup).toContainText("approves your request, we send you one email");
+  await expect(setup).toContainText("we delete it when the request is sent, cancelled or expires");
   await expect(setup).toContainText("I can cancel before it is sent.");
   await expect(setup).toContainText("Nearcited sent this review solicitation");
   await expect(setup).toContainText("Unsubscribe from review requests");
@@ -137,7 +140,7 @@ test("reviews business evidence in the operator view and shows only status to th
   await expect(setup).not.toContainText("Stop all marketing");
   await expect(setup).toContainText("reply@example.com");
   await setup.getByRole("button", { name: "Approve previews" }).click();
-  await expect(setup).toContainText("Enter 482615");
+  await expect(setup).toContainText("Your Nearcited verification code is 482615");
   await setup.getByLabel("Sample code").fill("482615");
   await setup.getByRole("button", { name: "Run synthetic test" }).click();
   await expect(setup).toContainText("Activation pending");
@@ -167,6 +170,32 @@ test("reviews business evidence in the operator view and shows only status to th
   const results = await Promise.allSettled([hold(), hold()]);
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   expect(String(results.find((r) => r.status === "rejected")?.reason)).toContain("409");
+});
+
+test("shows drafts of the legal pages to the operator and nobody else", async ({ page }) => {
+  const operator = await createAccount();
+  await api(operator, "POST", "/organizations", { name: "Drafts desk" });
+  await grantRole(operator, "operator");
+  await signIn(page, operator, "/operator");
+  await page.getByRole("link", { name: "Legal drafts" }).click();
+  await expect(page.getByRole("heading", { name: "Legal drafts" })).toBeVisible();
+  await expect(page.getByText("Not approved and not in effect.")).toBeVisible();
+  const privacy = page.getByRole("region", { name: "Privacy policy" });
+  await expect(privacy).toContainText("What a review email involves");
+  await expect(privacy.getByRole("link", { name: "privacy@nearcited.com" })).toHaveAttribute(
+    "href",
+    "mailto:privacy@nearcited.com",
+  );
+  await expect(page.getByRole("region", { name: "Merchant agreement" })).toContainText(
+    "Only the customer enters their email address",
+  );
+
+  const owner = await createAccount();
+  await withScannedLocation(owner, "Drafts Pizza");
+  const theirs = await page.context().newPage();
+  await signIn(theirs, owner, "/operator/legal-drafts");
+  await expect(theirs).toHaveURL(/\/$/);
+  await expect(theirs.getByText("Not approved and not in effect.")).toHaveCount(0);
 });
 
 test("lets the operator change a customer's limits, which the customer then has", async ({

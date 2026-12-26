@@ -52,6 +52,7 @@ import {
   boundedFetches,
   CITING_SURFACES,
   CONNECTION_KIND_ALLOWANCES,
+  CUSTOMER_WORDING_VERSION,
   DRAFTS_ALLOWANCE,
   FETCHED_PAGES_SHOWN,
   FOUND_MONTHS_SHOWN,
@@ -76,8 +77,8 @@ import {
   PLAN_ASSISTANTS,
   qualifyingSites,
   RECEIPTS_LISTED,
-  REVIEW_EMAIL_VERSION,
   REVIEW_REQUESTS_ALLOWANCE,
+  ReviewConsentSchema,
   ReviewExclusionSchema,
   receiptAddress,
   reductions,
@@ -1776,7 +1777,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         postal_address: proof.postal_address,
         receipt: slot.receipt,
         form: link.form,
-        wording: REVIEW_EMAIL_VERSION,
+        wording: CUSTOMER_WORDING_VERSION,
       };
     },
     async sampleReviewPlace(token, change) {
@@ -1842,8 +1843,8 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         });
         return true;
       }
-      if (change.consent_version !== "2026-12-18" && change.consent_version !== "2026-12-22")
-        return false;
+      const wording = ReviewConsentSchema.shape.consent_version.safeParse(change.consent_version);
+      if (!wording.success) return false;
       const held = db.reviewAddresses.get(change.receipt);
       if (choice && (!held || Date.parse(held.delete_at) <= Date.parse(nowIso()))) return false;
       if (held)
@@ -1863,7 +1864,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
           adult: true,
           nc_resident: true,
           consent_at: change.requested_at,
-          consent_version: change.consent_version,
+          consent_version: wording.data,
           verified_at: nowIso(),
           withdrawn_at: null,
           outcome: "sample_unsent",

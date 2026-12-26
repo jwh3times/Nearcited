@@ -2555,7 +2555,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
         ...base,
         step: "preview",
         approved: true,
-        wording: "2026-12-21",
+        wording: "2026-12-26",
       });
       await owner.merchantSetup(loc.id, { ...base, step: "test", code: "482615" });
     };
@@ -2586,7 +2586,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
           receipt: crypto.randomUUID(),
           address_key: key.repeat(64),
           requested_at: new Date().toISOString(),
-          consent_version: "2026-12-22",
+          consent_version: "2026-12-26",
         },
       })),
     );
@@ -2657,7 +2657,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       worker.sampleReviewHandoff(approved.id, attempt),
     ]);
     expect(claims.filter(Boolean)).toMatchObject([
-      { receipt: winner.proof.receipt, wording: "2026-12-21", address: null },
+      { receipt: winner.proof.receipt, wording: "2026-12-26", address: null },
     ]);
     expect(await worker.reviewConsent(winner.id, winner.proof.address_key)).toMatchObject({
       location_id: loc.id,

@@ -284,7 +284,7 @@ describe("review requests", () => {
     expect(await setup(owner)).toMatchObject({ step: "preview", tested_at: null });
     expect(await setup(owner, preview)).toBeNull();
     expect(await setup(owner, { ...preview, wording: "previous" })).toBeNull();
-    expect(await setup(owner, { ...preview, wording: "2026-12-21" })).toMatchObject({
+    expect(await setup(owner, { ...preview, wording: "2026-12-26" })).toMatchObject({
       step: "test",
     });
     expect(await setup(owner, { ...base, step: "test", code: "000000" })).toBeNull();
@@ -981,7 +981,7 @@ describe("review requests", () => {
         review_id,
         step: "preview",
         approved: true,
-        wording: "2026-12-21",
+        wording: "2026-12-26",
       });
       await setup(user, { ...base, review_id, step: "test", code: "482615" });
       expect(await renewal(user)).toMatchObject({ state: "current", notice: false });
