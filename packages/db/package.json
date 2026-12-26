@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@nearcited/shared": "workspace:*",
     "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
