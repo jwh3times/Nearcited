@@ -77,7 +77,7 @@ business, and whether its phone number and address match the ones on file. The s
 `NearcitedBot` fetch does it and obeys the site's `robots.txt`, and what is kept is what the page
 showed, never the page. It is skipped on sample data, for a test organization and for audits.
 
-The operator has one more screen, `/operator`: what needs attention (a failed scan, a scan stuck or
+The operator has two more screens. `/operator/legal-drafts` shows legal wording that counsel has not approved. `/operator` shows what needs attention (a failed scan, a scan stuck or
 overdue, a website that cannot be read, a failed audit, an organization whose owners were not told
 of an action, a location with no active prompts, an organization that pays for a stronger model the tuning has none for),
 the privacy requests to work, every organization with its plan and how many of its locations are at their prompt limit, every account with how far it got (signed up, made an organization, added a location, had a scan succeed, scanned in the last week), every shareable audit, and what the deployment runs. From there the operator
@@ -324,7 +324,7 @@ New owners accept dated terms before the first scan. After a material change, th
 each owner to accept again. Account settings stays open so owners can review their acceptance
 history, export records, cancel or close the account. Test organizations skip the prompt.
 
-The privacy policy (`/privacy`, with the previous version at `/privacy/2026-10-31`), the terms of
+The privacy policy (`/privacy`, with each published version at its date, such as `/privacy/2026-10-31`), the terms of
 service (`/terms` and `/terms/2026-12-17`, with the previous version at `/terms/2026-10-31`), a page describing the
 crawler (`/bot`), the plans (`/pricing`) and the page a customer opts out of a business's review requests on (`/opt-out/:token`, not indexed) are readable without signing in, and so are the
 licence file for the packages the web app includes ([License](#license)) and `/line.js`, the

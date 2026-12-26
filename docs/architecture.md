@@ -2810,7 +2810,7 @@ Activation stays pending even after a successful test.
 `merchant_setups` records step timestamps by business review, owner and version.
 Annual re-verification, a new decision or a changed time zone requires fresh approval.
 For material agreement changes, bump the version in the shared schema and a
-new migration updating both `merchant_setup_steps` and `merchant_renewal_at` together.
+new migration updating both `merchant_setup_progress` and `merchant_renewal_at` together.
 The consent page, the email with the code and the review email share one edition,
 `CUSTOMER_WORDING_VERSION` (`packages/shared/src/customer-wording.ts`), and the previews are
 made from the same words as the page and the emails. A material change to any of them:
@@ -3243,8 +3243,10 @@ A merge deploys, so wording that counsel has not approved must never be served.
 the day counsel's approval was documented (`approved_on`) and a later day it takes effect
 (`effective_on`). From the release that carries both, the current page announces it and
 `/privacy/<day>` shows it. On its day, counted in New York, it becomes `/privacy` and the one before
-is marked as replaced at its own address. A missing, impossible or late approval leaves the current
-version up and gives the new one no address.
+is marked as replaced at its own address. A missing, impossible
+or late approval leaves the current version up and gives the new one no address, and so does an
+approval day still to come. The two versions published before approvals were recorded are named
+there, so no other can be dated back past the rule.
 
 The next privacy policy (`PrivacyDraft.tsx`) and merchant agreement (`MerchantAgreementDraft`)
 wait on `/operator/legal-drafts`, which only the operator can open. The code is public, so a draft
@@ -3256,12 +3258,15 @@ the notice to account holders are settled in the private record:
    it to `PRIVACY_VERSIONS` with both days. Leave earlier versions' words alone.
 3. Update the date and phrases `apps/e2e/tests/public.spec.ts` expects.
 
-To put the merchant agreement in force, freeze the words in force under their date, put the draft's in their place, then change
-`MERCHANT_VERSION` with its migration ("Automated review setup" above). Every owner then accepts it again.
+To put the merchant agreement in force, freeze the words in force under their date, put the
+draft's in their place, then change `MERCHANT_VERSION` with its migration ("Automated review setup"
+above). Every owner then accepts it again.
 The terms of service have their own steps under "Versioned terms".
 
 Publishing a policy enables no collection and no delivery. The consent page still answers with
-a form only in a synthetic exercise on sample data.
+a form only in a synthetic exercise on sample data. The email with the code says that a reply of
+STOP works, which only the simulation does so far: the deployed Worker refuses all mail. It has to
+read those replies before a real customer is sent a code.
 
 ## Checking the privacy policy against the service
 

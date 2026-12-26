@@ -2,7 +2,7 @@ import {
   consentWording,
   MERCHANT_SAMPLE_CODE,
   type MerchantSetup,
-  REVIEW_CHOICE_NOTE,
+  REVIEW_CHOICE,
   REVIEW_SENDER,
   reviewInvitation,
   verificationEmail,
@@ -19,7 +19,7 @@ interface PreviewProps {
  * comes from the shared package, which the consent page and the emails are made from too.
  */
 export function CustomerPreviews({ setup, origin }: PreviewProps) {
-  const { explained, consent, eligible } = consentWording({
+  const { explained, consent, eligible, privacy, request } = consentWording({
     business: setup.business,
     zone: setup.zone ?? "",
   });
@@ -30,19 +30,19 @@ export function CustomerPreviews({ setup, origin }: PreviewProps) {
         to approve it again.
       </p>
       <h4>Consent page</h4>
-      <strong>Would you like to leave a review?</strong>
-      <p>{REVIEW_CHOICE_NOTE}</p>
+      <strong>{REVIEW_CHOICE.question}</strong>
+      <p>{REVIEW_CHOICE.note}</p>
       <ul>
-        <li>Leave a review now</li>
-        <li>Email me a review link tomorrow</li>
+        <li>{REVIEW_CHOICE.now}</li>
+        <li>{REVIEW_CHOICE.later}</li>
       </ul>
       {explained.map((text) => (
         <p key={text}>{text}</p>
       ))}
-      <p>Privacy notice</p>
+      <p>{privacy}</p>
       <p>☐ {consent}</p>
       <p>☐ {eligible}</p>
-      <p>Email address · Request a verification code</p>
+      <p>Email address · {request}</p>
       <VerificationEmail setup={setup} origin={origin} />
       <ReviewEmail setup={setup} origin={origin} />
     </>

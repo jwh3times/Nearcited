@@ -61,6 +61,14 @@ describe("a new version of the privacy policy", () => {
     expect(read(versions, "2027-02-01", "2026-10-31")).toContain("October 31, 2026");
   });
 
+  it("reaches nobody before the day it was approved", () => {
+    const later = staged("2027-02-01", "2027-03-01");
+    expect(read(later, "2027-01-31")).not.toContain("takes effect on");
+    expect(read(later, "2027-01-31", "2027-03-01")).not.toContain(DRAFT);
+    expect(read(later, "2027-02-01")).toContain("takes effect on March 1, 2027");
+    expect(read(later, "2027-02-01", "2027-03-01")).toContain(DRAFT);
+  });
+
   it.each([
     ["counsel has not approved it", null, "2027-02-01"],
     ["it has no day to take effect", "2027-01-11", null],
@@ -71,7 +79,8 @@ describe("a new version of the privacy policy", () => {
     ["the approval is empty", "", "2027-02-01"],
     ["the approval is only a year", "2027", "2027-02-01"],
     ["the approval is a day that does not exist", "2026-02-30", "2027-02-01"],
-    ["it takes effect the first day approvals are needed, without one", null, "2026-12-26"],
+    ["it is dated back between the published ones, without an approval", null, "2026-12-01"],
+    ["it is dated back to just after the last, without an approval", null, "2026-12-18"],
   ])("reaches nobody when %s", (_, approved, effective) => {
     const broken = staged(approved, effective);
     for (const today of ["2027-01-31", "2027-02-01", "2099-01-01"]) {
@@ -79,7 +88,7 @@ describe("a new version of the privacy policy", () => {
       expect(current).toContain(DECEMBER);
       expect(current).not.toContain(DRAFT);
       expect(current).not.toContain("takes effect on");
-      for (const address of ["2027-02-01", "2027-02-30", "2026-12-26", "null", "draft"])
+      for (const address of [String(effective), "2027-02-01", "draft"])
         expect(read(broken, today, address)).not.toContain(DRAFT);
     }
   });

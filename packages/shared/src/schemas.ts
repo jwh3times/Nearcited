@@ -414,7 +414,8 @@ export const ReviewConsentSchema = z.strictObject({
   location_id: Id,
   transaction_id: Id,
   consent_at: z.iso.datetime({ offset: true }),
-  consent_version: z.enum(["2026-12-18", "2026-12-22", CUSTOMER_WORDING_VERSION]),
+  // Spelled out, so moving `CUSTOMER_WORDING_VERSION` on cannot drop one a customer agreed to.
+  consent_version: z.enum(["2026-12-18", "2026-12-22", "2026-12-26"]),
   zone: z.string(),
   adult: z.literal(true),
   nc_resident: z.literal(true),

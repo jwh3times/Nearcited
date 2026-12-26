@@ -38,7 +38,8 @@ export function PrivacyDraft() {
       </p>
       <p>
         If we suspend a business’s review requests, we keep the reason, the dates and any appeal an
-        owner writes. Owners can read these in the app and in their download.
+        owner writes. An owner can read these in the app until 30 days after the suspension ends.
+        The download holds every suspension made against the organization.
       </p>
       <h3>Receipts</h3>
       <p>
@@ -47,10 +48,10 @@ export function PrivacyDraft() {
         reading headers or contents. Sample accounts use generated data.
       </p>
       <p>
-        Records from before then can include a sender address and approval status, customer email,
-        job date, location and request status. Only the background service can read the full
-        customer address through the app. Members and the operator see a day and a masked address.
-        Its first letter and domain can still identify someone.
+        Existing records from earlier receipts can include a sender address and approval status,
+        customer email, job date, location and request status. Only the background service can read
+        the full customer address through the app. Members and the operator see a day and a masked
+        address. Its first letter and domain can still identify someone.
       </p>
       <h3>What a review email involves</h3>
       <p>
@@ -70,13 +71,15 @@ export function PrivacyDraft() {
       </p>
       <p>
         <strong>The business approves.</strong> An approved request goes out at about 10 a.m. the
-        next morning. One that is declined, or not approved in time, is never sent.
+        next morning, unless we sent you one for the same business in the last twelve months. One
+        that is declined, or not approved in time, is never sent.
       </p>
       <p>
         <strong>We delete your address.</strong> If you do not verify it, it goes within 15 minutes
         of your last chance to enter the code, which is never later than midnight. If you do, it
-        goes when the request is accepted for sending, cancelled or expires, when the business stops
-        using review requests, or when we suspend them.
+        goes when the request is accepted for sending, fails for good, or is declined, cancelled or
+        expires. It also goes when the business stops using review requests, when we suspend them,
+        or when our check of the business no longer stands.
       </p>
       <p>
         <strong>We keep a record without your address.</strong> It holds the business, location and
@@ -97,7 +100,13 @@ export function PrivacyDraft() {
       <p>
         <strong>We recognize an address we no longer hold.</strong> Codes made from your address let
         us honor a stop and keep a business from asking you twice within twelve months. A code can
-        match the same address after we erase the readable copy.
+        match the same address after we erase the readable copy. We also keep one with each request
+        for 32 days, even if you never verify your address, so that the links in our emails work.
+      </p>
+      <p>
+        <strong>You can ask what we hold.</strong> We keep a record of your request and what we did
+        about it for three years, even if the business closes its account, and longer only for a
+        documented dispute. The record in our database holds a code in place of your address.
       </p>
       <p>
         <strong>One optional question.</strong> The review link asks how you found the business. You
@@ -127,9 +136,11 @@ export function PrivacyDraft() {
       <h2>What we use it for</h2>
       <p>
         We measure where businesses appear, prepare reports and drafts, and carry out changes you
-        approve individually or in advance. We also manage access, bill for service, troubleshoot
-        failures, prevent abuse and answer support and privacy requests. We do not sell personal
-        information or use it for advertising.
+        approve individually or in advance. Once a business approves it, we send a customer the
+        review email they asked for. We show the business how its customers say they found it, as a
+        count. We also manage access, bill for service, troubleshoot failures, prevent abuse and
+        answer support and privacy requests. We do not sell personal information or use it for
+        advertising.
       </p>
       <p>
         We can prepare a report about a business without an account using its name, city, website,
@@ -227,12 +238,13 @@ export function PrivacyDraft() {
       </p>
       <p>
         An owner can download organization records in Account settings before requesting closure.
-        The export excludes customer contacts, customers’ consent records, receipt senders, dropped
-        receipts, credentials, internal operator records and provider costs. Confirming closure cuts
-        off access. Background work cancels the subscription, removes connections, deletes the
-        organization and then deletes the requesting owner’s sign-in. Other members keep their
-        sign-ins. Failed steps can delay completion. We send a closing notice and clear notification
-        addresses from the closing record.
+        The export excludes our checks of the business, merchant agreement acceptances, customer
+        contacts, customers’ consent records, receipt senders, dropped receipts, credentials,
+        internal operator records and provider costs. Confirming closure cuts off access. Background
+        work cancels the subscription, removes connections, deletes the organization and then
+        deletes the requesting owner’s sign-in. Other members keep their sign-ins. Failed steps can
+        delay completion. We send a closing notice and clear notification addresses from the closing
+        record.
       </p>
       <p>
         We keep the owner’s email fingerprint for 30 days after completion to prevent a second free

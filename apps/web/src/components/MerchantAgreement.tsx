@@ -40,7 +40,7 @@ export function MerchantAgreementDraft({ business }: { business: string }) {
         I have authority to represent {business}. After a completed purchase or job, I will offer
         the same link to every eligible customer, whatever I expect them to say. I will never offer
         incentives, screen for positive sentiment or manipulate reviews. I will leave out sensitive
-        transactions.
+        transactions, protect confidential information and share only permitted data.
       </p>
       <p>
         Only the customer enters their email address and agrees to the email. I will not enter an
@@ -55,24 +55,30 @@ export function MerchantAgreementDraft({ business }: { business: string }) {
         the customer about it.
       </p>
       <p>
-        Nearcited processes a customer’s address for my business only to check the mailbox, send the
-        one email and honor the customer’s choices. It limits access to authorized staff and
-        processors, safeguards records and prohibits other use. It does not show me the address. Its
-        providers, including Cloudflare, Supabase and Resend, process data for it and keep their own
-        copies for a time.
+        Nearcited processes a customer’s address for my business only on its documented
+        instructions, which are to check the mailbox, send the one email and honor the customer’s
+        choices. It limits access to authorized staff and processors, safeguards records and
+        prohibits other use. It does not show me the address. Its providers, including Cloudflare,
+        Supabase and Resend, process data for it and keep their own copies for a time.
       </p>
       <p>
-        Nearcited deletes the address when the request is sent, cancelled or expires. Without the
-        address, it keeps a record of the customer’s consent for three years, or longer for a
-        documented dispute, and codes made from the address to honor stops and to limit requests to
-        one in twelve months. It keeps these after I close my account, with any stop. A stop after a
-        failed delivery or a spam report applies to every business.
+        Nearcited deletes the address when the request is sent, fails for good, or is declined,
+        cancelled or expires. Without the address, it keeps a record of the customer’s consent for
+        three years, or longer for a documented dispute, and codes made from the address to honor
+        stops and to limit requests to one in twelve months. It keeps these after I close my
+        account, with any stop. A stop after a failed delivery or a spam report applies to every
+        business.
       </p>
       <p>
         Both parties will support audits and cooperate on incidents. Nearcited can suspend review
         requests at a location, for my organization or for everyone. A suspension cancels waiting
-        requests for good, and I can appeal it in the app. Either party can end the service. Renew
-        annually and after material changes.
+        requests for good. I can appeal one made against my organization or its locations in the
+        app, but not one made for everyone.
+      </p>
+      <p>
+        Either party can end the service. Requests then stop. Nearcited and its processors delete
+        the remaining data, except the records described above and copies in backups until those
+        expire. Renew annually and after material changes.
       </p>
     </>
   );

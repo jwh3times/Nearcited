@@ -2,7 +2,7 @@ import {
   type FoundMessage,
   FoundMessageSchema,
   type FoundOutcome,
-  REVIEW_CHOICE_NOTE,
+  REVIEW_CHOICE,
   type ReviewChoice,
   readTap,
 } from "@nearcited/shared";
@@ -25,15 +25,14 @@ import type { Store } from "./store/types";
 
 /** Direct invitations never post an answer or count a visit. */
 export function reviewChoicePage({ form, expired }: ReviewChoice) {
-  const question = "Would you like to leave a review?";
   return new Response(
     page(
-      question,
-      `<h1>${question}</h1>
-<p>${REVIEW_CHOICE_NOTE}</p>
+      REVIEW_CHOICE.question,
+      `<h1>${REVIEW_CHOICE.question}</h1>
+<p>${REVIEW_CHOICE.note}</p>
 <div class="choices">
-<a rel="noreferrer" href="${escaped(form)}">Leave a review now</a>
-<button type="button" aria-describedby="availability" disabled>Email me a review link tomorrow</button>
+<a rel="noreferrer" href="${escaped(form)}">${REVIEW_CHOICE.now}</a>
+<button type="button" aria-describedby="availability" disabled>${REVIEW_CHOICE.later}</button>
 </div>
 <p id="availability">${expired ? "Email expired at local midnight." : "Email is unavailable."} You can still review on Google without sharing an email address with Nearcited.</p>`,
     ),

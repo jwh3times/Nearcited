@@ -6,19 +6,25 @@
  * One edition covers all three. Changing any of them materially takes a new edition: a migration
  * that moves `customer_wording()` to it and retires the approvals of the one before, and the old
  * consent wording kept in `apps/api/src/review-verification.ts` for disputes. Everything said here
- * has to match what the code does, and counsel approves it before a real customer is asked.
+ * has to match what the code does, and counsel approves it before a real customer is asked. One
+ * thing is true only in the simulation so far: the deployed Worker refuses all mail, so it has to
+ * read a STOP reply before a real code email promises one.
  */
 export const CUSTOMER_WORDING_VERSION = "2026-12-26";
 
-/** The way past the email, said on every invitation with a choice. */
-export const REVIEW_CHOICE_NOTE =
-  "Honest feedback on Google, positive or negative, is optional and has no effect on your service.";
+/** What every invitation asks, and its two choices. */
+export const REVIEW_CHOICE = {
+  question: "Would you like to leave a review?",
+  note: "Honest feedback on Google, positive or negative, is optional and has no effect on your service.",
+  now: "Leave a review now",
+  later: "Email me a review link tomorrow",
+} as const;
 
 /** The consent page's words for one business, as plain text. */
 export function consentWording({ business, zone }: { business: string; zone: string }) {
   return {
     explained: [
-      `Nearcited handles this email for ${business}. If ${business} approves your request, we send you one email with a link to its Google review form. On the way there we ask how you found ${business}. You can skip the question.`,
+      `Nearcited handles this email for ${business}. If ${business} approves your request, we send you one email with a link to its Google review form, unless we sent you one for it in the last twelve months. On the way there we ask how you found ${business}. You can skip the question.`,
       `First we email you a code, to check that you can read mail at this address. The code lasts ten minutes, until local midnight at the latest.`,
       `Until the review email is sent, you can cancel this request here once your address is verified, or from the link in the code email. That link and the one in the review email can also stop all review requests from ${business} at every location.`,
       `If you don’t verify your address, we delete it within 15 minutes of your last chance to enter the code, which is never later than midnight. If you do, we delete it when the request is sent, cancelled or expires.`,
@@ -26,6 +32,8 @@ export function consentWording({ business, zone }: { business: string; zone: str
     ],
     consent: `I agree to receive one review request from ${business} through Nearcited tomorrow at about 10 a.m. in the business’s local time (${zone}). I can cancel before it is sent.`,
     eligible: "I am at least 18 years old and live in North Carolina.",
+    privacy: "Privacy notice",
+    request: "Request a verification code",
   };
 }
 

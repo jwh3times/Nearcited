@@ -10,8 +10,8 @@ export interface PolicyVersion {
   approved_on: string | null;
 }
 
-/** Versions from before this day were published before approvals were recorded here. */
-const APPROVALS_SINCE = "2026-12-26";
+/** The versions published before approvals were recorded here. Never add to them. */
+const BEFORE_APPROVALS = ["2026-10-31", "2026-12-17"];
 
 /** Today where the operator is, as a policy's days are counted. */
 export const legalDay = (now = new Date()) =>
@@ -30,18 +30,17 @@ export const writtenDay = (day: string) =>
 
 export type Published<V> = V & { effective_on: string };
 
-function isPublished<V extends PolicyVersion>(version: V): version is Published<V> {
-  const { effective_on, approved_on } = version;
+function isPublished({ effective_on, approved_on }: PolicyVersion, today: string) {
   if (!isDay(effective_on)) return false;
-  if (effective_on < APPROVALS_SINCE) return true;
-  // The day between them is the notice.
-  return isDay(approved_on) && approved_on < effective_on;
+  if (BEFORE_APPROVALS.includes(effective_on)) return true;
+  // The time between the two days is the notice.
+  return isDay(approved_on) && approved_on <= today && approved_on < effective_on;
 }
 
 /** The version in force today, and the next one readers are told of. */
 export function versionsOn<V extends PolicyVersion>(versions: readonly V[], today: string) {
   const published = versions
-    .filter(isPublished)
+    .filter((version): version is Published<V> => isPublished(version, today))
     .sort((a, b) => a.effective_on.localeCompare(b.effective_on));
   return {
     published,

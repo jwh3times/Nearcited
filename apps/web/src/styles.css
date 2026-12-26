@@ -4896,9 +4896,10 @@ details.act-replaced > summary {
   }
 
   /*
-   * The policy links, a location's breadcrumb and its website stand alone, not in a sentence,
-   * so they get a fingertip's height.
+   * The policy links, a location's breadcrumb, its website and a link beside a page's title stand
+   * alone, not in a sentence, so they get a fingertip's height.
    */
+  .page-link,
   .legal-links a,
   .loc-crumbs a,
   .loc-meta a {

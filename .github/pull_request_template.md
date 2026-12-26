@@ -10,4 +10,5 @@ Closes #
 - [ ] `pnpm check` passes
 - [ ] New or changed table: policies, explicit grants, and a non-member test in `packages/db`
 - [ ] New or changed payload: `packages/shared/src/schemas.ts` updated first
+- [ ] New or changed legal or customer wording: unpublished, or approved by counsel first
 - [ ] No secrets, and nothing that lets generated data pass as real

@@ -37,7 +37,7 @@ export function App() {
   const session = useSession();
   const audit = useMatch("/audit/:token");
   const optOut = useMatch("/opt-out/:token");
-  const privacyOn = useMatch("/privacy/:day")?.params.day;
+  const privacyDay = useMatch("/privacy/:day")?.params.day;
   const { pathname } = useLocation();
 
   // A shareable audit is for someone who has no account, so it comes before everything else.
@@ -45,13 +45,13 @@ export function App() {
   // So does the page a customer opts out of a business's review requests on.
   if (optOut?.params.token) return <OptOut token={optOut.params.token} />;
   // So do the policies, which have to be readable before signing in.
-  if (pathname === "/privacy" || privacyOn)
+  if (pathname === "/privacy" || privacyDay)
     return (
       <PolicyPage
         title="Privacy policy"
         path="/privacy"
         versions={PRIVACY_VERSIONS}
-        {...(privacyOn ? { requested: privacyOn } : {})}
+        {...(privacyDay ? { requested: privacyDay } : {})}
       />
     );
   if (pathname === "/terms" || pathname === `/terms/${TERMS_VERSION}`) return <Terms />;
