@@ -7,6 +7,7 @@ export * from "./analytics-visits";
 export * from "./asking";
 export * from "./audit";
 export * from "./cited-pages";
+export * from "./customer-wording";
 export * from "./drafts";
 export * from "./fetches";
 export * from "./found-answers";

@@ -161,7 +161,7 @@ async function finishSetup(location: { id: string }) {
     ...base,
     step: "preview",
     approved: true,
-    wording: "2026-12-21",
+    wording: "2026-12-26",
   });
   await owner.merchantSetup(location.id, { ...base, step: "test", code: "482615" });
   return { owner, operator };
@@ -641,17 +641,21 @@ it("verifies a requested sample code once without collecting an address on deplo
     withdrawn_at: db.now,
     adult: true,
     nc_resident: true,
-    wording: expect.stringContaining("I am at least 18 and live in North Carolina."),
-    consent_version: "2026-12-22",
+    wording: expect.stringContaining("I am at least 18 years old and live in North Carolina."),
+    consent_version: "2026-12-26",
   });
+  expect(evidence?.wording).toContain("one review request from [business] through Nearcited");
   // A dispute about an earlier request still finds the words its customer saw.
   const earlier = db.reviewConsents.get(token ?? "");
   if (!earlier) throw new Error("Missing evidence");
+  earlier.record.consent_version = "2026-12-22";
+  const second = (await match(address))?.wording;
+  expect(second).toContain("we delete it when the request is sent, cancelled or expires.");
+  expect(second).toContain("I request one email tomorrow at 10 a.m.");
   earlier.record.consent_version = "2026-12-18";
   expect((await match(address))?.wording).toContain(
     "We discard your readable address after the code request.",
   );
-  expect(evidence?.wording).toContain("I request one email tomorrow at 10 a.m.");
   expect(JSON.stringify(evidence)).not.toMatch(/\S+@example\.test|192\.0\.2\.1|address_key/);
   expect(evidence?.expires_at).toBe("2029-12-31T18:00:00.000Z");
   expect(await capacity(alice)).toMatchObject({ remaining: 1 });
@@ -911,7 +915,10 @@ it("resumes owner setup without enabling delivery or exposing verification evide
   expect((await save({ step: "destination", url: GOOGLE })).status).toBe(200);
   expect((await save({ step: "agreement", accepted: true }, dave)).status).toBe(409);
   expect((await save({ step: "agreement", accepted: true })).status).toBe(200);
-  expect((await save({ step: "preview", approved: true, wording: "2026-12-21" })).status).toBe(200);
+  // An approval of wording that has since changed is refused, so the owner reads the new one.
+  expect((await save({ step: "preview", approved: true, wording: "2026-12-21" })).status).toBe(422);
+  expect(await read(alice)).toMatchObject({ step: "preview" });
+  expect((await save({ step: "preview", approved: true, wording: "2026-12-26" })).status).toBe(200);
   expect((await save({ step: "test", code: "482615" })).status).toBe(200);
   expect(await read(alice)).toMatchObject({ step: "pending", tested_at: expect.any(String) });
   const renewal = async (user: string) =>

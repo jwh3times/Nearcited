@@ -55,7 +55,15 @@ these bind as its own do: read this file before changing anything in this area.
   Never revive an ended request, including after a restore
   (`docs/adr/0040-a-restore-ends-what-a-customer-may-have-withdrawn.md`).
 - **Never edit a consent wording a customer has seen.** Add a version in
-  `apps/api/src/review-verification.ts`, and keep the earlier ones for disputes.
+  `apps/api/src/review-verification.ts`, and keep the earlier ones for disputes. The consent page,
+  both emails and the owner's previews are made from `packages/shared/src/customer-wording.ts` and
+  `reviewInvitation`. Write none of their words anywhere else. A material change to any of them
+  takes a new `CUSTOMER_WORDING_VERSION` and a migration that retires owners' earlier approvals
+  (`docs/architecture.md`, "Automated review setup").
+- **Publish no legal wording without counsel's documented approval.** A draft stays out of
+  `PRIVACY_VERSIONS` until it has both its days, and only `/operator/legal-drafts` shows it
+  (`docs/architecture.md`, "Publishing a policy version"). Never fill in an approval day the owner
+  has not given you.
 - **Keep marketing stops synthetic and independent.** Offer the broader stop only in mock
   mode with a verified merchant route and matching sample customer. Commit the business
   review stop first and keep it usable on its own. Require the stop capability for both

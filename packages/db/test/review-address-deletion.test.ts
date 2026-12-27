@@ -111,7 +111,7 @@ async function verify(org: string, id: string, key = "joes") {
   await db.query(
     `insert into public.merchant_setups
        (review_id,owner_id,version,destination_at,accepted_at,previewed_at,tested_at,email_wording)
-     values ($1,$2,'2026-12-17',now(),now(),now(),now(),'2026-12-21')`,
+     values ($1,$2,'2026-12-17',now(),now(),now(),now(),'2026-12-26')`,
     [review, owner],
   );
 }
@@ -138,7 +138,7 @@ const reserve = (token: string, receipt: string) =>
     receipt,
     address_key: "c".repeat(64),
     requested_at: new Date().toISOString(),
-    consent_version: "2026-12-22",
+    consent_version: "2026-12-26",
   });
 /** The same, once the customer entered their code. */
 async function verified(
@@ -183,7 +183,7 @@ async function later(minutes: number) {
 }
 async function handoff(action: string, response: string, attempt = 1) {
   const { at } = await one<{ at: string }>("select public.review_clock() as at");
-  return worker<{ address: string | null; receipt: string } | null>(
+  return worker<{ address: string | null; receipt: string; wording: string } | null>(
     "public.sample_review_message($1,$2)",
     [
       action,
@@ -346,6 +346,20 @@ describe("a verified address", () => {
     expect(await addresses()).toEqual([]);
     expect(await outcomeOf(request)).toEqual({ status: "done", lapse_reason: null });
     expect(await handoff(request.action, "accepted", 3)).toBeNull();
+  });
+
+  it("is handed over with the wording in force, never an approval kept from the one before", async () => {
+    // A former co-owner's, first both in the index and in the table.
+    await db.query(
+      `insert into public.merchant_setups
+         (review_id,owner_id,version,destination_at,accepted_at,previewed_at,tested_at,email_wording)
+       select review_id,'00000000-0000-4000-8000-000000000001','2026-12-17/2026-12-21',
+         destination_at,accepted_at,previewed_at,tested_at,'2026-12-21'
+       from public.merchant_setups`,
+    );
+    await db.query("update public.merchant_setups set tested_at=now() where version='2026-12-17'");
+    const request = await due(joes.location);
+    expect(await handoff(request.action, "accepted")).toMatchObject({ wording: "2026-12-26" });
   });
 
   it("is deleted when delivery is refused, or its outcome is unknown", async () => {

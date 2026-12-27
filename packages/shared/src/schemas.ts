@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allowanceErrors } from "./allowances";
+import { CUSTOMER_WORDING_VERSION } from "./customer-wording";
 import { PAGE_FETCHER_KEYS, type PageFetcher } from "./hosted-pages";
 import {
   isCountry,
@@ -292,11 +293,10 @@ export const BusinessDecisionSchema = z.discriminatedUnion("outcome", [
 ]);
 export type BusinessDecision = z.infer<typeof BusinessDecisionSchema>;
 
-// Change this and the database version together for material agreement or preview edits.
 export const MERCHANT_SAMPLE_CODE = "482615";
+/** Change this and the database version together for a material edit to the agreement. An edit to
+ * what customers read takes a new `CUSTOMER_WORDING_VERSION` instead. */
 export const MERCHANT_VERSION = "2026-12-17";
-/** Material edits require a new edition and a migration retiring earlier previews. */
-export const REVIEW_EMAIL_VERSION = "2026-12-21";
 const merchantBase = z.object({ review_id: z.uuid(), version: z.literal(MERCHANT_VERSION) });
 export const MerchantChangeSchema = z.discriminatedUnion("step", [
   merchantBase
@@ -312,7 +312,7 @@ export const MerchantChangeSchema = z.discriminatedUnion("step", [
     .extend({
       step: z.literal("preview"),
       approved: z.literal(true),
-      wording: z.literal(REVIEW_EMAIL_VERSION),
+      wording: z.literal(CUSTOMER_WORDING_VERSION),
     })
     .strict(),
   merchantBase.extend({ step: z.literal("test"), code: z.string().regex(/^\d{6}$/) }).strict(),
@@ -403,7 +403,7 @@ export const SampleInvitationSchema = z.object({
   postal_address: z.string(),
   form: z.url(),
   receipt: Id,
-  wording: z.literal(REVIEW_EMAIL_VERSION),
+  wording: z.literal(CUSTOMER_WORDING_VERSION),
 });
 export type SampleInvitation = z.infer<typeof SampleInvitationSchema>;
 /** What a customer can say is wrong. A choice, so nobody types personal details here. */
@@ -415,7 +415,8 @@ export const ReviewConsentSchema = z.strictObject({
   location_id: Id,
   transaction_id: Id,
   consent_at: z.iso.datetime({ offset: true }),
-  consent_version: z.enum(["2026-12-18", "2026-12-22"]),
+  // Spelled out, so moving `CUSTOMER_WORDING_VERSION` on cannot drop one a customer agreed to.
+  consent_version: z.enum(["2026-12-18", "2026-12-22", "2026-12-26"]),
   zone: z.string(),
   adult: z.literal(true),
   nc_resident: z.literal(true),

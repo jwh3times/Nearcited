@@ -142,7 +142,7 @@ async function verify(org: string, id: string, key: string, by = owner) {
   await db.query(
     `insert into public.merchant_setups
        (review_id,owner_id,version,destination_at,accepted_at,previewed_at,tested_at,email_wording)
-     values ($1,$2,'2026-12-17',now(),now(),now(),now(),'2026-12-21')`,
+     values ($1,$2,'2026-12-17',now(),now(),now(),now(),'2026-12-26')`,
     [review, by],
   );
 }

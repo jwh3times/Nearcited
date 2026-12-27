@@ -228,7 +228,7 @@ describe("a review request", () => {
         ...base,
         step: "preview",
         approved: true,
-        wording: "2026-12-21",
+        wording: "2026-12-26",
       });
       expect(
         await merchant.merchantSetup(id, { ...base, step: "test", code: "482615" }),

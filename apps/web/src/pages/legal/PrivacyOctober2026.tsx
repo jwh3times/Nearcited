@@ -1,5 +1,3 @@
-import { LegalPage } from "./LegalPage";
-
 // Freeze the original identity and contact along with the wording.
 const OPERATOR = "Jerry Holland";
 const PRIVACY_EMAIL = "privacy@nearcited.com";
@@ -7,14 +5,7 @@ const mail = <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>;
 
 export function PrivacyOctober2026() {
   return (
-    <LegalPage
-      title="Privacy policy (archived)"
-      updated="October 31, 2026"
-      summary="What Nearcited collects, why, who else handles it, and how to have it corrected or deleted. Nearcited is about businesses, not people, and collects little about either."
-    >
-      <p>
-        This version has been replaced. Read the <a href="/privacy">current privacy policy</a>.
-      </p>
+    <>
       <h2>Who this is from</h2>
       <p>
         Nearcited is operated by {OPERATOR}, an individual, in the United States. "We" and "us" in
@@ -233,6 +224,6 @@ export function PrivacyOctober2026() {
         account, by email, before the change takes effect. The date at the top of this page is when
         it last changed.
       </p>
-    </LegalPage>
+    </>
   );
 }

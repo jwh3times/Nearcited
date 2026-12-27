@@ -69,6 +69,9 @@ export function Operator() {
           <p className="small muted">Every organization, and what running them costs</p>
           <h1>Operator</h1>
         </div>
+        <Link className="page-link" to="/operator/legal-drafts">
+          Legal drafts
+        </Link>
       </div>
 
       {overview.isPending && <p className="status">Loading</p>}
