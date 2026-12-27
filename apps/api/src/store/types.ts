@@ -642,10 +642,15 @@ export interface Store {
   appealReviewSuspension(id: string, statement: string): Promise<ReviewAppealed | null>;
   /**
    * Opens an incident for each safeguard found failing, stops what it calls for, and answers with
-   * those the operator has not been told of. `reports` is whether the email provider's reports can
-   * be taken. Worker only.
+   * those the operator has not been told of. `stopKey` is what a report from the email provider
+   * would be recorded with, or null where none could be taken. Worker only.
    */
-  watchReviews(reports: boolean): Promise<ReviewAlert[]>;
+  watchReviews(stopKey: string | null): Promise<ReviewAlert[]>;
+  /**
+   * Ends what waits under a suspension an incident made. On its own, so that a failure here undoes
+   * no suspension. Worker only.
+   */
+  containReviews(): Promise<void>;
   /** Records that the operator was told. Worker only. */
   reviewAlertsTold(ids: string[]): Promise<void>;
   /** Review requests in counts, and what is wrong with them. Null for anyone but the operator. */

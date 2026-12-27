@@ -9,13 +9,13 @@ import type { Store } from "./store/types";
  */
 
 export interface Watching {
-  store: Pick<Store, "watchReviews" | "reviewAlertsTold" | "reviewDigest">;
+  store: Pick<Store, "watchReviews" | "containReviews" | "reviewAlertsTold" | "reviewDigest">;
   /** The address the operator reads. */
   to: string | null;
   send: ((to: string[], email: Email) => Promise<void>) | undefined;
   appUrl: string;
-  /** Whether the email provider's reports can be taken here. */
-  reports: boolean;
+  /** What the email provider's reports are recorded with, or null where none can be taken. */
+  stopKey: string | null;
 }
 
 const HAPPENED: Record<ReviewAlert["kind"], string> = {
@@ -88,17 +88,24 @@ export function buildReviewDigestEmail(monitor: ReviewMonitor, appUrl: string): 
 }
 
 /**
- * Looks for a failed safeguard and tells the operator of each once. The log always says so. One
- * whose email could not be sent is told again at the next sweep.
+ * Looks for a failed safeguard and tells the operator of each. The log always says so. One that was
+ * not emailed is told again at every sweep until it is.
  */
 export async function watchReviewRequests(watching: Watching): Promise<void> {
-  const { store, to, send, appUrl, reports } = watching;
+  const { store, to, send, appUrl, stopKey } = watching;
   try {
-    const alerts = await store.watchReviews(reports);
+    const alerts = await store.watchReviews(stopKey);
+    // Nothing more is handed over already. Trouble ending what waits must not keep the news back.
+    await store
+      .containReviews()
+      .catch((error) =>
+        console.error("Ending suspended review requests failed, will retry", error),
+      );
     if (alerts.length === 0) return;
     for (const alert of alerts)
       console.error(`Review request incident ${alert.id}: ${alert.kind}. ${stopped(alert)}`);
-    if (send && to) await send([to], buildReviewAlertEmail(alerts, appUrl));
+    if (!send || !to) return;
+    await send([to], buildReviewAlertEmail(alerts, appUrl));
     await store.reviewAlertsTold(alerts.map((alert) => alert.id));
   } catch (error) {
     // The rest of the sweep has deadlines of its own.

@@ -1674,9 +1674,13 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async appealReviewSuspension(id, statement) {
       return userId ? suspensions.appeal(id, statement, ownsOrg) : null;
     },
-    async watchReviews(reports) {
+    async watchReviews(stopKey) {
       if (userId !== null) throw new Error("Worker only");
-      return incidents.watch(reports);
+      return incidents.watch(stopKey === "s".repeat(64));
+    },
+    async containReviews() {
+      // Suspending ends what waits here.
+      if (userId !== null) throw new Error("Worker only");
     },
     async reviewAlertsTold(ids) {
       if (userId !== null) throw new Error("Worker only");
@@ -4039,8 +4043,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         if (!org?.is_test || !link) return;
         // Of an email nobody handed over, or of a second one for the same request.
         if (
-          event !== "failed" &&
-          (!action?.review_delivery || (sent?.provider ?? provider_id) !== provider_id)
+          (event !== "failed" &&
+            (!action?.review_delivery || (sent?.provider ?? provider_id) !== provider_id)) ||
+          (!action?.review_delivery && !action?.attempts)
         ) {
           incidents.open({
             kind: action?.review_delivery ? "duplicate" : "unauthorized",

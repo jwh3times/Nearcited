@@ -896,6 +896,8 @@ export const ReviewIncidentStepSchema = z.union([
     kind: IncidentKindSchema,
     /** Where it happened. Left out for the whole service, which a critical one always reaches. */
     location_id: Id.optional(),
+    /** The request or privacy request it is about, where one is known. */
+    reference: Id.optional(),
   }),
   z.strictObject({
     step: z.enum(["look", "owner", "counsel", "notified", "fixed", "retested", "close"]),
@@ -915,6 +917,7 @@ export const ReviewIncidentSteppedSchema = z.strictObject({
   references: z.array(Id).nullable(),
   refused: z
     .enum([
+      "no_reference",
       "closed",
       "reviewed",
       "no_counsel",

@@ -119,6 +119,7 @@ const SUSPENSION_REFUSED: Record<NonNullable<ReviewSuspensionStepped["refused"]>
 };
 /** Why a step on an incident changed nothing. */
 const INCIDENT_REFUSED: Record<NonNullable<ReviewIncidentStepped["refused"]>, string> = {
+  no_reference: "No request has that reference. Nothing was reported.",
   closed: "This incident is already closed.",
   reviewed: "There is no quarter to review.",
   no_counsel: "Tell counsel first, then record what you decided together.",
@@ -129,7 +130,8 @@ const INCIDENT_REFUSED: Record<NonNullable<ReviewIncidentStepped["refused"]>, st
   not_notified: "Record that the people affected were told first.",
   not_fixed: "Record the fix first.",
   not_retested: "Record a passing retest of the fix first.",
-  still_wrong: "The problem is still there. Fix it, then retest.",
+  still_wrong:
+    "The problem is still there, or hasn’t been looked for since the fix. Try again in five minutes.",
 };
 
 operatorRoutes.get("/operator/review-suspensions", async (c) => {

@@ -15,47 +15,13 @@ import { LIFTS, REASONS, TURNED_DOWN } from "../lib/suspensions";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
 import { ReportIncident, useReviewMonitor } from "./ReviewMonitor";
+import { SUSPENSIONS, useStep } from "./useStep";
 
-const SUSPENSIONS = ["operator-review-suspensions"];
 const useAll = () =>
   useQuery({ queryKey: SUSPENSIONS, queryFn: api.reviewSuspensions, refetchInterval: 60_000 });
 
-/** One step, asked about first, with its error under what asked for it. */
-function useStep(): {
-  busy: boolean;
-  ask: (ask: Ask, change: ReviewSuspensionStep) => void;
-  dialog: ReactNode;
-} {
-  const client = useQueryClient();
-  const [asking, setAsking] = useState<{ ask: Ask; change: ReviewSuspensionStep } | null>(null);
-  const step = useMutation({
-    mutationFn: api.workReviewSuspension,
-    onSettled: () =>
-      Promise.all(
-        [SUSPENSIONS, ["operator-review-monitor"]].map((queryKey) =>
-          client.invalidateQueries({ queryKey }),
-        ),
-      ),
-  });
-  return {
-    busy: step.isPending,
-    ask: (ask, change) => setAsking({ ask, change }),
-    dialog: (
-      <>
-        <ErrorNote error={step.error} />
-        {asking && (
-          <Asking
-            open
-            ask={asking.ask}
-            destructive={asking.change.step === "suspend"}
-            onClose={() => setAsking(null)}
-            onConfirm={() => step.mutate(asking.change)}
-          />
-        )}
-      </>
-    ),
-  };
-}
+const useSuspensionStep = () =>
+  useStep(api.workReviewSuspension, (change) => change.step === "suspend");
 
 const ENDS =
   "Requests that are waiting are cancelled for good and their addresses deleted. Customers keep their links to the review form and their privacy choices.";
@@ -63,7 +29,7 @@ const ENDS =
 /** Every suspension in force or lately lifted, for the operator, with the appeals to answer first. */
 export function ReviewSuspensions() {
   const all = useAll();
-  const { busy, ask, dialog } = useStep();
+  const { busy, ask, dialog } = useSuspensionStep();
   const list = all.data?.suspensions;
   const everywhere = list?.some((s) => s.scope === "service" && s.lifted_at === null);
   return (
@@ -114,7 +80,7 @@ const placeOf = (item: ReviewSuspension) =>
       : `${item.location ?? "A removed location"}, ${item.organization ?? "organization"}`;
 
 function Suspension({ item }: { item: ReviewSuspension }) {
-  const { busy, ask, dialog } = useStep();
+  const { busy, ask, dialog } = useSuspensionStep();
   const open = item.appeals.find((appeal) => !appeal.decided_at);
   const final = useReviewMonitor().data?.ended.includes(item.id);
   return (
@@ -254,7 +220,7 @@ export function SuspendReviews({ location }: { location: Location }) {
     queryFn: () => api.reviewSuspensionsReaching(location.id),
     refetchInterval: 60_000,
   });
-  const { busy, ask, dialog } = useStep();
+  const { busy, ask, dialog } = useSuspensionStep();
   const [scope, setScope] = useState<"location" | "organization">("location");
   const active = all.data?.suspensions ?? [];
   return (

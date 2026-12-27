@@ -4,14 +4,25 @@
 -- The Worker from before this migration keeps working: every function it calls takes and answers what
 -- it did, and the new refusals of `operator_review_suspension()` need an incident or a repeated breach.
 
+-- A failure that is ours wherever it shows, so it stops every business.
+create function public.critical_incident(kind text) returns boolean
+language sql immutable set search_path='' as $$
+  select kind in ('unauthorized','duplicate','misdirected','post_stop','suppression','breach');
+$$;
+create function public.incident_scope(org uuid, loc uuid) returns text
+language sql immutable set search_path='' as $$
+  select case when loc is not null then 'location' when org is not null then 'organization' else 'service' end;
+$$;
+revoke execute on function public.critical_incident(text),public.incident_scope(uuid,uuid)
+  from public,anon,authenticated,service_role;
+
 -- One failure of a safeguard, from the moment it stopped requests to the moment it was dealt with.
 -- `evidence` holds references alone: the requests' actions, or a privacy request. No customer detail.
 create table public.review_incidents (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in ('unauthorized','duplicate','misdirected','post_stop','suppression','breach',
     'complaints','overdue_deletion','delivery_failures','sensitive_intake','eligibility','rates')),
-  severity text not null generated always as (case when kind in
-    ('unauthorized','duplicate','misdirected','post_stop','suppression','breach')
+  severity text not null generated always as (case when public.critical_incident(kind)
     then 'critical' else 'high' end) stored,
   scope text not null check (scope in ('location','organization','service')),
   -- Kept without them once the account is gone: the record is about our safeguard, not the business.
@@ -31,6 +42,8 @@ create table public.review_incidents (
   fixed_at timestamptz,
   retested_at timestamptz,
   closed_at timestamptz,
+  -- When the sweep last saw that the email provider's reports can be recorded. Of `complaints` alone.
+  reports_at timestamptz,
   check ((assessed_at is null)=(notify is null)),
   check (severity='high' or scope='service'),
   check (scope<>'service' or (organization_id is null and location_id is null))
@@ -87,8 +100,20 @@ $$;
 
 /* ---- Opening an incident ---- */
 
--- Records one, or adds evidence to the one already open there. New evidence undoes a fix and is
--- told again. Taken after any organization's lock, never before. The caller suspends.
+-- The order every function here takes its locks in: organizations by their ID, then the incidents'
+-- lock below, then the suspension of the whole service. This is the first step for one that will end
+-- what waits everywhere.
+create function public.lock_review_organizations() returns void
+language plpgsql security definer set search_path='' as $$
+begin
+  perform 1 from public.organizations o where exists(select from public.locations l where l.organization_id=o.id)
+    order by o.id for update;
+end;
+$$;
+revoke execute on function public.lock_review_organizations() from public,anon,authenticated,service_role;
+
+-- Records one, or adds to the one already open there. More of it, found or reported, undoes the fix
+-- and the decision about who must be told, and is told again. The caller has locked `org`.
 create function public.open_review_incident(what text, org uuid, loc uuid, about uuid[], actor uuid default null)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare
@@ -97,17 +122,16 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtextextended('review_incidents',0));
   select * into i from public.review_incidents where kind=what and closed_at is null
-    and scope=case when loc is not null then 'location' when org is not null then 'organization' else 'service' end
+    and scope=public.incident_scope(org,loc)
     and organization_id is not distinct from org and location_id is not distinct from loc for update;
   if not found then
     insert into public.review_incidents(kind,scope,organization_id,location_id,evidence,opened_at,opened_by)
-      values(what,case when loc is not null then 'location' when org is not null then 'organization' else 'service' end,
-        org,loc,coalesce(about,'{}'),public.review_clock(),actor) returning * into i;
+      values(what,public.incident_scope(org,loc),org,loc,coalesce(about,'{}'),public.review_clock(),actor) returning * into i;
   else
     added := array(select unnest(about) except select unnest(i.evidence));
-    if added<>'{}' then
-      update public.review_incidents set evidence=evidence||added,fixed_at=null,retested_at=null,alerted_at=null
-        where id=i.id;
+    if added<>'{}' or actor is not null then
+      update public.review_incidents set evidence=evidence||added,fixed_at=null,retested_at=null,alerted_at=null,
+        assessed_at=null,notify=null,notified_at=null where id=i.id;
     end if;
   end if;
   if i.severity='critical' then
@@ -163,8 +187,7 @@ language sql stable security definer set search_path='' as $$
       or exists(select from public.review_consents e join public.review_consents mine on mine.invitation=r.token
         where e.sample_match=mine.sample_match and e.invitation<>r.token
           and e.sample_at>public.review_clock()-interval '12 months') then 'duplicate'
-    when a.approved_at is null or e.invitation is null or e.withdrawn_at is not null
-      or public.review_suspended(r.location_id,r.issued_at) then 'unauthorized'
+    when a.approved_at is null or e.invitation is null or e.withdrawn_at is not null then 'unauthorized'
     end
   from public.actions a join public.review_links r on r.action_id=a.id
     join public.review_mail_choices c on c.receipt=r.cancellation_receipt
@@ -180,15 +203,18 @@ language plpgsql security definer set search_path='' as $$
 declare
   business bytea;
   loc uuid;
+  issued timestamptz;
+  held boolean;
   fault text;
 begin
-  select c.business_key,r.location_id into business,loc from public.review_links r join public.review_mail_choices c
+  select c.business_key,r.location_id,r.issued_at into business,loc,issued from public.review_links r join public.review_mail_choices c
     on c.receipt=r.cancellation_receipt where r.action_id=action;
   -- Acquire the route lock before checking the send window and readiness.
   if not found or public.enforce_marketing_stop(business) then return false; end if;
   -- One already late goes on, to end the request.
   if public.review_paused(loc) and exists(select from public.review_links r where r.action_id=action
     and public.review_clock()<r.reserved_for+interval '15 minutes') then return false; end if;
+  held := public.review_suspended(loc,issued);
   begin
     if not public.try_sample_handoff(action,simulation) then
       update public.review_links r set duplicate_at=public.review_clock()
@@ -206,7 +232,11 @@ begin
         and completed_at is null and due_at<=public.review_clock()) then
       raise exception 'Deadline crossed during handoff' using errcode='PMS01';
     end if;
-    fault := public.review_handoff_fault(action);
+    -- One suspended before this began should have been refused. One suspended meanwhile only waits.
+    fault := case when held then 'unauthorized' else public.review_handoff_fault(action) end;
+    if fault is null and public.review_suspended(loc,issued) then
+      raise exception 'Suspended during handoff' using errcode='PMS03';
+    end if;
     if fault is not null then raise exception 'A check failed' using errcode='PMS02'; end if;
     return true;
   exception
@@ -217,6 +247,7 @@ begin
     when sqlstate 'PMS02' then
       perform public.open_review_incident(fault,null,null,array[action]);
       return false;
+    when sqlstate 'PMS03' then return false;
   end;
 end;
 $$;
@@ -229,6 +260,7 @@ declare
   org uuid;
   delivery public.review_links;
   state text;
+  tried integer;
   started timestamptz;
   result text;
 begin
@@ -237,10 +269,11 @@ begin
     join public.organizations o on o.id=l.organization_id
     where a.id=action and o.is_test for update of o;
   if not found then return; end if;
-  select review_delivery into state from public.actions where id=action for update;
+  select review_delivery,attempts into state,tried from public.actions where id=action for update;
   select * into delivery from public.review_links where action_id=action for update;
   if not found then return; end if;
-  if event<>'failed' and (state is null or delivery.provider_id<>provider) then
+  -- One that failed was sent too, unless it is an attempt of ours that was turned away.
+  if (event<>'failed' and (state is null or delivery.provider_id<>provider)) or (state is null and tried=0) then
     perform public.open_review_incident(case when state is null then 'unauthorized' else 'duplicate' end,
       null,null,array[action]);
     return;
@@ -315,15 +348,17 @@ $$;
 create function public.review_fixed_at(what text, org uuid) returns timestamptz
 language sql stable security definer set search_path='' as $$
   select coalesce(max(fixed_at),'-infinity') from public.review_incidents
-    where kind=what and organization_id is not distinct from org and scope<>'location';
+    where kind=what and organization_id is not distinct from org and scope=public.incident_scope(org,null);
 $$;
 revoke execute on function public.review_fixed_at(text,uuid) from public,anon,authenticated,service_role;
 
--- Requests handed over in thirty days, and those that bounced hard or were reported as spam: one
--- organization's, or everyone's.
+-- Requests handed over in thirty days, and the customers whose mailbox bounced hard or who reported
+-- spam: one organization's, or everyone's. One report counts once, however many businesses wrote to
+-- that customer.
 create function public.review_rates(org uuid, since timestamptz) returns table(sent bigint,bounces bigint,complaints bigint)
 language sql stable security definer set search_path='' as $$
-  select count(*),count(*) filter(where s.reason='bounce'),count(*) filter(where s.reason='complaint')
+  select count(*),count(distinct s.fingerprint) filter(where s.reason='bounce'),
+    count(distinct s.fingerprint) filter(where s.reason='complaint')
   from public.review_consents e join public.review_links r on r.token=e.invitation
     join public.locations l on l.id=r.location_id
     left join public.review_mail_choices c on c.receipt=r.cancellation_receipt
@@ -341,8 +376,8 @@ language sql immutable set search_path='' as $$
 $$;
 revoke execute on function public.review_rate_share(bigint,bigint,bigint) from public,anon,authenticated,service_role;
 
--- What is wrong now, whether or not an incident is open for it. `reports` false means the Worker
--- cannot take the email provider's reports.
+-- What is wrong now, whether or not an incident is open for it. `reports` is whether the email
+-- provider's reports can be recorded.
 create function public.review_faults(reports boolean)
 returns table(kind text,organization_id uuid,location_id uuid,evidence uuid[])
 language sql stable security definer set search_path='' as $$
@@ -371,18 +406,20 @@ language sql stable security definer set search_path='' as $$
     where p.kind='deletion' and c.closed_at is null and c.carried_out_at is null and c.due_at<=public.review_clock()
     group by b.organization_id
   union all
-  select 'complaints',null,null,'{}' where not coalesce(reports,true) and exists(
+  select 'complaints',null,null,'{}' where not reports and exists(
     select from public.actions a join public.review_links r on r.action_id=a.id
       left join public.review_consents e on e.invitation=r.token
       where a.status in ('proposed','approved') or e.sample_at>public.review_clock()-interval '24 hours')
   union all
+  -- One the provider confirmed later did not fail, though its handoff got no answer.
   select 'delivery_failures',l.organization_id,null,'{}'
     from public.actions a join public.review_links r on r.action_id=a.id join public.locations l on l.id=a.location_id
+      cross join lateral (select a.review_delivery in ('failed','expired')
+        or (a.status='failed' and coalesce(a.review_delivery,'unknown')='unknown') as failed) d
     where a.attempts>0 and coalesce(a.failed_at,a.done_at)
       >greatest(public.review_clock()-interval '48 hours',public.review_fixed_at('delivery_failures',l.organization_id))
     group by l.organization_id
-    having count(*) filter(where a.status='failed' or a.review_delivery in ('failed','expired'))>=3
-      and count(*) filter(where a.status='failed' or a.review_delivery in ('failed','expired'))*2>=count(*)
+    having count(*) filter(where d.failed)>=3 and count(*) filter(where d.failed)*2>=count(*)
   union all
   -- A business that may not ask still has requests waiting.
   select 'eligibility',l.organization_id,l.id,array_agg(a.id)
@@ -399,15 +436,25 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke execute on function public.review_faults(boolean) from public,anon,authenticated,service_role;
 
--- The sweep: opens an incident for each fault, ends what a suspension reached, and answers with those
--- the operator has not been told about. No name or customer is in the answer. Worker only.
-create function public.watch_reviews(reports boolean) returns jsonb
+-- The sweep: opens an incident for each fault, and answers with those the operator has not been told
+-- about. No name or customer is in the answer. `stop_key` is what the Worker would record a report
+-- with, or null where it could not take one: a key that doesn't match records nothing. Worker only.
+create function public.watch_reviews(stop_key text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare f record;
+declare
+  ready boolean := exists(select from public.review_stop_config
+    where digest=encode(sha256(convert_to(stop_key,'UTF8')),'hex'));
+  wrong jsonb;
+  f record;
 begin
-  for f in select * from public.review_faults(reports) loop
+  select coalesce(jsonb_agg(to_jsonb(x)),'[]') into wrong from public.review_faults(ready) x;
+  perform 1 from public.organizations where id in (
+    select (v->>'organization_id')::uuid from jsonb_array_elements(wrong) v) order by id for key share;
+  for f in select * from jsonb_to_recordset(wrong) as t(kind text,organization_id uuid,location_id uuid,evidence uuid[]) loop
     perform public.open_review_incident(f.kind,f.organization_id,f.location_id,f.evidence);
   end loop;
+  update public.review_incidents set reports_at=case when ready then public.review_clock() end
+    where kind='complaints' and closed_at is null;
   return coalesce((select jsonb_agg(jsonb_build_object('id',id,'kind',kind,'severity',severity,'scope',scope)
       order by severity,opened_at,id)
     from public.review_incidents where alerted_at is null and closed_at is null),'[]');
@@ -420,9 +467,9 @@ create function public.review_incidents_alerted(ids uuid[]) returns void
 language sql security definer set search_path='' as $$
   update public.review_incidents set alerted_at=public.review_clock() where id=any(ids) and alerted_at is null;
 $$;
-revoke execute on function public.watch_reviews(boolean),public.contain_reviews(),
+revoke execute on function public.watch_reviews(text),public.contain_reviews(),
   public.review_incidents_alerted(uuid[]) from public,anon,authenticated;
-grant execute on function public.watch_reviews(boolean),public.contain_reviews(),
+grant execute on function public.watch_reviews(text),public.contain_reviews(),
   public.review_incidents_alerted(uuid[]) to service_role;
 
 /* ---- What the operator reads ---- */
@@ -449,32 +496,33 @@ language sql stable security definer set search_path='' as $$
 $$;
 revoke execute on function public.review_quarter_due() from public,anon,authenticated,service_role;
 
--- What deserves a look and stops nothing.
-create function public.review_advisories()
+-- What deserves a look and stops nothing: one organization's, or everyone's.
+create function public.review_advisories(org uuid)
 returns table(kind text,organization_id uuid,location_id uuid)
 language sql stable security definer set search_path='' as $$
   -- Half of what a location may make in a day.
   select 'volume',l.organization_id,l.id from public.review_links r join public.locations l on l.id=r.location_id
-    where r.issued_at>public.review_clock()-interval '1 day' group by l.id having count(*)>=100
+    where r.issued_at>public.review_clock()-interval '1 day' and (org is null or l.organization_id=org) group by l.id having count(*)>=100
   union all
   -- Left out by hand far more often than cancellations and duplicates explain.
   select 'exclusions',l.organization_id,l.id from public.actions a join public.review_links r on r.action_id=a.id
       join public.locations l on l.id=a.location_id
-    where r.verified_at>public.review_clock()-interval '30 days' group by l.id
+    where r.verified_at>public.review_clock()-interval '30 days' and (org is null or l.organization_id=org) group by l.id
     having count(*) filter(where a.status='declined')>=5
       and count(*) filter(where a.status='declined')*10>=count(*)*3
   union all
   select 'rates',o.id,null from public.organizations o cross join lateral public.review_rates(o.id,'-infinity') t
-    where o.is_test and public.review_rate_share(t.sent,t.bounces,t.complaints)>=0.5
+    where o.is_test and (org is null or o.id=org) and public.review_rate_share(t.sent,t.bounces,t.complaints)>=0.5
   union all
   select 'uncertain',l.organization_id,null from public.actions a join public.review_links r on r.action_id=a.id
       join public.locations l on l.id=a.location_id join public.review_consents e on e.invitation=r.token
     where a.review_delivery in ('unknown','expired') and e.sample_at>public.review_clock()-interval '48 hours'
+      and (org is null or l.organization_id=org)
     group by l.organization_id having count(*)>=2
   union all
   -- Four fifths of the month's requests are used.
   select 'capacity',o.id,null from public.organizations o join public.allowance_use u on u.organization_id=o.id
-    where o.is_test and u.kind='review_requests'
+    where o.is_test and (org is null or o.id=org) and u.kind='review_requests'
       and u.month=date_trunc('month',public.review_clock() at time zone 'UTC')::date
       and u.used*5>=4*least(100,case when o.allowances->'review_requests'='true'::jsonb then 100
         else coalesce((o.allowances->>'review_requests')::bigint,0)*o.max_locations end)
@@ -482,18 +530,19 @@ language sql stable security definer set search_path='' as $$
   -- Verification and the agreement run for real businesses too, before anything can be sent.
   select 'renewal',l.organization_id,l.id from public.locations l
       cross join lateral public.merchant_renewal_at(l.id,null,public.review_clock()) m
-    where exists(select from public.business_reviews b where b.location_id=l.id and b.status='verified')
+    where (org is null or l.organization_id=org)
+      and exists(select from public.business_reviews b where b.location_id=l.id and b.status='verified')
       and (m->>'state' in ('expired','agreement')
         or (m->>'state'='current' and (m->>'due_at')::timestamptz<=public.review_clock()+interval '30 days'))
   union all
   -- A business did not carry out a stop its customer asked for. Its requests ended when it was late.
   select distinct 'stops',b.organization_id,null::uuid from public.marketing_stops m
       join public.business_reviews b on b.business_key=m.business_key and b.location_id is not null
-    where m.failed_at is not null and m.completed_at is null
+    where m.failed_at is not null and m.completed_at is null and (org is null or b.organization_id=org)
   union all
-  select 'quarter',null,null where public.review_quarter_due() is not null;
+  select 'quarter',null,null where org is null and public.review_quarter_due() is not null;
 $$;
-revoke execute on function public.review_advisories() from public,anon,authenticated,service_role;
+revoke execute on function public.review_advisories(uuid) from public,anon,authenticated,service_role;
 
 -- Counts of the last thirty days, what is wrong and what deserves a look. No customer is in it. The
 -- Worker reads it for the daily digest.
@@ -527,14 +576,14 @@ language sql stable security definer set search_path='' as $$
       'unresolved',count(*) filter(where review_delivery in ('accepted','unknown','expired')),
       'failed',count(*) filter(where review_delivery='failed' or (status='failed' and review_delivery is null)),
       'expired',count(*) filter(where status='lapsed' and lapse_reason='expired'),
-      'cancelled',count(*) filter(where release_reason='cancel'),
+      'cancelled',count(*) filter(where release_reason='cancel' and review_delivery is null),
       'excluded',count(*) filter(where status='declined'),
       'duplicates_prevented',count(*) filter(where duplicate_at is not null)) from made),
     'rates',(select jsonb_build_object('sent',sent,'bounces',bounces,'complaints',complaints) from rates),
     'failed_stops',(select count(*) from public.marketing_stops where failed_at is not null and completed_at is null),
     'overdue_deletions',(select count(*) from public.review_addresses where delete_at<=public.review_clock())
       +(select count(*) from public.privacy_cases c join public.privacy_requests p on p.id=c.request_id
-        where p.kind='deletion' and c.closed_at is null and c.due_at<=public.review_clock()),
+        where p.kind='deletion' and c.closed_at is null and c.carried_out_at is null and c.due_at<=public.review_clock()),
     'privacy',public.privacy_attention() || jsonb_build_object(
       'open',(select count(*) from public.privacy_cases where closed_at is null),
       'next_due_at',(select min(due_at) from public.privacy_cases where closed_at is null)),
@@ -543,7 +592,7 @@ language sql stable security definer set search_path='' as $$
       where i.closed_at is null or i.closed_at>public.review_clock()-interval '30 days'),'[]'),
     'advisories',coalesce((select jsonb_agg(jsonb_build_object('kind',v.kind,
         'organization',o.name,'location_id',v.location_id,'location',l.name) order by v.kind,o.name,l.name,v.location_id)
-      from public.review_advisories() v left join public.organizations o on o.id=v.organization_id
+      from public.review_advisories(null) v left join public.organizations o on o.id=v.organization_id
         left join public.locations l on l.id=v.location_id),'[]'),
     'ended',coalesce((select jsonb_agg(id order by id) from public.review_suspensions
       where final and lifted_at is null),'[]'),
@@ -556,7 +605,7 @@ create function public.operator_review_monitor() returns jsonb
 language sql stable security definer set search_path='' as $$
   select case when public.is_operator() then public.review_monitor() end;
 $$;
-revoke execute on function public.operator_review_monitor() from public,anon;
+revoke execute on function public.operator_review_monitor() from public,anon,service_role;
 grant execute on function public.operator_review_monitor() to authenticated;
 
 /* ---- What the operator does ---- */
@@ -572,6 +621,7 @@ declare
   org uuid;
   loc uuid;
   made uuid;
+  about uuid[] := '{}';
   refused text;
 begin
   if not coalesce(public.is_operator(),false) then return null; end if;
@@ -580,15 +630,24 @@ begin
       select id,organization_id into loc,org from public.locations where id=(change->>'location_id')::uuid;
       if not found then return null; end if;
     end if;
-    if change->>'kind' in ('unauthorized','duplicate','misdirected','post_stop','suppression','breach') then
-      loc := null; org := null;
-      -- Suspended and ended here, before the incident is taken: organizations are locked first.
-      insert into public.review_suspensions(scope,reason,suspended_at,suspended_by)
-        values('service','incident',instant,auth.uid()) on conflict do nothing;
-      perform public.end_suspended_reviews(id) from public.review_suspensions
-        where scope='service' and lifted_at is null;
+    -- A request, or a privacy request, that it is about.
+    if change->>'reference' is not null then
+      about := array(select id from public.actions where id=(change->>'reference')::uuid and kind='review_request'
+        union all select id from public.privacy_requests where id=(change->>'reference')::uuid);
+      if about='{}' then
+        return jsonb_build_object('incident',null,'references',null,'refused','no_reference');
+      end if;
     end if;
-    made := public.open_review_incident(change->>'kind',org,loc,'{}',auth.uid());
+    if public.critical_incident(change->>'kind') then
+      loc := null; org := null;
+      perform public.lock_review_organizations();
+    else
+      perform 1 from public.organizations where id=org for key share;
+    end if;
+    made := public.open_review_incident(change->>'kind',org,loc,about,auth.uid());
+    -- What waits ends in the same step.
+    perform public.end_suspended_reviews(suspension_id) from public.review_incidents
+      where id=made and severity='critical';
     update public.review_incidents set contained_at=coalesce(contained_at,instant) where id=made;
   elsif step='quarter' then
     -- A dated look back at the quarter that ended. The findings are kept privately.
@@ -632,8 +691,10 @@ begin
         when i.notify='required' and i.notified_at is null then 'not_notified'
         when i.fixed_at is null then 'not_fixed'
         when i.retested_at is null then 'not_retested'
-        -- The database looks again, and believes no report.
-        when exists(select from public.review_faults(null) f where f.kind=i.kind
+        -- The database looks again, and believes no report. Only the sweep knows the Worker's key.
+        when i.kind='complaints' and coalesce(i.reports_at<i.fixed_at,true) then 'still_wrong'
+        when exists(select from public.review_faults(true) f where f.kind=i.kind
+          and i.scope=public.incident_scope(f.organization_id,f.location_id)
           and f.organization_id is not distinct from i.organization_id
           and f.location_id is not distinct from i.location_id) then 'still_wrong' end;
       if refused is null then update public.review_incidents set closed_at=instant where id=i.id; end if;
@@ -651,11 +712,11 @@ begin
     'references',case when step='look' then to_jsonb(i.evidence) end,'refused',refused);
 end;
 $$;
-revoke execute on function public.operator_review_incident(jsonb) from public,anon;
+revoke execute on function public.operator_review_incident(jsonb) from public,anon,service_role;
 grant execute on function public.operator_review_incident(jsonb) to authenticated;
 
 -- As in 20261224010000. A breach of the terms made again after one was confirmed is final: only an
--- error lifts it. Nothing lifts a suspension while the incident that made it is open.
+-- error lifts it. One is confirmed by the owner's correction, or by turning their appeal down. Nothing lifts a suspension while the incident that made it is open.
 create or replace function public.operator_review_suspension(change jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
@@ -684,6 +745,7 @@ begin
       select id into org from public.organizations where id=(change->>'organization_id')::uuid;
       if not found then return null; end if;
     end if;
+    if change->>'scope'='service' then perform public.lock_review_organizations(); end if;
     -- A business the organization no longer has a location for counts unless another account runs it.
     keys := array(select distinct b.business_key from public.business_reviews b
       where b.organization_id=org and b.status='verified' and case when loc is not null then b.location_id=loc
@@ -701,7 +763,9 @@ begin
             and k.status='verified' and k.business_key=any(keys)),
         why,instant,auth.uid(),
         why in ('consent','manipulation','abuse') and exists(select from public.review_suspensions p
-          where p.reason in ('consent','manipulation','abuse') and p.lift_reason in ('corrected','resolved')
+          where p.reason in ('consent','manipulation','abuse') and (p.lift_reason in ('corrected','resolved')
+              or (p.lifted_at is null and exists(select from public.review_appeals q
+                where q.suspension_id=p.id and q.outcome='rejected')))
             and (p.organization_id=org or p.business_keys && keys)))
       on conflict do nothing returning * into s;
     if not found then
@@ -764,10 +828,9 @@ language sql stable security definer set search_path='' as $$
     jsonb_build_object('paused',public.review_paused(l.id),
       'ended',exists(select from public.review_suspensions s where s.final and s.lifted_at is null
         and s.organization_id=l.organization_id and public.review_suspension_covers(s,l.id)),
-      'watch',coalesce((select jsonb_agg(distinct v.kind) from public.review_advisories() v
-        where v.kind in ('volume','rates') and v.organization_id=l.organization_id
-          and coalesce(v.location_id,l.id)=l.id),'[]')) end
+      'watch',coalesce((select jsonb_agg(distinct v.kind) from public.review_advisories(l.organization_id) v
+        where v.kind in ('volume','rates') and coalesce(v.location_id,l.id)=l.id),'[]')) end
   from public.locations l where l.id=loc;
 $$;
-revoke execute on function public.review_notices_at(uuid) from public,anon;
+revoke execute on function public.review_notices_at(uuid) from public,anon,service_role;
 grant execute on function public.review_notices_at(uuid) to authenticated;

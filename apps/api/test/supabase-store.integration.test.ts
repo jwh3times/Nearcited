@@ -2951,6 +2951,7 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
       }),
     );
     const invited = asked[5]?.token ?? "";
+    const stopKey = "s".repeat(64);
     // Nothing typed in an earlier test is left past its time, as in the sweep.
     await worker.dropReviewAddresses();
     // An incident pauses the location until its steps are taken (ADR 0043).
@@ -2962,11 +2963,13 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
     expect(reports[1]?.incident?.id).toBe(incident);
     expect(await visitor.openReviewLink(invited)).not.toHaveProperty("sample_offer");
     expect(await owner.reviewNoticesAt(loc.id)).toEqual({ paused: true, ended: false, watch: [] });
-    expect((await worker.watchReviews(true)).map((alert) => alert.id)).toContain(incident);
+    expect((await worker.watchReviews(stopKey)).map((alert) => alert.id)).toContain(incident);
+    await worker.containReviews();
     await worker.reviewAlertsTold([incident]);
-    expect((await worker.watchReviews(true)).map((alert) => alert.id)).not.toContain(incident);
+    expect((await worker.watchReviews(stopKey)).map((alert) => alert.id)).not.toContain(incident);
     for (const outsider of [visitor, owner, operator]) {
-      await expect(outsider.watchReviews(true)).rejects.toThrow();
+      await expect(outsider.watchReviews(stopKey)).rejects.toThrow();
+      await expect(outsider.containReviews()).rejects.toThrow();
       await expect(outsider.reviewAlertsTold([incident])).rejects.toThrow();
       await expect(outsider.reviewDigest()).rejects.toThrow();
     }

@@ -70,8 +70,9 @@ describe("what an owner is told", () => {
       "Automated review requests have ended for this business",
       "Review requests are paused",
       "You’re making far more invitations than usual",
-      "Too many review emails are bouncing or being reported as spam",
+      "Review emails from your business are bouncing or being reported as spam",
     ]);
-    expect(all[1]?.body).toContain("nothing you need to do");
+    // An earlier suspension may have been another account's, which this owner is not told of.
+    expect(all[0]?.body).not.toMatch(/earlier|again|before/);
   });
 });

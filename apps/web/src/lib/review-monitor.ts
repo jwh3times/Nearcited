@@ -86,12 +86,12 @@ export function noticesOf({ paused, ended, watch }: ReviewNotices): Notice[] {
   if (ended)
     shown.push({
       title: "Automated review requests have ended for this business",
-      body: "Our terms were broken again after an earlier suspension, so correcting it won’t bring them back. If we’re mistaken, say why in your appeal. Your printed code and links straight to the review form still work.",
+      body: "Correcting what the suspension is about won’t bring them back. If we’re mistaken, say why in your appeal. Your printed code and links straight to the review form still work.",
     });
   if (paused)
     shown.push({
       title: "Review requests are paused",
-      body: "We’re checking a problem, and there’s nothing you need to do. Requests already waiting go out only if we finish before their time. Your printed code still works, and customers can still use their privacy choices.",
+      body: "We’re checking a problem, and we’ll start them again once it’s fixed. Requests already waiting go out only if we finish before their time. Your printed code still works, and customers can still use their privacy choices.",
     });
   if (watch.includes("volume"))
     shown.push({
@@ -100,7 +100,7 @@ export function noticesOf({ paused, ended, watch }: ReviewNotices): Notice[] {
     });
   if (watch.includes("rates"))
     shown.push({
-      title: "Too many review emails are bouncing or being reported as spam",
+      title: "Review emails from your business are bouncing or being reported as spam",
       body: "Ask customers to type their own address, and offer the email only to people who want it. We pause requests if this goes on.",
     });
   return shown;

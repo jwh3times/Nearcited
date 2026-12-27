@@ -56,7 +56,8 @@ export interface Env {
   EMAIL_FROM: string;
   /**
    * Optional. Where a reply to a scan report goes, and where the operator is alerted about review
-   * requests. Without it, replies go to `EMAIL_FROM` and an alert is only logged.
+   * requests. Without it, replies go to `EMAIL_FROM` and an alert is only
+   * logged, again at every sweep.
    */
   EMAIL_REPLY_TO?: string;
   /** Optional secret. With it, live scans check ChatGPT; without it that surface is skipped. */

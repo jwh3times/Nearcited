@@ -3,67 +3,24 @@ import {
   HIGH_INCIDENTS,
   type Location,
   type ReviewIncident,
-  type ReviewIncidentStep,
-  type ReviewIncidentStepped,
 } from "@nearcited/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { FormEvent, ReactNode } from "react";
 import { api } from "../lib/api";
-import type { Ask } from "../lib/dialog";
 import { formatDate } from "../lib/format";
 import { ADVISORIES, COUNTS, INCIDENTS, isCritical, rate, stepsLeft } from "../lib/review-monitor";
-import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
+import { MONITOR, useStep } from "./useStep";
 
-const MONITOR = ["operator-review-monitor"];
 export const useReviewMonitor = () =>
   useQuery({ queryKey: MONITOR, queryFn: api.reviewMonitor, refetchInterval: 60_000 });
 
-/** One step, with its error under what asked for it. A step that stops requests is asked about. */
-function useStep(): {
-  busy: boolean;
-  take: (change: ReviewIncidentStep) => void;
-  ask: (ask: Ask, change: ReviewIncidentStep) => void;
-  result: ReviewIncidentStepped | undefined;
-  dialog: ReactNode;
-} {
-  const client = useQueryClient();
-  const [asking, setAsking] = useState<{ ask: Ask; change: ReviewIncidentStep } | null>(null);
-  const step = useMutation({
-    mutationFn: api.workReviewIncident,
-    onSettled: () =>
-      Promise.all(
-        [MONITOR, ["operator-review-suspensions"]].map((queryKey) =>
-          client.invalidateQueries({ queryKey }),
-        ),
-      ),
-  });
-  return {
-    busy: step.isPending,
-    take: step.mutate,
-    ask: (ask, change) => setAsking({ ask, change }),
-    result: step.data,
-    dialog: (
-      <>
-        <ErrorNote error={step.error} />
-        {asking && (
-          <Asking
-            open
-            ask={asking.ask}
-            destructive
-            onClose={() => setAsking(null)}
-            onConfirm={() => step.mutate(asking.change)}
-          />
-        )}
-      </>
-    ),
-  };
-}
+const useIncidentStep = () => useStep(api.workReviewIncident, () => true);
 
 /** How review requests are doing, for the operator: what is wrong, what to look at, the counts. */
 export function ReviewMonitor() {
   const { data, isPending, error } = useReviewMonitor();
-  const { busy, take, dialog } = useStep();
+  const { busy, take, dialog } = useIncidentStep();
   return (
     <section className="card op-card" aria-labelledby="op-monitor-title">
       <div className="op-head">
@@ -162,7 +119,7 @@ const ACTIONS = {
 } as const;
 
 function Incident({ incident }: { incident: ReviewIncident }) {
-  const { busy, take, result, dialog } = useStep();
+  const { busy, take, result, dialog } = useIncidentStep();
   const { id, severity, organization, location, scope } = incident;
   const [next] = stepsLeft(incident);
   const place =
@@ -251,10 +208,12 @@ function Incident({ incident }: { incident: ReviewIncident }) {
 
 /** Reports what no check can see, such as an email to the wrong person. */
 export function ReportIncident({ location }: { location?: Location }) {
-  const { busy, ask, dialog } = useStep();
+  const { busy, ask, dialog } = useIncidentStep();
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const chosen = new FormData(event.currentTarget).get("kind");
+    const form = new FormData(event.currentTarget);
+    const chosen = form.get("kind");
+    const reference = String(form.get("reference") ?? "").trim();
     const kind = [...CRITICAL_INCIDENTS, ...HIGH_INCIDENTS].find((known) => known === chosen);
     if (!kind) return;
     const everyone = isCritical(kind) || !location;
@@ -270,7 +229,12 @@ export function ReportIncident({ location }: { location?: Location }) {
           ? "Requests that are waiting are cancelled for good. You can lift it once the incident is closed."
           : "Nothing more is offered or sent until you close the incident. Waiting requests expire if their time passes first.",
       },
-      { step: "report", kind, ...(!everyone && { location_id: location.id }) },
+      {
+        step: "report",
+        kind,
+        ...(!everyone && { location_id: location.id }),
+        ...(reference && { reference }),
+      },
     );
   };
   return (
@@ -285,6 +249,15 @@ export function ReportIncident({ location }: { location?: Location }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          Request reference (optional)
+          <input
+            name="reference"
+            autoComplete="off"
+            pattern="\s*[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\s*"
+            title="The reference of the request it’s about, such as 1b4e28ba-2fa1-41d2-883f-0016d3cca427"
+          />
         </label>
         <button type="submit" className="danger" disabled={busy}>
           Report

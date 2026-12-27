@@ -25,7 +25,7 @@ const watching = (change: Partial<Watching> = {}): Watching => ({
     sent.push({ to, email });
   },
   appUrl: "https://app.example.com/",
-  reports: true,
+  stopKey: "s".repeat(64),
   ...change,
 });
 /** An address nobody deleted in time. */
@@ -77,12 +77,24 @@ describe("an alert", () => {
     expect(db.reviewIncidents[0]?.alerted_at).toBe(db.now);
   });
 
-  it("still reaches the log where nothing can be emailed", async () => {
+  it("reaches the log where nothing can be emailed, and is not taken as told", async () => {
     overdue();
     await watchReviewRequests(watching({ to: null }));
-    expect(sent).toEqual([]);
-    expect(error).toHaveBeenCalledOnce();
-    expect(db.reviewIncidents[0]?.alerted_at).toBe(db.now);
+    await watchReviewRequests(watching({ send: undefined }));
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(db.reviewIncidents[0]?.alerted_at).toBeNull();
+    await watchReviewRequests(watching());
+    expect(sent).toHaveLength(1);
+  });
+
+  it("goes out even when what waits could not be ended", async () => {
+    overdue();
+    const store = memoryStore(db, null);
+    store.containReviews = async () => {
+      throw new Error("locked");
+    };
+    await watchReviewRequests(watching({ store }));
+    expect(sent).toHaveLength(1);
   });
 
   it("puts a suspension before a pause", () => {

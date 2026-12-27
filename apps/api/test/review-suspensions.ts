@@ -159,8 +159,9 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
             db.reviewSuspensions.some(
               (s) =>
                 TERMS.includes(s.reason) &&
-                s.lift_reason !== null &&
-                s.lift_reason !== "in_error" &&
+                (s.lifted_at
+                  ? s.lift_reason !== "in_error"
+                  : s.appeals.some((appeal) => appeal.outcome === "rejected")) &&
                 (s.organization_id === organization_id ||
                   s.business_keys.some((key) => keys.includes(key))),
             ),

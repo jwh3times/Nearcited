@@ -55,7 +55,7 @@ test("pauses a location for an incident, works through it and ends the pause", a
     await owner.reload();
     await expect(notice(owner)).toContainText("Review requests are paused", { timeout: 3_000 });
   }).toPass();
-  await expect(notice(owner)).toContainText("nothing you need to do");
+  await expect(notice(owner)).toContainText("start them again once it’s fixed");
   // What it is about stays with the operator.
   await expect(owner.getByText("Sensitive information")).toHaveCount(0);
 

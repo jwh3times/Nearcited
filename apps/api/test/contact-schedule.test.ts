@@ -171,6 +171,10 @@ it("pauses review requests while bounces and spam reports cannot be taken in", a
     await run(NOW, sweep, { ...keys, [missing]: undefined });
     expect(db.reviewIncidents, missing).toMatchObject([{ kind: "complaints", scope: "service" }]);
   }
+  // A key the database does not know records nothing either.
+  db.reviewIncidents.length = 0;
+  await run(NOW, sweep, { ...keys, REVIEW_STOP_KEY: "x".repeat(64) });
+  expect(db.reviewIncidents).toMatchObject([{ kind: "complaints" }]);
 });
 
 it("sends the operator one digest a day", async () => {

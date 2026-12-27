@@ -3020,7 +3020,8 @@ holds the handoff, and nothing is cancelled. Two are caught as they happen. The 
 again by `review_handoff_fault()` and undone if that disagrees, and `reconcile_sample_delivery()`
 catches a report of an email never handed over, or of a second one. The rest are found by
 `watch_reviews()` in every five-minute run, after addresses are deleted and even when that fails.
-`contain_reviews()` then ends what a suspension reached, in a transaction of its own. The Worker
+The Worker passes the key it would record a delivery report with, so that a missing or wrong one is
+found too. `contain_reviews()` then ends what a suspension reached, in a transaction of its own. The Worker
 logs each new incident and emails the operator at `EMAIL_REPLY_TO`, and tries again next run if the
 email fails (`apps/api/src/review-monitor.ts`).
 

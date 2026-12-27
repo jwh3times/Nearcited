@@ -1633,13 +1633,14 @@ export function createSupabaseStore(
       if (error) fail("Appeal a suspension", error);
       return ReviewAppealedSchema.shape.outcome.nullable().parse(data);
     },
-    async watchReviews(reports) {
-      const { data, error } = await db.rpc("watch_reviews", { reports });
+    async watchReviews(stopKey) {
+      const { data, error } = await db.rpc("watch_reviews", { stop_key: stopKey });
       if (error) fail("Watch review requests", error);
-      // On its own, so nothing holds an incident while organizations are locked.
-      const contained = await db.rpc("contain_reviews");
-      if (contained.error) fail("End suspended review requests", contained.error);
       return ReviewAlertSchema.array().parse(data);
+    },
+    async containReviews() {
+      const { error } = await db.rpc("contain_reviews");
+      if (error) fail("End suspended review requests", error);
     },
     async reviewAlertsTold(ids) {
       const { error } = await db.rpc("review_incidents_alerted", { ids });

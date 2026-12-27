@@ -2123,7 +2123,10 @@ describe("suspending review requests", () => {
       const link = await waiting();
       expect(await notices()).toEqual({ paused: false, ended: false, watch: [] });
       const at = { step: "report", kind: "sensitive_intake", location_id: shop.location.id };
-      const { id } = await did(at);
+      expect(await refused({ ...at, reference: crypto.randomUUID() })).toBe("no_reference");
+      const reference = db.actions[0]?.id;
+      const { id } = await did({ ...at, reference });
+      expect((await read(await step({ step: "look", id }))).references).toEqual([reference]);
       expect(await notices()).toMatchObject({ paused: true });
       expect(await offered(link)).toBe(false);
       expect(db.actions).toMatchObject([{ status: "proposed" }]);

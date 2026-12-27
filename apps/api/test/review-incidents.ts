@@ -28,6 +28,8 @@ interface Place {
   organization_id?: string | null;
   location_id?: string | null;
   evidence?: string[];
+  /** The operator said so, which is more of it even without a reference. */
+  reported?: boolean;
 }
 interface Rules {
   now: () => string;
@@ -67,6 +69,7 @@ export function reviewIncidents(db: MemoryDb, rules: Rules) {
     organization_id = null,
     location_id = null,
     evidence = [],
+    reported = false,
   }: Place): ReviewIncidentRow => {
     let i = db.reviewIncidents.find(
       (kept) =>
@@ -102,9 +105,12 @@ export function reviewIncidents(db: MemoryDb, rules: Rules) {
     } else {
       const kept = i.evidence;
       const added = evidence.filter((id) => !kept.includes(id));
-      if (added.length > 0)
+      if (added.length > 0 || reported)
         Object.assign(i, {
           evidence: [...kept, ...added],
+          assessed_at: null,
+          notify: null,
+          notified_at: null,
           fixed_at: null,
           retested_at: null,
           alerted_at: null,
@@ -193,7 +199,9 @@ export function reviewIncidents(db: MemoryDb, rules: Rules) {
             (action?.status === "failed" && !action.review_delivery),
         ),
         expired: count(({ action }) => action?.lapse_reason === "expired"),
-        cancelled: count(({ link }) => link.reservation?.released === "cancel"),
+        cancelled: count(
+          ({ link, action }) => link.reservation?.released === "cancel" && !action?.review_delivery,
+        ),
         excluded: count(({ action }) => action?.status === "declined"),
         duplicates_prevented: count(({ link }) => link.duplicate === true),
       },
@@ -264,9 +272,18 @@ export function reviewIncidents(db: MemoryDb, rules: Rules) {
       if (change.step === "report") {
         const at = db.locations.find((l) => l.id === change.location_id);
         if (change.location_id && !at) return null;
+        const { reference } = change;
+        if (
+          reference &&
+          !db.actions.some((a) => a.id === reference) &&
+          !db.privacyRequests.some((r) => r.id === reference)
+        )
+          return { incident: null, references: null, refused: "no_reference" };
         return answer(
           open({
             kind: change.kind,
+            evidence: reference ? [reference] : [],
+            reported: true,
             ...(at &&
               !critical(change.kind) && {
                 organization_id: at.organization_id,

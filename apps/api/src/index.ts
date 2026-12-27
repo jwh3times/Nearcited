@@ -108,7 +108,7 @@ const watching = (env: Env, store: Store): Watching => ({
   to: env.EMAIL_REPLY_TO?.trim() || null,
   send: env.RESEND_API_KEY ? (to, email) => sendEmail(env, to, email) : undefined,
   appUrl: env.APP_URL,
-  reports: Boolean(env.RESEND_WEBHOOK_SECRET && env.REVIEW_STOP_KEY && env.CONNECTIONS_KEY),
+  stopKey: (env.RESEND_WEBHOOK_SECRET && env.CONNECTIONS_KEY && env.REVIEW_STOP_KEY) || null,
 });
 
 /** The schedule that only sweeps. Any other trigger, including a manual test, also queues scans. */
