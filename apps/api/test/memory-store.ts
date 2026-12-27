@@ -27,6 +27,7 @@ import type {
   ReceiptDrop,
   ReceiptSender,
   Recommendation,
+  ReviewAdvisory,
   ReviewConsent,
   ReviewPlace,
   Scan,
@@ -107,6 +108,7 @@ import {
   type ZoneMatch,
 } from "../src/store/types";
 import { openPrivacyCase, type PrivacyCaseRow, privacyCases } from "./privacy-cases";
+import { type ReviewIncidentRow, reviewIncidents } from "./review-incidents";
 import { type ReviewSuspensionRow, reviewSuspensions } from "./review-suspensions";
 import { atLocalTime, nextSameTime, twelveMonthsBefore } from "./zoned-time";
 
@@ -299,10 +301,15 @@ export interface MemoryDb {
     case?: PrivacyCaseRow;
   })[];
   reviewSuspensions: ReviewSuspensionRow[];
+  reviewIncidents: ReviewIncidentRow[];
+  /** What the monitor says deserves a look. The rules are the database's. */
+  reviewAdvisories: ReviewAdvisory[];
   reviewLinks: {
     issued_at: string;
     actionId?: string;
     approver?: string;
+    /** A handoff was withheld because the customer was asked already. */
+    duplicate?: boolean;
     handoff?: { business: string; fingerprint: string; at: string; provider?: string };
     reservation?: Pick<Extract<ReviewPlace, { step: "reserve" }>, "receipt"> & {
       scheduled_at: string;
@@ -506,6 +513,8 @@ export function createMemoryDb(): MemoryDb {
     drafts: [],
     listings: [],
     reviewSuspensions: [],
+    reviewIncidents: [],
+    reviewAdvisories: [],
     reviewLinks: [],
     reviewChoices: new Map(),
     reviewAddresses: new Map(),
@@ -889,6 +898,21 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
               db.businessReviews.get(l.id)?.businessKey === business,
           ),
       ),
+  });
+  const incidents = reviewIncidents(db, {
+    now: nowIso,
+    suspend: () => {
+      const { suspension } =
+        suspensions.step({ step: "suspend", scope: "service", reason: "incident" }) ?? {};
+      if (!suspension) throw new Error("Not suspended");
+      return suspension.id;
+    },
+    suspended: (locationId) => suspensions.suspended(locationId),
+    stopped: ({ org, business, fingerprint }) =>
+      stopped(fingerprint) ||
+      db.businessReviewStops.has(`${business}:${fingerprint}`) ||
+      db.optedOutAddresses.some((o) => o.organization_id === org && o.fingerprint === fingerprint),
+    privacy: () => privacy.attention(),
   });
   const reviewPool = (id: string, reservedFor?: string) => {
     const loc = db.locations.find((l) => l.id === id);
@@ -1437,6 +1461,7 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         location.time_zone === row.zone &&
         row.day === invitationDay(row.zone) &&
         !suspensions.suspended(location.id, row.issued_at) &&
+        !incidents.paused(location.id) &&
         (await memoryStore(db, null).merchantRenewal(location.id))?.state === "current";
       return {
         ...(sample && row.zone && row.day
@@ -1649,6 +1674,32 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
     async appealReviewSuspension(id, statement) {
       return userId ? suspensions.appeal(id, statement, ownsOrg) : null;
     },
+    async watchReviews(stopKey) {
+      if (userId !== null) throw new Error("Worker only");
+      return incidents.watch(stopKey === "s".repeat(64));
+    },
+    async containReviews() {
+      // Suspending ends what waits here.
+      if (userId !== null) throw new Error("Worker only");
+    },
+    async reviewAlertsTold(ids) {
+      if (userId !== null) throw new Error("Worker only");
+      incidents.told(ids);
+    },
+    async reviewMonitor() {
+      return isOperator ? incidents.monitor() : null;
+    },
+    async reviewDigest() {
+      if (userId !== null) throw new Error("Worker only");
+      return incidents.monitor();
+    },
+    async reviewIncidentStep(change) {
+      return isOperator ? incidents.step(change) : null;
+    },
+    async reviewNoticesAt(id) {
+      const organizationId = organizationOf(id)?.id;
+      return userId && organizationId && ownsOrg(organizationId) ? incidents.notices(id) : null;
+    },
     async privacyAttention() {
       if (userId !== null) throw new Error("Worker only");
       return privacy.attention();
@@ -1699,12 +1750,23 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
       const start = Date.parse(slot.scheduled_at);
       if (action.status !== "approved" || slot.released || instant < start) return null;
       if (enforceMarketingStop(choice.business)) return null;
+      if (incidents.paused(link.locationId) && holdActive(slot.scheduled_at)) return null;
       if (!holdActive(slot.scheduled_at)) {
         releaseReview(link, "expire");
         return null;
       }
+      const repeated =
+        record.asked_recently ||
+        db.reviewLinks.some(
+          (r) =>
+            r.handoff?.business === choice.business &&
+            r.handoff.fingerprint === choice.fingerprint &&
+            r.handoff.at > twelveMonthsBefore(now),
+        );
+      if (repeated) link.duplicate = true;
       const checked = Date.parse(simulation.checked_at);
       if (
+        repeated ||
         !simulation.activated ||
         !simulation.sender ||
         !simulation.unsubscribe ||
@@ -1734,16 +1796,9 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         choice.business !== consent.business_key ||
         choice.org !== org.id ||
         choice.token !== link.token ||
-        record.asked_recently ||
         record.opted_out ||
         db.businessReviewStops.has(`${choice.business}:${choice.fingerprint}`) ||
-        reviewPool(link.locationId, slot.scheduled_at)?.overbooked !== false ||
-        db.reviewLinks.some(
-          (r) =>
-            r.handoff?.business === choice.business &&
-            r.handoff.fingerprint === choice.fingerprint &&
-            r.handoff.at > twelveMonthsBefore(now),
-        )
+        reviewPool(link.locationId, slot.scheduled_at)?.overbooked !== false
       )
         return null;
       action.attempts++;
@@ -3985,8 +4040,20 @@ export function memoryStore(db: MemoryDb, userId: string | null): Store {
         const link = reviewLink(action_id);
         const sent = link?.handoff;
         const org = link && organizationOf(link.locationId);
+        if (!org?.is_test || !link) return;
+        // Of an email nobody handed over, or of a second one for the same request.
         if (
-          !org?.is_test ||
+          (event !== "failed" &&
+            (!action?.review_delivery || (sent?.provider ?? provider_id) !== provider_id)) ||
+          (!action?.review_delivery && !action?.attempts)
+        ) {
+          incidents.open({
+            kind: action?.review_delivery ? "duplicate" : "unauthorized",
+            evidence: [action_id],
+          });
+          return;
+        }
+        if (
           !sent ||
           !link?.reservation ||
           !action?.review_delivery ||

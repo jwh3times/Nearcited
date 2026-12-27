@@ -118,14 +118,16 @@ export function LocationDetail() {
         readOnly={readOnly}
         onScanStarted={refresh}
       />
-      {!readOnly && <PrivacyHelpNotice organizationId={location.organization_id} />}
-      {!readOnly && <SuspensionNotice id={location.id} organizationId={location.organization_id} />}
       {!readOnly && (
-        <RenewalNotice
-          id={location.id}
-          organizationId={location.organization_id}
-          onSettings={tab === "settings" ? undefined : openSettings}
-        />
+        <div className="loc-notices">
+          <PrivacyHelpNotice organizationId={location.organization_id} />
+          <SuspensionNotice id={location.id} organizationId={location.organization_id} />
+          <RenewalNotice
+            id={location.id}
+            organizationId={location.organization_id}
+            onSettings={tab === "settings" ? undefined : openSettings}
+          />
+        </div>
       )}
       <LocationTabs
         ref={tabbar}

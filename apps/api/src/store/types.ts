@@ -75,10 +75,15 @@ import type {
   ReceiptSender,
   Recommendation,
   RecommendationStatus,
+  ReviewAlert,
   ReviewAppealed,
   ReviewCapacity,
   ReviewChoice,
   ReviewConsent,
+  ReviewIncidentStep,
+  ReviewIncidentStepped,
+  ReviewMonitor,
+  ReviewNotices,
   ReviewPlace,
   ReviewStop,
   ReviewSuspension,
@@ -635,6 +640,30 @@ export interface Store {
   reviewSuspensionsAt(locationId: string): Promise<OwnReviewSuspension[] | null>;
   /** Takes an owner's appeal, or says why not. Null for anyone but an owner. */
   appealReviewSuspension(id: string, statement: string): Promise<ReviewAppealed | null>;
+  /**
+   * Opens an incident for each safeguard found failing, stops what it calls for, and answers with
+   * those the operator has not been told of. `stopKey` is what a report from the email provider
+   * would be recorded with, or null where none could be taken. Worker only.
+   */
+  watchReviews(stopKey: string | null): Promise<ReviewAlert[]>;
+  /**
+   * Ends what waits under a suspension an incident made. On its own, so that a failure here undoes
+   * no suspension. Worker only.
+   */
+  containReviews(): Promise<void>;
+  /** Records that the operator was told. Worker only. */
+  reviewAlertsTold(ids: string[]): Promise<void>;
+  /** Review requests in counts, and what is wrong with them. Null for anyone but the operator. */
+  reviewMonitor(): Promise<ReviewMonitor | null>;
+  /** The same, for the daily digest. Worker only. */
+  reviewDigest(): Promise<ReviewMonitor>;
+  /**
+   * Reports an incident or takes one step on it, recorded with who did, or says why it cannot be
+   * taken yet. Null for anyone but the operator, and for one that is not there.
+   */
+  reviewIncidentStep(change: ReviewIncidentStep): Promise<ReviewIncidentStepped | null>;
+  /** What an owner is told about a location beside its suspensions. Null for anyone else. */
+  reviewNoticesAt(locationId: string): Promise<ReviewNotices | null>;
   /** How many privacy requests are late or a suspected breach. Worker only. */
   privacyAttention(): Promise<PrivacyAttention>;
   /** Members see only status. Only an operator may submit a decision for this revision. */

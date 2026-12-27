@@ -18,9 +18,9 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
 - Reading or changing another organization's locations, queries, scans, results or
   recommendations.
 - Acting as the operator without the role. The operator may read every organization, and may
-  change only an organization's limits, a plan's settings and prices, a business's verification and
-  a customer's privacy request, each through a function that records it. Without the role, each of
-  these is a report:
+  change only an organization's limits, a plan's settings and prices, a business's verification, a
+  customer's privacy request, and a review request suspension or incident, each through a function
+  that records it. Without the role, each of these is a report:
   - reading another organization's rows, the `audits`, `provider_usage` or `operator_actions`
     tables, or a row from `usage_by_month()`, which adds up `provider_usage`;
   - calling `operator_accounts()`, which lists every account's email and sign-in times;
@@ -227,10 +227,19 @@ Nearcited is multi-tenant, and tenant isolation is enforced by Postgres row-leve
   organization's senders, contacts or dropped receipts.
 - Review request suspensions. Report an invitation, offer, approval or handoff at a suspended
   location, or one that rests on an invitation made before its reinstatement; a suspension lifted by
-  anything but the operator's own step; suspending, lifting or deciding as anyone but the operator;
+  anything but the operator's own step; suspending, lifting or deciding as anyone but the operator,
+  other than the suspension a critical incident makes;
   reading one as anyone but the operator or an owner at a location it reaches, or appealing one as
   anyone but an owner of its organization; another account's details in a notice; an appeal's words
   in a log or `operator_actions`; and a customer's stop or privacy request refused because of one.
+- Review request incidents. Report an offer or handoff at a paused location; a way to open an
+  incident, and so stop other businesses' requests, without the operator role or a real fault; one
+  closed, or its suspension lifted, past a step it still needs; `review_incidents` read directly;
+  calling `watch_reviews()`, `contain_reviews()`, `review_incidents_alerted()` or `review_monitor()`
+  as anyone but the worker, `operator_review_monitor()` or `operator_review_incident()` getting an
+  answer for anyone but the operator, or `review_notices_at()` for anyone but the location's owner;
+  a customer or a business named in an alert, a digest or a log line; and a way past the limits on
+  new invitations.
 - Business verification. Report any non-operator decision, disclosure of review evidence
   beyond an owner's own confirmed display details, unauthorized merchant acceptance,
   stale approval after expiry, identity or ownership changes, a renewal that clears a

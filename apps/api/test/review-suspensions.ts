@@ -23,6 +23,8 @@ export interface ReviewSuspensionRow
   /** Those of them already verified as the same business. */
   branches: string[];
   business_keys: string[];
+  /** A breach of the terms made again after one was confirmed. */
+  final: boolean;
 }
 
 interface Rules {
@@ -31,6 +33,8 @@ interface Rules {
   end: (at: (locationId: string) => boolean) => void;
 }
 
+/** The reasons that are a breach of the terms. */
+const TERMS: string[] = ["consent", "manipulation", "abuse"];
 const THIRTY_DAYS = 30 * 86_400_000;
 const time = (at: string | null) => (at === null ? Number.POSITIVE_INFINITY : Date.parse(at));
 
@@ -82,6 +86,7 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
     existing: _existing,
     branches: _branches,
     business_keys: _keys,
+    final: _final,
     ...s
   }: ReviewSuspensionRow): ReviewSuspension => ({
     ...s,
@@ -149,6 +154,17 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
           appeals: [],
           existing: db.locations.map((l) => l.id),
           business_keys: keys,
+          final:
+            TERMS.includes(change.reason) &&
+            db.reviewSuspensions.some(
+              (s) =>
+                TERMS.includes(s.reason) &&
+                (s.lifted_at
+                  ? s.lift_reason !== "in_error"
+                  : s.appeals.some((appeal) => appeal.outcome === "rejected")) &&
+                (s.organization_id === organization_id ||
+                  s.business_keys.some((key) => keys.includes(key))),
+            ),
           branches: db.locations
             .filter((l) => {
               const review = db.businessReviews.get(l.id);
@@ -169,6 +185,12 @@ export function reviewSuspensions(db: MemoryDb, { now, end }: Rules) {
       const s = db.reviewSuspensions.find((kept) => kept.id === change.id);
       if (!s) return null;
       if (s.lifted_at !== null) return { suspension: view(s), refused: "lifted" };
+      if (change.step === "reinstate") {
+        if (db.reviewIncidents.some((i) => i.suspension_id === s.id && !i.closed_at))
+          return { suspension: view(s), refused: "incident" };
+        if (s.final && change.reason !== "in_error")
+          return { suspension: view(s), refused: "final" };
+      }
       const waiting = open(s);
       if (change.step === "reject" && !waiting)
         return { suspension: view(s), refused: "no_appeal" };

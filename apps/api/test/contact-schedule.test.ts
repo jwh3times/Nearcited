@@ -10,11 +10,14 @@ import { createMemoryDb, type MemoryDb, memoryStore, openPrivacyCase } from "./m
 
 let db: MemoryDb;
 const failStaleScans = vi.fn(async () => 0);
+let dropFails = false;
 vi.mock("../src/store/supabase", () => ({
   createAdminClient: () => null,
   createSupabaseStore: () => {
     const store = memoryStore(db, null);
     vi.spyOn(store, "failStaleScans").mockImplementation(failStaleScans);
+    if (dropFails)
+      vi.spyOn(store, "dropReviewAddresses").mockRejectedValue(new Error("deletion is down"));
     return store;
   },
 }));
@@ -28,12 +31,14 @@ const { default: worker } = await import("../src/index");
 const NOW = "2026-12-22T18:20:00.000Z";
 const env = {
   PROVIDER_MODE: "mock",
+  APP_URL: "https://app.example.com",
   SCAN_QUEUE: { send: async () => {}, sendBatch: async () => {} },
 } as unknown as Env;
 
 beforeEach(() => {
   db = createMemoryDb();
   db.now = NOW;
+  dropFails = false;
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -43,9 +48,12 @@ afterEach(() => {
 
 /** What the Worker does at `at`, woken by the sweep's own cron as wrangler.jsonc sets it. */
 const [daily, sweep = ""] = JSON.parse(config.match(/"crons": (\[[^\]]*\])/)?.[1] ?? "[]");
-const run = (at: string) => {
+const run = (at: string, cron = sweep, vars: Partial<Env> = {}) => {
   db.now = at;
-  return worker.scheduled?.({ cron: sweep, scheduledTime: Date.parse(at), noRetry: () => {} }, env);
+  return worker.scheduled?.(
+    { cron, scheduledTime: Date.parse(at), noRetry: () => {} },
+    { ...env, ...vars },
+  );
 };
 const location = "10000000-0000-4000-8000-000000000001";
 
@@ -128,4 +136,58 @@ it("says every quarter of an hour what privacy work is late or urgent, in counts
     await run("2026-12-22T19:15:00.000Z");
     expect(warned.mock.calls).toEqual([[`Privacy requests need attention: ${counts}`]]);
   }
+});
+
+it("looks for a failed safeguard every five minutes, straight after deleting, even when that fails", async () => {
+  const alerted = vi.spyOn(console, "error").mockImplementation(() => {});
+  const late = { address: "jane@example.test", location, delete_at: "2026-12-22T18:00:00.000Z" };
+  db.reviewAddresses.set("late", late);
+  await run(NOW);
+  expect(db.reviewIncidents).toEqual([]);
+
+  dropFails = true;
+  db.reviewAddresses.set("late", late);
+  await expect(run("2026-12-22T18:25:00.000Z")).rejects.toThrow("deletion is down");
+  expect(db.reviewIncidents).toMatchObject([{ kind: "overdue_deletion", scope: "service" }]);
+  expect(alerted.mock.calls.flat().join("\n")).toMatch(
+    /overdue_deletion.*paused for every business/,
+  );
+  expect(alerted.mock.calls.flat().join("\n")).not.toContain("example.test");
+});
+
+it("pauses review requests while bounces and spam reports cannot be taken in", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const handoff = { at: "2026-12-22T18:00:00.000Z" };
+  db.reviewLinks.push({ locationId: location, issued_at: NOW, handoff } as never);
+  const keys = {
+    RESEND_WEBHOOK_SECRET: "whsec_x",
+    REVIEW_STOP_KEY: "s".repeat(64),
+    CONNECTIONS_KEY: "x",
+  };
+  await run(NOW, sweep, keys);
+  expect(db.reviewIncidents).toEqual([]);
+  for (const missing of ["RESEND_WEBHOOK_SECRET", "REVIEW_STOP_KEY", "CONNECTIONS_KEY"]) {
+    db.reviewIncidents.length = 0;
+    await run(NOW, sweep, { ...keys, [missing]: undefined });
+    expect(db.reviewIncidents, missing).toMatchObject([{ kind: "complaints", scope: "service" }]);
+  }
+  // A key the database does not know records nothing either.
+  db.reviewIncidents.length = 0;
+  await run(NOW, sweep, { ...keys, REVIEW_STOP_KEY: "x".repeat(64) });
+  expect(db.reviewIncidents).toMatchObject([{ kind: "complaints" }]);
+});
+
+it("sends the operator one digest a day", async () => {
+  const digest = vi.spyOn(console, "warn").mockImplementation(() => {});
+  db.reviewAdvisories.push({
+    kind: "quarter",
+    organization: null,
+    location_id: null,
+    location: null,
+  });
+  const said = () => digest.mock.calls.flat().filter((line) => /Worth a look/.test(String(line)));
+  await run(NOW);
+  expect(said()).toEqual([]);
+  await run("2026-12-23T09:00:00.000Z", daily);
+  expect(said()).toHaveLength(1);
 });

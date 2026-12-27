@@ -7,7 +7,7 @@ import {
   type TrackedQuery,
   TrackedQuerySchema,
 } from "@nearcited/shared";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consumeAction } from "../src/actions";
 import { askingKeys } from "../src/actions/review-requests";
 import { createApp } from "../src/app";
@@ -2099,6 +2099,104 @@ describe("suspending review requests", () => {
           appeals: [],
         },
       ],
+    });
+  });
+
+  describe("an incident", () => {
+    const MONITOR = "/operator/review-monitor";
+    const INCIDENTS = "/operator/review-incidents";
+    const step = (change: object, user = erin) => call(user, "POST", INCIDENTS, change);
+    const did = async (change: object) => (await read(await step(change))).incident;
+    const refused = async (change: object) => (await read(await step(change), 409)).error.code;
+    const notices = async (user = alice) => read(await call(user, "GET", here("/review-notices")));
+    const offered = async (token: string) =>
+      "sample_offer" in ((await memoryStore(db, null).openReviewLink(token)) ?? {});
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("pauses one location until it is worked through, and cancels nothing", async () => {
+      const link = await waiting();
+      expect(await notices()).toEqual({ paused: false, ended: false, watch: [] });
+      const at = { step: "report", kind: "sensitive_intake", location_id: shop.location.id };
+      expect(await refused({ ...at, reference: crypto.randomUUID() })).toBe("no_reference");
+      const reference = db.actions[0]?.id;
+      const { id } = await did({ ...at, reference });
+      expect((await read(await step({ step: "look", id }))).references).toEqual([reference]);
+      expect(await notices()).toMatchObject({ paused: true });
+      expect(await offered(link)).toBe(false);
+      expect(db.actions).toMatchObject([{ status: "proposed" }]);
+      expect((await read(await call(erin, "GET", MONITOR))).businesses).toEqual({
+        active: 0,
+        paused: 1,
+        suspended: 0,
+      });
+
+      expect(await refused({ step: "close", id })).toBe("not_escalated");
+      expect(await refused({ step: "assess", id, notify: "required" })).toBe("no_counsel");
+      for (const next of ["owner", "counsel"]) await did({ step: next, id });
+      await did({ step: "assess", id, notify: "required" });
+      expect(await refused({ step: "close", id })).toBe("not_notified");
+      for (const next of ["notified", "fixed", "retested"]) await did({ step: next, id });
+      expect(await did({ step: "close", id })).toMatchObject({ closed_at: db.now });
+      expect(await notices()).toMatchObject({ paused: false });
+      expect(await offered(link)).toBe(true);
+    });
+
+    it("suspends every business for an email nobody handed over, and lifts nothing while it is open", async () => {
+      const link = await waiting();
+      const action = db.actions[0];
+      if (!action) throw new Error("Missing request");
+      await worker().recordReviewStop("s".repeat(64), {
+        delivery: { action_id: action.id, provider_id: crypto.randomUUID(), event: "delivered" },
+      });
+      expect(action).toMatchObject({ status: "lapsed", lapse_reason: "suspended" });
+      expect(await offered(link)).toBe(false);
+      const monitor = await read(await call(erin, "GET", MONITOR));
+      expect(monitor.incidents).toMatchObject([
+        { kind: "unauthorized", severity: "critical", scope: "service", references: 1 },
+      ]);
+      // Which request it was is shown to a recorded look alone.
+      expect(JSON.stringify(monitor)).not.toContain(action.id);
+      const { id, suspension_id } = monitor.incidents[0];
+      expect((await read(await step({ step: "look", id }))).references).toEqual([action.id]);
+      const lift = await work({ step: "reinstate", id: suspension_id, reason: "resolved" });
+      expect((await read(lift, 409)).error).toEqual({
+        code: "incident",
+        message: "Close the incident behind this suspension first.",
+      });
+    });
+
+    it("ends access after a repeated breach, and tells the owner", async () => {
+      const first = await suspend();
+      await read(await work({ step: "reinstate", id: first.id, reason: "corrected" }));
+      const second = await suspend();
+      expect(await notices()).toMatchObject({ ended: true });
+      expect((await read(await call(erin, "GET", MONITOR))).ended).toEqual([second.id]);
+      const lift = (reason: string) => work({ step: "reinstate", id: second.id, reason });
+      expect((await read(await lift("corrected"), 409)).error.code).toBe("final");
+      await read(await lift("in_error"));
+      expect(await notices()).toMatchObject({ ended: false });
+    });
+
+    it("is the operator's to read and work, and the notice the owner's", async () => {
+      for (const user of [alice, bob]) {
+        expect((await call(user, "GET", MONITOR)).status).toBe(404);
+        expect((await step({ step: "report", kind: "breach" }, user)).status).toBe(404);
+      }
+      expect(db.reviewIncidents).toEqual([]);
+      expect((await call(bob, "GET", here("/review-notices"))).status).toBe(404);
+      expect((await call(erin, "GET", here("/review-notices"))).status).toBe(404);
+      expect((await step({ step: "report", kind: "tired" })).status).toBe(422);
+      const nowhere = crypto.randomUUID();
+      expect((await step({ step: "fixed", id: nowhere })).status).toBe(404);
+      expect(
+        (await step({ step: "report", kind: "eligibility", location_id: nowhere })).status,
+      ).toBe(404);
     });
   });
 });
