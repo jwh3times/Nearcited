@@ -115,6 +115,23 @@ describe("an alert", () => {
 });
 
 describe("the daily digest", () => {
+  it("does not hold up the rest of the day's work when it fails", async () => {
+    db.reviewAdvisories.push({
+      kind: "quarter",
+      organization: null,
+      location_id: null,
+      location: null,
+    });
+    failing = true;
+    await expect(sendReviewDigest(watching())).resolves.toBeUndefined();
+    const store = memoryStore(db, null);
+    store.reviewDigest = async () => {
+      throw new Error("unreachable");
+    };
+    await expect(sendReviewDigest(watching({ store }))).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledTimes(2);
+  });
+
   it("says nothing on a quiet day", async () => {
     await sendReviewDigest(watching());
     expect(sent).toEqual([]);

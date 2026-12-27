@@ -7,7 +7,8 @@ APP_URL=http://localhost:5573
 # Optional. The commit this deployment was built from; shown in the operator's view.
 COMMIT=
 EMAIL_FROM=Nearcited <reports@example.com>
-# Optional. Where a reply to a scan report goes. Blank leaves replies to go to EMAIL_FROM.
+# Optional. Where a reply to a scan report goes, and where the operator is alerted about review
+# requests. Blank leaves replies to go to EMAIL_FROM and alerts only in the log.
 EMAIL_REPLY_TO=
 # Optional. Only used when PROVIDER_MODE is not mock: live scans check ChatGPT when this is set.
 OPENAI_API_KEY=
@@ -25,7 +26,8 @@ RESEND_API_KEY=
 # Legacy sender address. Leave blank. No deployment sends automated review requests.
 REVIEW_REQUESTS_FROM=
 # Optional. The signing secret (whsec_...) of the Resend webhook at /api/resend/webhook, sent the
-# bounced and complained events. Without it, no bounce or complaint stops a review request.
+# bounced and complained events. Without it, no bounce or complaint stops a review request, and
+# review requests are paused for every business once one is waiting.
 RESEND_WEBHOOK_SECRET=
 
 # Durable review stops require a matching digest in public.review_stop_config.

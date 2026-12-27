@@ -42,6 +42,8 @@ describe("what is left to do on an incident", () => {
     expect(stepsLeft(incident({ ...assessed, notify: "not_required", fixed_at: AT }))[0]).toBe(
       "retested",
     );
+    const recovered = { ...assessed, notify: "not_required", fixed_at: AT } as const;
+    expect(stepsLeft(incident({ ...recovered, retested_at: AT }))).toEqual(["close"]);
     expect(stepsLeft(incident({ closed_at: AT }))).toEqual([]);
   });
 

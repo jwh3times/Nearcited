@@ -383,6 +383,14 @@ async function sent(shop: Shop, count: number, response = "accepted"): Promise<R
   for (const request of requests) expect(await handoff(request, response)).not.toBeNull();
   return requests;
 }
+/** Moves the clock to `hours` after the requests above were handed over. */
+async function sinceSent(hours: number) {
+  const { at } = await one<{ at: string }>(
+    "select (public.review_clock()+make_interval(hours=>$1))::text as at",
+    [hours],
+  );
+  await setClock(at);
+}
 /** A handoff that asks nothing and lets everything through: every check in it is broken. */
 const breakChecks = () =>
   db.exec(`create or replace function public.try_sample_handoff(action uuid, simulation jsonb)
@@ -529,6 +537,24 @@ describe("a critical failure", () => {
       ).toEqual([{ kind, evidence: [request.action] }]);
       await db.exec("rollback to fresh");
     }
+  });
+
+  it("knows a repeat by the customer it went to, once the earlier request's choice is gone", async () => {
+    const [earlier] = await sent(joes, 1);
+    if (!earlier) throw new Error("No request");
+    await setClock("");
+    const repeated = await verified(joes, SAM);
+    await approve(joes);
+    await db.query("delete from public.review_mail_choices where receipt=$1", [earlier.receipt]);
+    await db.query(
+      `update public.review_consents set sample_match=(select sample_match
+         from public.review_consents where invitation=$1) where invitation=$2`,
+      [earlier.token, repeated.token],
+    );
+    await morning(repeated);
+    await breakChecks();
+    expect(await handoff(repeated, "accepted")).toBeNull();
+    expect(await rows("select kind from public.review_incidents")).toEqual([{ kind: "duplicate" }]);
   });
 
   it.each(Object.entries(STOPS))(
@@ -700,16 +726,32 @@ describe("a pause", () => {
     ]);
   });
 
+  it("follows them for a day after the last request went, with nothing waiting", async () => {
+    await sent(joes, 1);
+    await db.exec("savepoint fresh");
+    await sinceSent(23);
+    expect(kinds(await watch(null))).toEqual(["complaints"]);
+    await db.exec("rollback to fresh");
+    await sinceSent(25);
+    expect(await watch(null)).toEqual([]);
+  });
+
   it("follows a business that may no longer ask, and leaves its neighbours", async () => {
     const branch = { ...joes, location: await locationOf(joes.org, "branch") };
     await verified(joes);
     await db.query("alter table public.locations disable trigger user");
-    await db.query("update public.locations set primary_category='Dentist' where id=$1", [
-      joes.location,
-    ]);
-    expect(await watch()).toMatchObject([{ kind: "eligibility", scope: "location" }]);
-    expect((await paused(joes))?.paused).toBe(true);
-    expect((await paused(branch))?.paused).toBe(false);
+    await db.query("alter table public.business_reviews disable trigger user");
+    for (const change of [
+      "locations set primary_category='Dentist' where id=$1",
+      "business_reviews set status='denied' where location_id=$1",
+    ]) {
+      await db.exec("savepoint fresh");
+      await db.query(`update public.${change}`, [joes.location]);
+      expect(await watch(), change).toMatchObject([{ kind: "eligibility", scope: "location" }]);
+      expect((await paused(joes))?.paused).toBe(true);
+      expect((await paused(branch))?.paused).toBe(false);
+      await db.exec("rollback to fresh");
+    }
   });
 
   it("follows deliveries that mostly fail, and not one or two", async () => {
@@ -720,7 +762,12 @@ describe("a pause", () => {
     await approve(joes);
     await morning(third);
     await handoff(third, "failed");
+    await db.exec("savepoint fresh");
     expect(await watch()).toMatchObject([{ kind: "delivery_failures", scope: "organization" }]);
+    await db.exec("rollback to fresh");
+    // Trouble two days ago is not trouble now.
+    await sinceSent(49);
+    expect(await watch()).toEqual([]);
   });
 
   it("does not take a delivery confirmed late for a failure", async () => {
@@ -751,6 +798,7 @@ describe("a pause", () => {
   });
 
   it("comes before the provider's limits, and one bounce is not a rate", async () => {
+    const kims = await shopOf("Kim's group", "kims", other);
     await sent(joes, 3);
     const stop = (n: number, reason: string) =>
       reported({ stopped: { fingerprint: key(n), reason } });
@@ -758,6 +806,7 @@ describe("a pause", () => {
     expect(await watch()).toEqual([]);
     expect(await advisories()).toEqual(["rates"]);
     expect((await paused(joes))?.watch).toEqual(["rates"]);
+    expect((await paused(kims))?.watch).toEqual([]);
     await stop(2, "complaint");
     expect(kinds(await watch())).toEqual(["rates", "rates"]);
     expect((await monitor()).rates).toEqual({ sent: 3, bounces: 1, complaints: 1 });
@@ -790,6 +839,17 @@ describe("a pause", () => {
       values('rates','organization',now(),now()+interval '30 days',now())`);
     for (const n of [1, 2]) await reported({ stopped: { fingerprint: key(n), reason: "bounce" } });
     expect((await watch()).map((alert) => alert.scope).sort()).toEqual(["organization", "service"]);
+  });
+
+  it("forgets a bounce after thirty days", async () => {
+    await sent(joes, 3);
+    for (const n of [1, 2]) await reported({ stopped: { fingerprint: key(n), reason: "bounce" } });
+    await db.exec("savepoint fresh");
+    await sinceSent(29 * 24);
+    expect(kinds(await watch())).toEqual(["rates", "rates"]);
+    await db.exec("rollback to fresh");
+    await sinceSent(31 * 24);
+    expect(await watch()).toEqual([]);
   });
 
   it("is advice at half the provider's limit and a pause at three quarters", async () => {
@@ -898,6 +958,22 @@ describe("rehearsing an incident", () => {
       ["report", "owner", "counsel", "assess", "notified", "fixed", "retested", "close"].sort(),
     );
     expect(record.every((row) => row.actor_id === operator)).toBe(true);
+  });
+
+  it("will not close before what waits has ended", async () => {
+    const waiting = await verified(joes);
+    await breakStops();
+    await STOPS.everyone?.(waiting);
+    // The sweep suspends first, and ends what waits in a transaction of its own.
+    const [alert] = await worker<Alert[]>("public.watch_reviews($1)", [STOP_KEY]);
+    const id = alert?.id;
+    for (const step of ["owner", "counsel"]) await did({ step, id });
+    await did({ step: "assess", id, notify: "not_required" });
+    for (const step of ["fixed", "retested"]) await did({ step, id });
+    expect(await refusal({ step: "close", id })).toBe("not_contained");
+    await worker("public.contain_reviews()");
+    expect(await outcomeOf(waiting)).toEqual(SUSPENDED);
+    await did({ step: "close", id });
   });
 
   it("undoes the fix and the decision about notice when there is more of it", async () => {
@@ -1196,7 +1272,7 @@ describe("enforcement", () => {
     expect(await paused(joes)).toMatchObject({ ended: false });
   });
 
-  it("takes an appeal turned down as confirmation, and an unanswered suspension as none", async () => {
+  it("takes an appeal turned down as confirmation, and an open one as none", async () => {
     const branch = { ...joes, location: await locationOf(joes.org, "branch") };
     const first = await take(atLocation(joes, "consent"));
     await db.exec("savepoint fresh");
@@ -1207,6 +1283,10 @@ describe("enforcement", () => {
       first.id,
       "We asked everybody who came in on Monday.",
     ]);
+    await db.exec("savepoint appealed");
+    await take(atLocation(branch, "abuse"));
+    expect((await monitor()).ended).toEqual([]);
+    await db.exec("rollback to appealed");
     await take({ step: "reject", id: first.id, reason: "unsupported" });
     const second = await take(atLocation(branch, "abuse"));
     expect((await monitor()).ended).toEqual([second.id]);

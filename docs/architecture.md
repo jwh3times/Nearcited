@@ -57,7 +57,9 @@ Everything below is the main one.
   It also calls `advancePriceChanges`, which queues the reminders a week before an
   announced price change and, from its day on, a move for each subscription not yet moved. It also
   calls `advanceLimitChanges`, which queues the reminders a week before an announced reduction in a
-  plan's limits and, on its day, makes the reduction through `apply_limit_change()`. It also forgets
+  plan's limits and, on its day, makes the reduction through `apply_limit_change()`. It also emails
+  the operator what is open or deserves a look about review requests (`sendReviewDigest`; see
+  "Tenancy"), and nothing on a day with neither. It also forgets
   the closings finished thirty days ago or more (`dropFinishedClosings`).
 - **`queue`**: the consumer. For each scan ID it runs the scan and, for scheduled scans, emails
   the organization's owners a report, which opens with any alert they have not been told of (see
@@ -2252,7 +2254,8 @@ A decision about what the product may change on a business's site is in
   it is not sent, and `finish_action()` ends it out of date and gives the month back. The Actions
   tab says "Not sent: review requests stopped for this location on <day>, turned off or no longer
   on the plan."
-- **A review request lapses when the operator suspends its location.** `lapse_suspended_reviews()`
+- **A review request lapses when its location is suspended**, by the operator or by a critical
+  incident. A pause lapses nothing. `lapse_suspended_reviews()`
   ends every one still proposed or approved, with `lapse_reason` `suspended`, and gives back what it
   took from the month. One being carried out may be out already, so it is left to `finish_action()`,
   and `claim_action()` ends it before another try. `retry_action()` refuses one while its location is
@@ -2769,8 +2772,9 @@ the operator, `listOrganizations` asks `my_organizations()`, which goes by membe
 The operator's view is `/operator` in the web app, served by `GET /api/operator/overview` and
 `GET /api/operator/organizations/:organizationId`, plus `GET /api/operator/accounts`,
 `GET /api/operator/spend`, `GET /api/operator/plans`, `GET /api/operator/audits`,
-`GET /api/operator/privacy-requests` and `GET /api/operator/review-suspensions`, all 401 without a
-sign-in and 404 to other signed-in users. It reads through the request's store, never the secret key.
+`GET /api/operator/privacy-requests`, `GET /api/operator/review-suspensions` and
+`GET /api/operator/review-monitor`, all 401 without a sign-in and 404 to other signed-in users. It reads through the request's store, never the secret
+key.
 A list it reads across every organization (the week's scans, say, or every location) is read a page
 at a time, because the database's API answers with at most 1,000 rows and says nothing about the
 rest (see "Limits to design around"). `buildOperatorOverview` in `packages/shared/src/operator.ts`
@@ -2880,7 +2884,7 @@ code was asked for, by receipt, with the moment it is deleted at the latest (`de
 | The customer cancels or stops, or the request is declined or expires | Deleted by a trigger |
 | Review requests are turned off, leave the plan or the location is paused by it, or the account starts closing | Every one of the location's is deleted and its waiting requests lapse as `turned_off` |
 | The business review stops standing: denied, held, replaced, or its details, time zone, reply address, listing or owners changed | Every one asked for under that review is deleted and its waiting requests lapse as `out_of_date` (`end_retired_reviews`) |
-| The operator suspends review requests there | Every one of the location's is deleted and its waiting requests lapse as `suspended` (`end_suspended_reviews`) |
+| Review requests are suspended there, by the operator or by a critical incident | Every one of the location's is deleted and its waiting requests lapse as `suspended` (`end_suspended_reviews`) |
 
 A merchant agreement that reaches its yearly deadline ends no request by itself. The handoff refuses
 it, and its address goes with the request the same morning.
@@ -3010,7 +3014,10 @@ receipts, retries and the handoff shut. A request already handed over still take
 and the privacy center, opt-outs and links to the review form work as before. An owner reads why on
 the location's page (`review_suspensions_at()`) and appeals there (`appeal_review_suspension()`,
 `review_appeals`), with an answer due in five business days. The page shows a reinstatement for
-thirty days. After one, only an invitation made later can offer the email.
+thirty days. After one, only an invitation made later can offer the email. A suspension for consent,
+manipulation or abuse, made after an earlier one was confirmed, ends the business's access
+(`review_suspensions.final`): only `in_error` lifts it. No suspension is lifted while the incident
+that made it is open.
 
 A failed safeguard stops requests without waiting for the operator
 ([ADR 0043](adr/0043-a-failed-safeguard-stops-review-requests-by-itself.md)). Each failure is an
@@ -3026,8 +3033,9 @@ logs each new incident and emails the operator at `EMAIL_REPLY_TO`, and tries ag
 email fails (`apps/api/src/review-monitor.ts`).
 
 The operator page shows the last 30 days' counts, what is wrong and what deserves a look
-(`operator_review_monitor()`), worked out from the records themselves. The same advice goes out in
-one email a day. An incident is worked through with `operator_review_incident()`, which records each
+(`operator_review_monitor()`), worked out from the records themselves. Open incidents and the same
+advice go out in one email a day, which names no business. Once a quarter the advice asks for a
+compliance review, and recording it adds a `review_quarter` row to `operator_actions`. An incident is worked through with `operator_review_incident()`, which records each
 step and won't close one whose fault it can still find. Owners see a pause, ended access and advice
 about volume and rates on their location's page (`review_notices_at()`). `issue_review_link()`
 refuses more than 60 new invitations an hour or 200 a day at one location.
@@ -3322,7 +3330,7 @@ separately before publication.
 | Verified sample consent, invitation and mailbox fingerprint, declarations, wording version and outcome | Worker lookup for one invitation and supplied mailbox. The simulated privacy center shows a verified mailbox its own date and outcome, and the record itself once an access request is answered. The operator sees a count and the state declared. No direct table access or account export | Survives account closure. Proposed three years from verification, extended by an active legal hold | Try a different mailbox, check member and operator isolation, then run cleanup before and after releasing a hold |
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
-| Suspension of review requests: scope, reason, dates, who decided and the business fingerprints it follows, with each owner's appeal in their own words | Operator, without the fingerprints. Owners of the organization in the app and the account export, without who decided. An owner of the same business elsewhere learns only that it is restricted. No direct table access | Deleted with the organization. One of the whole service has no scheduled expiry | Suspend, appeal and lift one with a generated account, read it from a second account of the same business, then close the first |
+| Suspension of review requests: scope, reason, dates, whether it ended access, who decided and the business fingerprints it follows, with each owner's appeal in their own words | Operator, without the fingerprints. Owners of the organization in the app and the account export, without who decided. An owner of the same business elsewhere learns only that it is restricted. No direct table access | Deleted with the organization. One of the whole service has no scheduled expiry | Suspend, appeal and lift one with a generated account, read it from a second account of the same business, then close the first |
 | Review request incident: what failed, where, the dates of each step and random references to the requests or privacy requests involved | Operator. The references only through a recorded look. An owner learns only that requests are paused. No direct table access | No scheduled expiry. Outlives its organization and location, without their names | Report one with a generated account, close the account, then read the incident |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
@@ -3346,7 +3354,7 @@ vendors' published ones, read on 2026-12-22. The owner confirms the project's ow
 | --- | --- | --- |
 | Supabase database backups | Any row there when the backup was taken, a customer's address included | Daily backups are kept 7 days on Pro, 14 on Team and up to 30 on Enterprise. Point-in-time recovery reaches back as far as was bought ([Supabase](https://supabase.com/docs/guides/platform/backups)) |
 | Resend | The address and text of an email it sent. No review request is sent today | Its [webhook guide](https://resend.com/docs/dashboard/webhooks/how-to-store-webhooks-data) says 30 days, and its [metrics reference](https://resend.com/docs/api-reference/emails/get-metrics) says it depends on the plan. Settle it with Resend before live delivery |
-| Cloudflare Workers Logs | Counts, action IDs and the reference of a privacy request with a suspected breach. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
+| Cloudflare Workers Logs | Counts, action IDs, the reference of a privacy request with a suspected breach, and the reference, kind and reach of a review request incident. The worker logs no customer address | 7 days on Workers Paid, 3 on Free ([Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)) |
 | Cloudflare Queues, the dead-letter queue included | IDs and keyed fingerprints | 4 days unless configured otherwise ([Cloudflare](https://developers.cloudflare.com/queues/configuration/dead-letter-queues/)) |
 
 A restored backup brings deleted addresses and withdrawn consent back, so nothing runs against it

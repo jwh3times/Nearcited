@@ -105,7 +105,8 @@ these bind as its own do: read this file before changing anything in this area.
   suspends the whole service. Never gate a stop, a delivery report, a privacy request or the way to
   the review form on it. Suspend, reinstate and turn an appeal down only through
   `operator_review_suspension()`, from fixed reasons. The one exception is a critical incident, which
-  suspends every business through `open_review_incident()`. An owner's appeal is their own words: refuse an
+  suspends every business through `open_review_incident()`. Lift none while the incident that made it
+  is open, and one that ended access (`final`) only as `in_error`. An owner's appeal is their own words: refuse an
   email address in it, and put it in no log, error or `operator_actions` row. Tell an owner nothing
   about a suspension made against another account but that the business is restricted. A new reason is
   a new value in the schema, the table's check and the page's wording together.
@@ -121,7 +122,8 @@ these bind as its own do: read this file before changing anything in this area.
   by their ID, then the incidents' lock, then the suspension of the whole service. What will end
   requests everywhere calls `lock_review_organizations()` first. It closes only through
   `operator_review_incident()`, which looks for the fault again. Advice stops nothing. A new kind is
-  a new value in the schema, the table's check and the page's wording together.
+  a new value in the schema, the table's check, the page's wording and the alert's together, and a
+  critical one is in both `CRITICAL_INCIDENTS` and `critical_incident()`.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address
