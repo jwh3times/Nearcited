@@ -8,6 +8,7 @@ import { type FormEvent, useState } from "react";
 import { api } from "../lib/api";
 import { formatDate } from "../lib/format";
 import { useIsOwner } from "../lib/owner";
+import { noticesOf } from "../lib/review-monitor";
 import { reviewRequestsKey } from "../lib/review-requests";
 import { explained, TURNED_DOWN } from "../lib/suspensions";
 import { ErrorNote } from "./ErrorNote";
@@ -29,9 +30,26 @@ export function useSuspensions(id: string, organizationId: string) {
 /** Why an owner's review requests stopped, what puts it right, and where an appeal stands. */
 export function SuspensionNotice({ id, organizationId }: { id: string; organizationId: string }) {
   const { data } = useSuspensions(id, organizationId);
-  return data?.suspensions.map((suspension) => (
-    <Suspension key={suspension.id ?? "business"} location={id} suspension={suspension} />
-  ));
+  const notices = useQuery({
+    queryKey: [...reviewRequestsKey(id), "notices"],
+    queryFn: () => api.reviewNoticesAt(id),
+    enabled: useIsOwner(organizationId),
+    refetchInterval: 60_000,
+  });
+  return (
+    <>
+      {notices.data &&
+        noticesOf(notices.data).map(({ title, body }) => (
+          <section key={title} className="card set-card" aria-label="Review request notice">
+            <h2 className="set-title">{title}</h2>
+            <p>{body}</p>
+          </section>
+        ))}
+      {data?.suspensions.map((suspension) => (
+        <Suspension key={suspension.id ?? "business"} location={id} suspension={suspension} />
+      ))}
+    </>
+  );
 }
 
 function Suspension({

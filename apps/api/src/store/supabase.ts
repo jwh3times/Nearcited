@@ -57,10 +57,15 @@ import {
   type ReceiptDrop,
   ReceiptSenderSchema,
   RecommendationSchema,
+  ReviewAlertSchema,
   ReviewAppealedSchema,
   ReviewCapacitySchema,
   ReviewChoiceSchema,
   ReviewConsentSchema,
+  ReviewIncidentSteppedSchema,
+  ReviewIncidentStepSchema,
+  ReviewMonitorSchema,
+  ReviewNoticesSchema,
   ReviewPlaceSchema,
   ReviewStopSchema,
   ReviewSuspensionSteppedSchema,
@@ -1627,6 +1632,40 @@ export function createSupabaseStore(
       const { data, error } = await db.rpc("appeal_review_suspension", { suspension, statement });
       if (error) fail("Appeal a suspension", error);
       return ReviewAppealedSchema.shape.outcome.nullable().parse(data);
+    },
+    async watchReviews(reports) {
+      const { data, error } = await db.rpc("watch_reviews", { reports });
+      if (error) fail("Watch review requests", error);
+      // On its own, so nothing holds an incident while organizations are locked.
+      const contained = await db.rpc("contain_reviews");
+      if (contained.error) fail("End suspended review requests", contained.error);
+      return ReviewAlertSchema.array().parse(data);
+    },
+    async reviewAlertsTold(ids) {
+      const { error } = await db.rpc("review_incidents_alerted", { ids });
+      if (error) fail("Record that the operator was told", error);
+    },
+    async reviewMonitor() {
+      const { data, error } = await db.rpc("operator_review_monitor");
+      if (error) fail("Read how review requests are doing", error);
+      return ReviewMonitorSchema.nullable().parse(data);
+    },
+    async reviewDigest() {
+      const { data, error } = await db.rpc("review_monitor");
+      if (error) fail("Read how review requests are doing", error);
+      return ReviewMonitorSchema.parse(data);
+    },
+    async reviewIncidentStep(change) {
+      const { data, error } = await db.rpc("operator_review_incident", {
+        change: ReviewIncidentStepSchema.parse(change),
+      });
+      if (error) fail("Work a review request incident", error);
+      return ReviewIncidentSteppedSchema.nullable().parse(data);
+    },
+    async reviewNoticesAt(loc) {
+      const { data, error } = await db.rpc("review_notices_at", { loc });
+      if (error) fail("Read a location's review request notices", error);
+      return ReviewNoticesSchema.nullable().parse(data);
     },
     async privacyAttention() {
       const { data, error } = await db.rpc("privacy_attention");

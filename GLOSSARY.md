@@ -175,6 +175,12 @@ system works; this file only settles vocabulary.
   **review invitations** and send automated **review requests**, at one location, one
   organization or everywhere. Customers can still cancel, opt out and exercise their privacy
   choices.
+- **Review request incident**: a recorded failure of a safeguard around **review requests**, with the
+  steps taken to contain, escalate, assess, fix and retest it. A critical one makes a **review
+  request suspension** of every business. A lesser one makes a **review request pause**.
+- **Review request pause**: a stop on offering and sending automated **review requests** while a
+  **review request incident** is open. Unlike a **review request suspension** it cancels nothing
+  and has no appeal, and it ends when the incident is closed.
 - **Suspension appeal**: an owner's answer to a **review request suspension**, with evidence of
   what was corrected. It lifts nothing by itself.
 - **Reinstatement**: the operator's dated decision to lift a **review request suspension**. Only a

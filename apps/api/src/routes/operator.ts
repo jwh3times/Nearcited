@@ -24,6 +24,8 @@ import {
   type PrivacyStepped,
   PrivacyStepSchema,
   planImpact,
+  type ReviewIncidentStepped,
+  ReviewIncidentStepSchema,
   ReviewSuspensionSchema,
   type ReviewSuspensionStepped,
   ReviewSuspensionStepSchema,
@@ -112,6 +114,22 @@ const SUSPENSION_REFUSED: Record<NonNullable<ReviewSuspensionStepped["refused"]>
   suspended: "Review requests are already suspended there.",
   lifted: "This suspension was already lifted.",
   no_appeal: "No appeal is waiting for an answer.",
+  incident: "Close the incident behind this suspension first.",
+  final: "This ended the business’s access after a repeated breach. Only an error lifts it.",
+};
+/** Why a step on an incident changed nothing. */
+const INCIDENT_REFUSED: Record<NonNullable<ReviewIncidentStepped["refused"]>, string> = {
+  closed: "This incident is already closed.",
+  reviewed: "There is no quarter to review.",
+  no_counsel: "Tell counsel first, then record what you decided together.",
+  nobody_to_notify: "The assessment says nobody has to be told.",
+  not_contained: "Requests are still being stopped. Try again in five minutes.",
+  not_escalated: "Record that the owner and counsel were told first.",
+  not_assessed: "Record whether anyone has to be told first.",
+  not_notified: "Record that the people affected were told first.",
+  not_fixed: "Record the fix first.",
+  not_retested: "Record a passing retest of the fix first.",
+  still_wrong: "The problem is still there. Fix it, then retest.",
 };
 
 operatorRoutes.get("/operator/review-suspensions", async (c) => {
@@ -130,6 +148,24 @@ operatorRoutes.post("/operator/review-suspensions", async (c) => {
   if (!result)
     throw notFound(change.step === "suspend" ? "Location or organization" : "Suspension");
   if (result.refused) throw new ApiError(409, result.refused, SUSPENSION_REFUSED[result.refused]);
+  return c.json(result);
+});
+
+/** Review requests in counts, with what is wrong and what deserves a look. */
+operatorRoutes.get("/operator/review-monitor", async (c) => {
+  const monitor = await c.get("store").reviewMonitor();
+  if (!monitor) throw new ApiError(404, "not_found", "Not found");
+  return c.json(monitor);
+});
+
+/** Reports an incident, or takes one step on it. The database records who did. */
+operatorRoutes.post("/operator/review-incidents", async (c) => {
+  const change = await parseJson(c, ReviewIncidentStepSchema);
+  const result = await c.get("store").reviewIncidentStep(change);
+  if (!result) throw notFound(change.step === "report" ? "Location" : "Incident");
+  if (result.refused) throw new ApiError(409, result.refused, INCIDENT_REFUSED[result.refused]);
+  if (change.step === "report")
+    console.error(`The operator reported a review request incident: ${change.kind}`);
   return c.json(result);
 });
 

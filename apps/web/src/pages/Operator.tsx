@@ -14,6 +14,7 @@ import { Labelled } from "../components/Labelled";
 import { NewAudit } from "../components/NewAudit";
 import { OperatorPlans } from "../components/OperatorPlans";
 import { PrivacyRequests } from "../components/PrivacyRequests";
+import { ReviewMonitor } from "../components/ReviewMonitor";
 import { ReviewSuspensions } from "../components/ReviewSuspensions";
 import { Spend } from "../components/Spend";
 import { api } from "../lib/api";
@@ -51,8 +52,8 @@ const SCAN_TONES = {
 
 /**
  * The operator's first screen: what is wrong now, how much is going on, and every organization.
- * Nothing here changes a customer's account but a privacy request, worked one recorded step at a
- * time. The one thing made here is an audit, which belongs to no customer.
+ * Nothing here changes a customer's account but a privacy request, a suspension or an incident of
+ * review requests, each worked one recorded step at a time. The one thing made here is an audit, which belongs to no customer.
  */
 export function Operator() {
   const overview = useQuery({
@@ -97,6 +98,8 @@ export function Operator() {
           </section>
 
           <PrivacyRequests />
+
+          <ReviewMonitor />
 
           <ReviewSuspensions />
 

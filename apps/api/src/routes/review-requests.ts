@@ -56,6 +56,14 @@ reviewRequestRoutes.get("/locations/:locationId/review-suspensions", async (c) =
   return c.json({ suspensions });
 });
 
+/** Whether requests are paused or ended here, and what the owner should look at. */
+reviewRequestRoutes.get("/locations/:locationId/review-notices", async (c) => {
+  const id = uuidParam(c, "locationId", "Location");
+  const notices = await c.get("store").reviewNoticesAt(id);
+  if (!notices) throw notFound("Location");
+  return c.json(notices);
+});
+
 /** An owner's appeal. What it says goes to the operator alone, and into no log. */
 reviewRequestRoutes.post("/review-suspensions/:suspensionId/appeals", async (c) => {
   const id = uuidParam(c, "suspensionId", "Suspension");

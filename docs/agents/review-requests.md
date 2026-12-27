@@ -108,6 +108,17 @@ these bind as its own do: read this file before changing anything in this area.
   email address in it, and put it in no log, error or `operator_actions` row. Tell an owner nothing
   about a suspension made against another account but that the business is restricted. A new reason is
   a new value in the schema, the table's check and the page's wording together.
+- **A failed safeguard stops requests by itself**
+  (`docs/adr/0043-a-failed-safeguard-stops-review-requests-by-itself.md`). The database finds the
+  fault and stops requests; the Worker only tells, in `apps/api/src/review-monitor.ts`. Never make a
+  stop wait for an email. Anything new that offers or hands over a request asks `review_paused()`
+  as well as `review_suspended()`, and a new check at the handoff goes in `review_handoff_fault()`
+  too, worded apart from the first one so the same mistake can't pass both. A critical kind always
+  covers every business. A pause cancels nothing. An incident keeps references to requests, shown
+  only to the recorded `look`, and never a name, an address or what was found. Its alert, digest,
+  log line and `operator_actions` row name no business. It closes only through
+  `operator_review_incident()`, which looks for the fault again. Advice stops nothing. A new kind is
+  a new value in the schema, the table's check and the page's wording together.
 - **A found answer is counted by the worker, once a request, and nothing rests on it.** A review
   request's link to the review form is the product's, `/r/<token>`, signed under a key of its own,
   carrying the request's action, the form and the business's name, and never the address

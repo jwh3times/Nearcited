@@ -72,10 +72,12 @@ import {
 } from "./providers";
 import { createMockProviders } from "./providers/mock";
 import { receiveEmail } from "./receipts";
+import { sendReviewDigest, type Watching, watchReviewRequests } from "./review-monitor";
 import { runScan } from "./scans/runner";
 import { enqueueDueScans, failStaleAudits, failStaleScans } from "./scans/schedule";
 import { fetchCitedPages, fetchSite } from "./site/fetch";
 import { createAdminClient, createSupabaseStore } from "./store/supabase";
+import type { Store } from "./store/types";
 import { activeTuning } from "./tuning";
 
 const app = createApp({
@@ -100,6 +102,15 @@ const hostingOf = (env: Env): Hosting => ({
   sampleData: usesSampleData(env),
 });
 
+/** Who the operator's own news about review requests goes to, and how. */
+const watching = (env: Env, store: Store): Watching => ({
+  store,
+  to: env.EMAIL_REPLY_TO?.trim() || null,
+  send: env.RESEND_API_KEY ? (to, email) => sendEmail(env, to, email) : undefined,
+  appUrl: env.APP_URL,
+  reports: Boolean(env.RESEND_WEBHOOK_SECRET && env.REVIEW_STOP_KEY && env.CONNECTIONS_KEY),
+});
+
 /** The schedule that only sweeps. Any other trigger, including a manual test, also queues scans. */
 const SWEEP_ONLY_CRON = "*/5 * * * *";
 /** How often that schedule does more than delete addresses. */
@@ -112,7 +123,8 @@ export default {
 
   /**
    * Cron. Every five minutes it deletes the addresses typed for a review request that are past
-   * their deadline, which a customer was promised within fifteen. Every quarter of an hour it also
+   * their deadline, which a customer was promised within fifteen, and looks for a safeguard of
+   * review requests that failed, stopping them and telling the operator (ADR 0043). Every quarter of an hour it also
    * deletes the customer contacts no longer needed, says in the log how many privacy requests are
    * late or a suspected breach, clears abandoned scans and unfinished audits,
    * and asks again for any connection's removal or first sync that has not been finished, any
@@ -129,8 +141,13 @@ export default {
   async scheduled(controller, env) {
     const store = createSupabaseStore(createAdminClient(env));
     // First, so nothing that fails below holds back a deletion a customer was promised.
-    const typed = await store.dropReviewAddresses();
-    if (typed > 0) console.log(`Deleted ${typed} addresses typed for a review request`);
+    try {
+      const typed = await store.dropReviewAddresses();
+      if (typed > 0) console.log(`Deleted ${typed} addresses typed for a review request`);
+    } finally {
+      // Straight after, whether or not it worked: what it left behind is one thing looked for.
+      await watchReviewRequests(watching(env, store));
+    }
     const minute = new Date(controller.scheduledTime).getUTCMinutes();
     if (controller.cron === SWEEP_ONLY_CRON && minute % SWEEP_MINUTES !== 0) return;
     const spent = await store.dropSpentContacts();
@@ -216,6 +233,8 @@ export default {
     if (reminded > 0) console.log(`Reminded the owners of ${reminded} broken connections`);
     const told = await tellBrokenConnections(telling);
     if (told > 0) console.log(`Told the owners of ${told} broken connections, late`);
+
+    await sendReviewDigest(watching(env, store));
 
     const forgotten = await dropFinishedClosings(store);
     if (forgotten > 0) console.log(`Forgot ${forgotten} accounts closed thirty days ago`);

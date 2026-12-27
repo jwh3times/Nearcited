@@ -54,7 +54,10 @@ export interface Env {
   /** Optional. The commit this deployment was built from, set at deploy for the operator's view. */
   COMMIT?: string;
   EMAIL_FROM: string;
-  /** Optional. Where a reply to a scan report goes. Without it, replies go to `EMAIL_FROM`. */
+  /**
+   * Optional. Where a reply to a scan report goes, and where the operator is alerted about review
+   * requests. Without it, replies go to `EMAIL_FROM` and an alert is only logged.
+   */
   EMAIL_REPLY_TO?: string;
   /** Optional secret. With it, live scans check ChatGPT; without it that surface is skipped. */
   OPENAI_API_KEY?: string;

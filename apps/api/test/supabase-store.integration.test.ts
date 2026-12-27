@@ -2950,6 +2950,42 @@ describe.skipIf(!url)("Supabase store against PostgREST", () => {
         return { token, change, reserve };
       }),
     );
+    const invited = asked[5]?.token ?? "";
+    // Nothing typed in an earlier test is left past its time, as in the sweep.
+    await worker.dropReviewAddresses();
+    // An incident pauses the location until its steps are taken (ADR 0043).
+    expect(await visitor.openReviewLink(invited)).toHaveProperty("sample_offer");
+    const report = { step: "report" as const, kind: "eligibility" as const, location_id: loc.id };
+    // Two reports at once open one incident.
+    const reports = await Promise.all([1, 2].map(() => operator.reviewIncidentStep(report)));
+    const incident = reports[0]?.incident?.id ?? "";
+    expect(reports[1]?.incident?.id).toBe(incident);
+    expect(await visitor.openReviewLink(invited)).not.toHaveProperty("sample_offer");
+    expect(await owner.reviewNoticesAt(loc.id)).toEqual({ paused: true, ended: false, watch: [] });
+    expect((await worker.watchReviews(true)).map((alert) => alert.id)).toContain(incident);
+    await worker.reviewAlertsTold([incident]);
+    expect((await worker.watchReviews(true)).map((alert) => alert.id)).not.toContain(incident);
+    for (const outsider of [visitor, owner, operator]) {
+      await expect(outsider.watchReviews(true)).rejects.toThrow();
+      await expect(outsider.reviewAlertsTold([incident])).rejects.toThrow();
+      await expect(outsider.reviewDigest()).rejects.toThrow();
+    }
+    for (const outsider of [visitor, worker, owner]) {
+      expect(await outsider.reviewMonitor().catch(() => null)).toBeNull();
+      expect(await outsider.reviewIncidentStep(report).catch(() => null)).toBeNull();
+    }
+    for (const outsider of [visitor, worker, operator])
+      expect(await outsider.reviewNoticesAt(loc.id).catch(() => null)).toBeNull();
+    for (const step of ["fixed", "retested", "close"] as const)
+      expect(await operator.reviewIncidentStep({ step, id: incident })).toMatchObject({
+        refused: null,
+      });
+    expect((await operator.reviewMonitor())?.incidents).toContainEqual(
+      expect.objectContaining({ id: incident, closed_at: expect.any(String) }),
+    );
+    expect((await worker.reviewDigest()).requests.invitations).toBeGreaterThan(0);
+    expect(await visitor.openReviewLink(invited)).toHaveProperty("sample_offer");
+
     for (const { token, change } of asked.slice(0, 3))
       expect(await worker.sampleReviewPlace(token, change)).toBe(true);
     const suspend = {

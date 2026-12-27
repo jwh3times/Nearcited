@@ -1150,6 +1150,20 @@ a.gtable-row:hover {
   gap: 0.875rem;
 }
 
+/* What an owner has to know now, as wide as the head above it. */
+.loc-notices {
+  max-width: max(72.5rem, 60vw);
+  margin: 0 auto;
+  padding: 1.375rem var(--gutter) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.loc-notices:empty {
+  display: none;
+}
+
 .loc-crumbs {
   font-size: 0.875rem;
   color: var(--muted);
@@ -4286,6 +4300,11 @@ details.act-replaced > summary {
   align-items: flex-start;
   gap: 1rem;
   padding: 0.5rem 0 1rem;
+}
+
+.op-watch {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
 }
 
 /* A choice with its button beside it, level with the field. */

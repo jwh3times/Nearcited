@@ -71,7 +71,11 @@ import {
   ReviewAppealedSchema,
   ReviewApprovalResultSchema,
   ReviewCapacitySchema,
+  type ReviewIncidentStep,
+  ReviewIncidentSteppedSchema,
   ReviewLinkSchema,
+  ReviewMonitorSchema,
+  ReviewNoticesSchema,
   ReviewRequestSettingsSchema,
   type ReviewRequestsInput,
   type ReviewSuspensionStep,
@@ -363,6 +367,13 @@ export const api = {
     json(OwnReviewSuspensionsSchema, "GET", `/locations/${id}/review-suspensions`),
   appealSuspension: (id: string, statement: string) =>
     json(ReviewAppealedSchema, "POST", `/review-suspensions/${id}/appeals`, { statement }),
+  /** Whether review requests are paused or ended at a location. Owners only. */
+  reviewNoticesAt: (id: string) =>
+    json(ReviewNoticesSchema, "GET", `/locations/${id}/review-notices`),
+  /** How review requests are doing. Operator only, as is each step on an incident. */
+  reviewMonitor: () => json(ReviewMonitorSchema, "GET", "/operator/review-monitor"),
+  workReviewIncident: (change: ReviewIncidentStep) =>
+    json(ReviewIncidentSteppedSchema, "POST", "/operator/review-incidents", change),
   /** Every suspension of review requests. Operator only, as is each step on one. */
   reviewSuspensions: () => json(ReviewSuspensionsSchema, "GET", "/operator/review-suspensions"),
   /** Those in force that reach a location, wherever they were made. */

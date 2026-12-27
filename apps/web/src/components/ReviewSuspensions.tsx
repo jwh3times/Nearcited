@@ -14,6 +14,7 @@ import { formatDate } from "../lib/format";
 import { LIFTS, REASONS, TURNED_DOWN } from "../lib/suspensions";
 import { Asking } from "./Dialog";
 import { ErrorNote } from "./ErrorNote";
+import { ReportIncident, useReviewMonitor } from "./ReviewMonitor";
 
 const SUSPENSIONS = ["operator-review-suspensions"];
 const useAll = () =>
@@ -29,7 +30,12 @@ function useStep(): {
   const [asking, setAsking] = useState<{ ask: Ask; change: ReviewSuspensionStep } | null>(null);
   const step = useMutation({
     mutationFn: api.workReviewSuspension,
-    onSettled: () => client.invalidateQueries({ queryKey: SUSPENSIONS }),
+    onSettled: () =>
+      Promise.all(
+        [SUSPENSIONS, ["operator-review-monitor"]].map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
   return {
     busy: step.isPending,
@@ -110,11 +116,13 @@ const placeOf = (item: ReviewSuspension) =>
 function Suspension({ item }: { item: ReviewSuspension }) {
   const { busy, ask, dialog } = useStep();
   const open = item.appeals.find((appeal) => !appeal.decided_at);
+  const final = useReviewMonitor().data?.ended.includes(item.id);
   return (
     <details className="op-request">
       <summary>
         <span className="op-who">{placeOf(item)}</span>
         <span>{REASONS[item.reason]}</span>
+        {final && <span className="tag danger">Access ended</span>}
         {open && <span className="tag">Appeal</span>}
         {open?.overdue && <span className="tag danger">Late</span>}
         <span className="small muted">
@@ -154,7 +162,7 @@ function Suspension({ item }: { item: ReviewSuspension }) {
           <>
             <Choice
               label="Lift it because"
-              options={LIFT_REASONS}
+              options={final ? (["in_error"] as const) : LIFT_REASONS}
               words={LIFTS}
               action="Lift the suspension"
               busy={busy}
@@ -306,6 +314,7 @@ export function SuspendReviews({ location }: { location: Location }) {
         }
       />
       {dialog}
+      <ReportIncident location={location} />
     </section>
   );
 }

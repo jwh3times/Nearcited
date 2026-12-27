@@ -21,7 +21,8 @@ Everything below is the main one.
 - **`scheduled`**: two Cron Triggers. Every run, five minutes apart, begins by deleting the addresses
   typed for a review request that are past their deadline, or whose business review no longer
   stands (`drop_review_addresses()`), in a
-  transaction of its own, so nothing that fails after it holds a promised deletion back. Every
+  transaction of its own, so nothing that fails after it holds a promised deletion back. It then
+  looks for failed review request safeguards, even if the deletion failed (`watchReviewRequests`). Every
   15 minutes it deletes spent contacts, with the expired receipts, business holds, privacy requests
   and consent records no hold keeps (`drop_spent_contacts()`), and logs a warning while any privacy
   request is late or a suspected breach (`privacy_attention()`, counts alone). It fails scans that have been queued or
@@ -3011,6 +3012,25 @@ the location's page (`review_suspensions_at()`) and appeals there (`appeal_revie
 `review_appeals`), with an answer due in five business days. The page shows a reinstatement for
 thirty days. After one, only an invitation made later can offer the email.
 
+A failed safeguard stops requests without waiting for the operator
+([ADR 0043](adr/0043-a-failed-safeguard-stops-review-requests-by-itself.md)). Each failure is an
+incident in `review_incidents`. A critical one suspends every business in the same transaction. Any
+other pauses the location, the organization or everyone: `review_paused()` hides the offer and
+holds the handoff, and nothing is cancelled. Two are caught as they happen. The handoff is checked
+again by `review_handoff_fault()` and undone if that disagrees, and `reconcile_sample_delivery()`
+catches a report of an email never handed over, or of a second one. The rest are found by
+`watch_reviews()` in every five-minute run, after addresses are deleted and even when that fails.
+`contain_reviews()` then ends what a suspension reached, in a transaction of its own. The Worker
+logs each new incident and emails the operator at `EMAIL_REPLY_TO`, and tries again next run if the
+email fails (`apps/api/src/review-monitor.ts`).
+
+The operator page shows the last 30 days' counts, what is wrong and what deserves a look
+(`operator_review_monitor()`), worked out from the records themselves. The same advice goes out in
+one email a day. An incident is worked through with `operator_review_incident()`, which records each
+step and won't close one whose fault it can still find. Owners see a pause, ended access and advice
+about volume and rates on their location's page (`review_notices_at()`). `issue_review_link()`
+refuses more than 60 new invitations an hour or 200 a day at one location.
+
 A backup holds a request as it stood. After a restore `end_reviews_after_restore()` deletes the
 address again and the request keeps its first deadlines, but requests filed and steps taken after the
 backup are lost.
@@ -3302,6 +3322,7 @@ separately before publication.
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Suspension of review requests: scope, reason, dates, who decided and the business fingerprints it follows, with each owner's appeal in their own words | Operator, without the fingerprints. Owners of the organization in the app and the account export, without who decided. An owner of the same business elsewhere learns only that it is restricted. No direct table access | Deleted with the organization. One of the whole service has no scheduled expiry | Suspend, appeal and lift one with a generated account, read it from a second account of the same business, then close the first |
+| Review request incident: what failed, where, the dates of each step and random references to the requests or privacy requests involved | Operator. The references only through a recorded look. An owner learns only that requests are paused. No direct table access | No scheduled expiry. Outlives its organization and location, without their names | Report one with a generated account, close the account, then read the incident |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |

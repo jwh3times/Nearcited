@@ -786,9 +786,158 @@ export type ReviewSuspensionStep = z.infer<typeof ReviewSuspensionStepSchema>;
 export const ReviewSuspensionSteppedSchema = z.strictObject({
   suspension: ReviewSuspensionSchema,
   /** Why the step changed nothing. */
-  refused: z.enum(["suspended", "lifted", "no_appeal"]).nullable(),
+  refused: z.enum(["suspended", "lifted", "no_appeal", "incident", "final"]).nullable(),
 });
 export type ReviewSuspensionStepped = z.infer<typeof ReviewSuspensionSteppedSchema>;
+/** Failures that suspend review requests for every business (ADR 0043). */
+export const CRITICAL_INCIDENTS = [
+  "unauthorized",
+  "duplicate",
+  "misdirected",
+  "post_stop",
+  "suppression",
+  "breach",
+] as const;
+/** Failures that pause them where they happened. */
+export const HIGH_INCIDENTS = [
+  "complaints",
+  "overdue_deletion",
+  "delivery_failures",
+  "sensitive_intake",
+  "eligibility",
+  "rates",
+] as const;
+const IncidentKindSchema = z.enum([...CRITICAL_INCIDENTS, ...HIGH_INCIDENTS]);
+/** What the operator has not been told of yet. It names no business. */
+export const ReviewAlertSchema = z.strictObject({
+  id: Id,
+  kind: IncidentKindSchema,
+  severity: z.enum(["critical", "high"]),
+  scope: z.enum(["location", "organization", "service"]),
+});
+export type ReviewAlert = z.infer<typeof ReviewAlertSchema>;
+/** One incident and the date of each step taken on it. It names no customer. */
+export const ReviewIncidentSchema = z.strictObject({
+  ...ReviewAlertSchema.shape,
+  /** Null for the whole service, and once the account or location is gone. */
+  organization: z.string().nullable(),
+  location: z.string().nullable(),
+  /** How many requests it is about. A recorded look shows which. */
+  references: Count,
+  suspension_id: Id.nullable(),
+  opened_at: Instant,
+  alerted_at: Instant.nullable(),
+  contained_at: Instant.nullable(),
+  owner_at: Instant.nullable(),
+  counsel_at: Instant.nullable(),
+  assessed_at: Instant.nullable(),
+  notify: z.enum(["required", "not_required"]).nullable(),
+  notified_at: Instant.nullable(),
+  fixed_at: Instant.nullable(),
+  retested_at: Instant.nullable(),
+  closed_at: Instant.nullable(),
+});
+export type ReviewIncident = z.infer<typeof ReviewIncidentSchema>;
+/** What deserves a look and stops nothing. */
+export const REVIEW_ADVISORIES = [
+  "volume",
+  "exclusions",
+  "rates",
+  "uncertain",
+  "capacity",
+  "renewal",
+  "stops",
+  "quarter",
+] as const;
+export const ReviewAdvisorySchema = z.strictObject({
+  kind: z.enum(REVIEW_ADVISORIES),
+  organization: z.string().nullable(),
+  location_id: Id.nullable(),
+  location: z.string().nullable(),
+});
+export type ReviewAdvisory = z.infer<typeof ReviewAdvisorySchema>;
+/** Review requests over the last thirty days, in counts, and what is wrong with them. */
+export const ReviewMonitorSchema = z.strictObject({
+  businesses: z.strictObject({ active: Count, paused: Count, suspended: Count }),
+  requests: z.strictObject({
+    invitations: Count,
+    code_requests: Count,
+    verified: Count,
+    abandoned: Count,
+    retries: Count,
+    handed_over: Count,
+    delivered: Count,
+    unresolved: Count,
+    failed: Count,
+    expired: Count,
+    cancelled: Count,
+    excluded: Count,
+    duplicates_prevented: Count,
+  }),
+  rates: z.strictObject({ sent: Count, bounces: Count, complaints: Count }),
+  failed_stops: Count,
+  overdue_deletions: Count,
+  privacy: z.strictObject({
+    ...PrivacyAttentionSchema.shape,
+    open: Count,
+    next_due_at: Instant.nullable(),
+  }),
+  incidents: z.array(ReviewIncidentSchema),
+  advisories: z.array(ReviewAdvisorySchema),
+  /** The suspensions that ended access: only an error lifts one. */
+  ended: z.array(Id),
+  /** The first day of a quarter that ended and nobody has reviewed. */
+  quarter: z.iso.date().nullable(),
+});
+export type ReviewMonitor = z.infer<typeof ReviewMonitorSchema>;
+export const ReviewIncidentStepSchema = z.union([
+  z.strictObject({
+    step: z.literal("report"),
+    kind: IncidentKindSchema,
+    /** Where it happened. Left out for the whole service, which a critical one always reaches. */
+    location_id: Id.optional(),
+  }),
+  z.strictObject({
+    step: z.enum(["look", "owner", "counsel", "notified", "fixed", "retested", "close"]),
+    id: Id,
+  }),
+  z.strictObject({
+    step: z.literal("assess"),
+    id: Id,
+    notify: z.enum(["required", "not_required"]),
+  }),
+  z.strictObject({ step: z.literal("quarter") }),
+]);
+export type ReviewIncidentStep = z.infer<typeof ReviewIncidentStepSchema>;
+export const ReviewIncidentSteppedSchema = z.strictObject({
+  incident: ReviewIncidentSchema.nullable(),
+  /** The requests it is about, after a `look` alone. */
+  references: z.array(Id).nullable(),
+  refused: z
+    .enum([
+      "closed",
+      "reviewed",
+      "no_counsel",
+      "nobody_to_notify",
+      "not_contained",
+      "not_escalated",
+      "not_assessed",
+      "not_notified",
+      "not_fixed",
+      "not_retested",
+      "still_wrong",
+    ])
+    .nullable(),
+});
+export type ReviewIncidentStepped = z.infer<typeof ReviewIncidentSteppedSchema>;
+/** What an owner is told beside a suspension. */
+export const ReviewNoticesSchema = z.strictObject({
+  paused: z.boolean(),
+  /** A repeated breach ended access. */
+  ended: z.boolean(),
+  watch: z.array(z.enum(["volume", "rates"])),
+});
+export type ReviewNotices = z.infer<typeof ReviewNoticesSchema>;
 /**
  * One suspension as an owner reads it. `business` is one made against another account of the same
  * business: that account's details are not theirs to see, so everything else is null.
