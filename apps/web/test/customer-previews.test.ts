@@ -29,6 +29,7 @@ it("previews the words the consent page and both emails use", () => {
     // The consent page, as `review-verification.test.ts` finds it on the page itself.
     "Honest feedback on Google, positive or negative, is optional",
     "If Joe's Pizza approves your request",
+    "unless we sent you one for it in the last twelve months",
     "check that you can read mail at this address",
     "stop all review requests from Joe's Pizza at every location",
     "for three years, or longer if it is disputed",

@@ -142,6 +142,8 @@ it("tells the customer what happens to their address before asking for it", asyn
   for (const told of [
     // The business decides, so a request can come to nothing.
     "If Sample approves your request",
+    // Nor does a second request for the same business within the year send one.
+    "unless we sent you one for it in the last twelve months",
     // What the code proves, and all it proves.
     "check that you can read mail at this address",
     // How far each way out reaches.

@@ -1060,7 +1060,7 @@ never the admin client, and sets `Cache-Control: private, no-store` and
 `X-Robots-Tag: noindex, nofollow`, because the link is the secret. `record_audit_part()` is
 callable by `service_role` only.
 
-The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/privacy/2026-10-31`, `/terms`, `/terms/2026-10-31`, `/terms/2026-12-17` and `/bot` are rendered before the sign-in gate. The audit page polls while the
+The web pages at `/audit/:token`, `/opt-out/:token`, `/privacy`, `/privacy/<day>`, `/terms`, `/terms/2026-10-31`, `/terms/2026-12-17`, `/bot`, `/closed` and `/pricing` are rendered before the sign-in gate. The audit page polls while the
 audit is queued.
 
 ## Visits from assistants
@@ -2534,12 +2534,17 @@ went; the invitation stands either way. See
 `export_organization()` answers an owner of the organization and no one else (see "Downloading
 everything"). It includes the organization's invitations (`invitations.csv`).
 
-A caller who is not signed in can read an audit by its token and the price list, and can write one
-thing: count a visit to a location's own site, or note a check of the line on it, through two
-functions that answer anyone holding the location's site key (see "Visits from assistants").
-It can also read a live hosted page through `hosted_page()`, and count a fetch of one by a known
-fetcher through `record_page_fetch()`, which needs no key and ignores anything it should not count
-(see "Hosted pages").
+A caller who is not signed in can read an audit by its token, the price list, a live hosted page
+through `hosted_page()` and a review invitation by its token through `open_review_link()`. It can
+write only through these functions:
+
+- `record_visit()` and `check_visit_line()` count a visit to a location's own site, or note a check
+  of the line on it, for anyone holding the location's site key (see "Visits from assistants").
+- `record_page_fetch()` counts a fetch of a live hosted page by a known fetcher. It needs no key and
+  ignores anything it should not count (see "Hosted pages").
+- `record_review_stop()` and `marketing_choice()` record a customer's stop, and `marketing_relay()`
+  a merchant's progress on one. Each needs the capability the Worker holds (`REVIEW_STOP_KEY`), and
+  the relay the merchant's own secret too (see "Actions" and "Transaction invitations" below).
 
 The API does not check ownership in application code. For each request it builds a Supabase
 client that carries the caller's own access token (`createUserClient`), so Postgres evaluates the
@@ -3238,8 +3243,8 @@ stale versions. Never backfill acceptance for real owners.
 
 ## Publishing a policy version
 
-A merge deploys, so wording that counsel has not approved must never be served.
-`apps/web/src/lib/policies.ts` decides what is. A version of the privacy policy is served only with
+A merge deploys, so wording that counsel has not approved must never be shown as a policy.
+`apps/web/src/lib/policies.ts` decides what is. A version of the privacy policy is shown only with
 the day counsel's approval was documented (`approved_on`) and a later day it takes effect
 (`effective_on`). From the release that carries both, the current page announces it and
 `/privacy/<day>` shows it. On its day, counted in New York, it becomes `/privacy` and the one before
@@ -3249,14 +3254,17 @@ approval day still to come. The two versions published before approvals were rec
 there, so no other can be dated back past the rule.
 
 The next privacy policy (`PrivacyDraft.tsx`) and merchant agreement (`MerchantAgreementDraft`)
-wait on `/operator/legal-drafts`, which only the operator can open. The code is public, so a draft
-is unpublished and not secret. To publish the privacy policy, once counsel's decision and
-the notice to account holders are settled in the private record:
+wait on `/operator/legal-drafts`, linked from the operator's view. The web app shows it only to the
+operator, and it asks the API for nothing. The code is public and the web bundle carries both
+drafts, so a draft is unpublished and not secret. To publish the privacy policy, once counsel's
+decision and the notice to account holders are settled in the private record:
 
 1. Check each statement in the draft against the table below.
 2. Rename the file and its component for its month, freeze the identity and contact in it, and add
    it to `PRIVACY_VERSIONS` with both days. Leave earlier versions' words alone.
-3. Update the date and phrases `apps/e2e/tests/public.spec.ts` expects.
+3. Take it off `PRIVACY_DRAFT` and `LegalDrafts.tsx`, and update the dates and phrases that
+   `public.spec.ts` and `operator.spec.ts` (`apps/e2e/tests`) and `policies.test.ts` and
+   `customer-previews.test.ts` (`apps/web/test`) expect.
 
 To put the merchant agreement in force, freeze the words in force under their date, put the
 draft's in their place, then change `MERCHANT_VERSION` with its migration ("Automated review setup"
@@ -3305,7 +3313,7 @@ separately before publication.
 | Forwarded messages and stored contacts | Cloudflare routes full mail. Worker rejects before parsing. Only worker reads stored customer email, members and operator see mask and day, sender address visible | Held seven days. Deleted with its mask once the request is sent, declined or lapses. Failed or never asked, after job week. Disable or a suspension clears contacts. Delete location for sender records | Check receipts, customer contact grants, contact deletion and account export tests |
 | Address typed for a simulated review request | Held for the worker, which reads it once at the winning handoff. Never shown to members or the operator | Within 15 minutes of the last permitted attempt if unverified, which is never after local midnight. On acceptance, cancellation, expiry, disablement or a suspension if verified | Run the review address deletion and contact schedule tests, then check the action history and account export |
 | Repeat checks, opt-outs, hard bounces and complaints for review requests | Signed links and Resend delivery events record stops by keyed fingerprint | Organization deletion clears repeat and organization opt-out keys. Verified sample business stops and global stops survive. Only the customer's resubscription lifts a business stop. The sweep deletes verification receipts after 32 days | Exercise cancellation, opt-outs and repeated delivery events, then delete and recreate the sample account |
-| Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates, and each request's deadlines, jurisdiction, steps and outcome | The verified mailbox through the simulated privacy center. The operator sees a request without its mailbox, and an owner only one that needs their help. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the sweep. Which receipts and invitations a request was about go 60 days after it closes. A documented hold can keep a resubscription | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
+| Sample privacy requests and resubscriptions: business key, mailbox fingerprint, kind, correction subject, wording version and dates, and each request's deadlines, jurisdiction, steps and outcome | The verified mailbox through the simulated privacy center. The operator sees a request without its mailbox, and an owner only one that needs their help. No direct table access or account export | Survives account closure. Proposed three years from receipt, then the sweep. Which receipts and invitations a request was about go 60 days after it closes, or later while a suspected breach is still to be assessed. A documented hold can keep a resubscription | File each kind, try a different mailbox and business, delete the location and run cleanup before and after expiry |
 | Optional attribution and link usage | Review destination gets onward visit. Members see monthly totals, operator sees deployment counts | Location totals cascade, deployment counts have no known expiry | Check found answer deduplication and deletion in database |
 | Closure, usage and operator history | Worker uses notification addresses and owner fingerprint. Operator sees usage and plan history | Clear addresses on completion, purge finished closings after 30 days. Usage and change records lose organization links and have no scheduled expiry | Run closing and store tests and inspect foreign keys and cleanup schedule |
 
