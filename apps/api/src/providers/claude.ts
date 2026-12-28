@@ -211,7 +211,8 @@ export function createClaudeProvider(options: ClaudeOptions): SurfaceProvider {
       }
 
       if (response.stop_reason === "refusal") {
-        const category = response.stop_details?.category;
+        const details = response.stop_details;
+        const category = details?.type === "refusal" ? details.category : undefined;
         throw new Error(`Claude declined to answer the prompt${category ? ` (${category})` : ""}.`);
       }
       if (response.stop_reason !== "end_turn") {
