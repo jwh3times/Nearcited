@@ -35,8 +35,8 @@
     "db:types": "supabase gen types --lang typescript > packages/shared/src/database.types.ts && biome format --write packages/shared/src/database.types.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "supabase": "3.7.0",
+    "@biomejs/biome": "^2.6.12",
+    "supabase": "3.8.0",
     "typescript": "^7.1.2"
   }
 }
