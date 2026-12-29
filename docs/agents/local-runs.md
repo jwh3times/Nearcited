@@ -57,6 +57,10 @@ leaves the `wrangler` processes running, and a new runtime is soon listening on 
 
 ## Running tests on Windows
 
+The local stack retains test organizations. Loading thousands of rows on `/operator` can time
+out a browser test, including `review-suspensions.spec.ts` or the Plans test in `operator.spec.ts`.
+Run the affected test alone before diagnosing a failure.
+
 In Git Bash the `npx vitest` and `npx tsc` shims can pass Node a path under
 `/proc/cygdrive/` that it cannot open. From a package folder use
 `node node_modules/vitest/vitest.mjs run <file>` and `node ../../node_modules/typescript/bin/tsc`.
@@ -89,7 +93,7 @@ It needs the local stack running, the env files written and the shell's `E2E_*` 
 - Catch a state that a mock scan passes through too fast with `page.route`, rewriting the
   response that shows it.
 - Run it alone: `pnpm exec playwright test <file> --project=desktop`, from `apps/e2e`.
-- The local stack keeps every account the browser tests ever made (about 1,400 organizations on
+- The local stack keeps every account the browser tests ever made (more than 3,000 organizations on
   the maintainer's machine in December 2026), so `/operator` renders thousands of rows and a
   full-page shot of it is tens of thousands of pixels tall. Trim its lists with `page.route` on
   `/api/operator/overview`, `/api/operator/accounts`, `/api/operator/spend` and

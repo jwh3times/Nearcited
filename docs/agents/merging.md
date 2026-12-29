@@ -69,8 +69,8 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   `chore(release):` commit above the merge (`land.mjs release` lists it under `main.stamps`).
   `-L 1` alone finds a later merge's run once one has landed. A CodeQL run on the stamp commit is
   expected too: GitHub's default setup ignores `[skip ci]`.
-- **CodeQL skips a Dependabot PR.** Its `Analyze` jobs do not run and the `CodeQL` check reports
-  `skipping`; the PR still shows `CLEAN` and merges. On a human PR it runs.
+- **Check who pushed the current commit.** A Dependabot push can show a neutral CodeQL check
+  with no Analyze jobs. Both jobs ran on the maintainer's fix to the same branch on #550.
 - **A regular expression that can match one text in many ways fails `CodeQL`.** On #463 a new
   pattern in `packages/shared/src/analysis.ts` raised the high-severity `js/polynomial-redos` alert
   ("Polynomial regular expression used on uncontrolled data"), which failed the check and blocked
@@ -110,13 +110,20 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` set to the local stack's, then `pnpm smoke`
   with `E2E_APP_URL=http://127.0.0.1:8787`, `E2E_SUPABASE_URL` and `E2E_SUPABASE_PUBLISHABLE_KEY`
   from the local stack, and `TEST_ACCOUNT_EMAIL` and `TEST_ACCOUNT_PASSWORD` set.
-- **`packages/shared`'s `test/drafts.test.ts` can time out at 5 s in a full `pnpm check` under load**
-  and pass alone (`pnpm --filter @nearcited/shared exec vitest run test/drafts.test.ts`). When only
-  that file fails that way, run it alone, rerun `pnpm check`, and name it as a known flake in the PR.
-  `pnpm -r --workspace-concurrency=1 test` runs the packages one at a time and avoids it.
-  If it fails alone or in CI, it is a bug.
+- **Under load, different tests can hit Vitest's five-second limit on successive runs.** This
+  happened in `packages/shared/test/drafts.test.ts` and in `apps/api/test/review-verification.test.ts`
+  on “throttles across invitations by mailbox, network and location and challenges bursts” and
+  “enforces ten minutes, five mistakes, three sends and the local midnight cutoff”. Run the
+  affected file and package alone. If they pass, run `npm_config_workspace_concurrency=2 pnpm check`
+  in Bash for the whole check or `pnpm -r --workspace-concurrency=1 test` for tests alone.
+  Record the timeout and rerun in the PR. A test that fails alone or in CI is a bug.
 
 ## Production steps
+
+Before rolling a Worker back, compare values written since the release with the older Worker's
+schemas. Check existing rows as well as the migrations. For example, a suspension can now lapse
+a waiting request with reason `suspended`. Before v4.8.0, `ActionSchema` rejects that value and
+the affected location's actions list fails. Choose a compatible revision or fix forward.
 
 When a task needs a hosted change (a migration push, a Deploy run), run what is read-only yourself
 (`pnpm exec supabase db push --dry-run --remote`, `pnpm exec supabase migration list --remote`),

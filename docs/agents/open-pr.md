@@ -15,9 +15,9 @@ Together they cover the static gates of every required check and its unit suites
   whose build writes the `apps/web/dist` it serves)
 - repo root, only when `supabase/migrations/` changed: `pnpm migrations:check` (**Merged
   migrations are unchanged**, a pull request's CI job)
-- repo root: `node --test scripts/sync-agents.test.mjs` and `pnpm sync:agents:check` (**Verify
+- repo root: `node --test scripts/sync-agents.test.mjs`, `node --test scripts/guard.test.mjs` and `pnpm sync:agents:check` (**Verify
   generated agent config**), fixed by `pnpm sync:agents`, committing the regenerated
-  `.claude/skills/`, `.codex/agents/` and shared blocks in `AGENTS.md`
+  `.claude/skills/`, `.codex/agents/`, `.claude/settings.json`, `.codex/hooks.json` and shared blocks in `AGENTS.md`
 - repo root: `node --test scripts/check-skills.test.mjs` and `node scripts/check-skills.mjs` (**Verify
   generated agent config**)
 - repo root: `node --test scripts/lint-agent-neutrality.test.mjs` and `pnpm lint:agents` (**Verify
@@ -96,6 +96,6 @@ fixed or reported.
 | touches `apps/web/src/styles.css` or how a component looks | Colours only as tokens, defined for light, the dark theme attribute and a dark device with no theme (the two dark blocks the same); no hex or other colour value in a component; every corner one of the six radii; the focus ring kept; 44px targets; `Labelled` tables; the QR code black on white; a new confirmation through `Dialog`, never `confirm()` (`docs/agents/ui.md`). |
 | changes any `package.json` dependencies | A licence that combines with AGPL-3.0-only (MIT, ISC, BSD, Apache-2.0, MPL-2.0, OFL-1.1 pass; anything else is a stop until checked), and an updated `pnpm-lock.yaml`.                                          |
 | touches `.mcp.json` or `.codex/config.toml` | Both name the same servers, and `AGENTS.md` "MCP servers" names them too. Each reads public documentation with no sign-in: none reaches a production service or a secret store, and neither file holds a token, a key or a project's identifier. |
-| touches `.agents/skills/` or `.claude/agents/` | Regenerated `.claude/skills/`, `.codex/agents/` and shared blocks in `AGENTS.md` (the `Generated-config check`).                                                                                                                      |
+| touches `.agents/skills/` or `.claude/agents/` | Regenerated `.claude/skills/`, `.codex/agents/`, `.claude/settings.json`, `.codex/hooks.json` and shared blocks in `AGENTS.md` (the `Generated-config check`).                                                                                                                      |
 | mentions prompts, weights, pricing, a vendor quote, what something was measured to use or cost, or a real business | None of it. That content lives in `private/` (see "Private companion" in `AGENTS.md`); move it there and leave at most a note that it exists. A provider's published rate is public and may stay; a recorded response in a test carries made-up usage numbers. The private repository's name appears nowhere in the diff. |
 | adds any file                           | No secrets and no real customer or prospect data: the repository is public. `.dev.vars` and `.env.local` stay untracked.                                                                               |
