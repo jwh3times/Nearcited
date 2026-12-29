@@ -17,7 +17,7 @@
     "@nearcited/shared": "workspace:*",
     "@supabase/supabase-js": "^2.121.0",
     "fflate": "^0.8.4",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "resend": "^6.51.2",
     "stripe": "^23.4.0",
     "zod": "^4.6.7"
