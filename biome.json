@@ -6,6 +6,7 @@
       "**",
       "!**/dist",
       "!**/.wrangler",
+      "!**/.cloudflare",
       "!pnpm-lock.yaml",
       "!scripts/sync-agents*.mjs",
       "!scripts/lint-agent-neutrality*.mjs",

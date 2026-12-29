@@ -13,6 +13,8 @@ Together they cover the static gates of every required check and its unit suites
   `pnpm-lock.yaml` changed: `pnpm --filter @nearcited/api exec wrangler deploy --dry-run --outdir dist`
   (**Lint, typecheck, test, build**'s "Validate the Worker config and bundle"; after `pnpm check`,
   whose build writes the `apps/web/dist` it serves)
+- repo root, when Pages, shared code or the lockfile changes: `pnpm --filter @nearcited/pages run validate`
+  builds the Pages Worker, checks its settings and dry-runs the deploy.
 - repo root, only when `supabase/migrations/` changed: `pnpm migrations:check` (**Merged
   migrations are unchanged**, a pull request's CI job)
 - repo root: `node --test scripts/sync-agents.test.mjs`, `node --test scripts/guard.test.mjs` and `pnpm sync:agents:check` (**Verify

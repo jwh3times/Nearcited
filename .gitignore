@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .wrangler/
+.cloudflare/
 # Written by scripts/prepare-tuning.mjs for the Worker bundle. May hold private values.
 .tuning/
 .dev.vars

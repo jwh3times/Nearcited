@@ -24,7 +24,8 @@ mode without it.
 - `apps/web/dist/` — `pnpm build` output; the Worker's assets point at it, so `pnpm dev` needs
   `pnpm build` again afterwards
 - `apps/api/dist/` — the Worker bundle check's `--outdir`
-- `apps/api/.wrangler/`, `apps/pages/.wrangler/` — `wrangler dev` local state
+- `apps/pages/.cloudflare/` — Pages Worker build output and local state
+- `apps/api/.wrangler/` — `wrangler dev` local state
 - `apps/api/.tuning/` — written by `scripts/prepare-tuning.mjs` before every dev session and
   deploy; may hold private values, so removing it is never a loss
 - `apps/e2e/playwright-report/`, `apps/e2e/test-results/` — end-to-end test output

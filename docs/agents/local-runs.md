@@ -29,11 +29,11 @@ checkouts may not have it, and this list stands on its own.
 | 5573 | Vite dev server (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`), `supabase/config.toml` `site_url` and redirect URLs, `apps/e2e`, `APP_URL` in `apps/api/.dev.vars` |
 | 4573 | Vite preview (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`) |
 | 8787 | The Worker, `wrangler dev` | `apps/api/package.json` `dev`, Vite's proxy, the redirect URLs |
-| 8788 | The Pages Worker, `wrangler dev` | `apps/pages/package.json` `dev` |
+| 8788 | The Pages Worker, `cf dev` | `apps/pages/vite.config.ts` |
 | 54330–54339 | The Supabase stack: shadow DB 54330, API 54331, DB 54332, Studio 54333, mail catcher 54334 (SMTP 54335, POP3 54336), analytics 54337, edge-function inspector 54338, pooler 54339 | `supabase/config.toml`; the URLs in the env files and `apps/e2e/support/stack.ts`; the block CI reserves before the stack starts, in `.github/workflows/ci.yml` |
 | 5833 | Postgres for the store integration test, run in Docker | below, `scripts/integration-db.sh` |
 | 41400 | The Worker's devtools inspector | `apps/api/package.json` `--inspector-port` |
-| 41401 | The Pages Worker's devtools inspector | `apps/pages/package.json` `--inspector-port` |
+| 41401 | The Pages Worker's devtools inspector | `apps/pages/vite.config.ts` `inspectorPort` |
 | 41402 | PostgREST for the store integration test, run in Docker | below |
 
 Reserved for slot 4 and unused: 5832 (Postgres), 5834 (end-to-end Postgres), 5450 (pgAdmin), 8084

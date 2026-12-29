@@ -33,6 +33,9 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+env:
+  CF_SEND_TELEMETRY: "false"
+
 jobs:
   deploy:
     # After a merge, only once its Version run succeeds (normally after its tag is made).

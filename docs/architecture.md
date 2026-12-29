@@ -1614,7 +1614,7 @@ a second Worker, `nearcited-pages` in `apps/pages`, which serves hosted pages an
 stays the main Worker's (see "Connections"); the Pages Worker only serves what is registered.
 
 - **It holds no secret and reads through one function.** Its settings are `SUPABASE_URL` and the
-  publishable key, both in `apps/pages/wrangler.jsonc`. For a request it calls the database function
+  publishable key, both in `apps/pages/cloudflare.config.ts`. For a request it calls the database function
   `hosted_page(host, path)` over PostgREST with that key. The function (`security definer`, granted
   to `anon`, `authenticated` and `service_role`) answers only for a live answer subdomain: `live_at`
   set, not released, and its connection working, broken or paused. Its answer has a `kind` of
@@ -1647,7 +1647,7 @@ stays the main Worker's (see "Connections"); the Pages Worker only serves what i
   (`scripts/hosted-pages-setup.sh`, run once by the owner after a deploy) first puts a route with no
   Worker on `nearcited.com/*`, so the app is not routed through the Pages Worker at all, and the
   Pages Worker passes any request for `nearcited.com` or a subdomain of it straight on
-  (`fetch(request)`) in case it is reached for one. Its `wrangler.jsonc` declares no routes
+  (`fetch(request)`) in case it is reached for one. Its `cloudflare.config.ts` declares no routes
   (`workers_dev` is off), so deploying it changes no traffic. The setup also makes the fallback
   origin record, turns on custom hostnames, adds the wildcard record the owners' records point at,
   and makes the token the main Worker registers hostnames with (`CLOUDFLARE_HOSTNAMES_TOKEN`).
