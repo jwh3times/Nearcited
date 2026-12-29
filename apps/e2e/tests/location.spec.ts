@@ -32,11 +32,11 @@ test.beforeEach(async () => {
   locationPath = `/locations/${location.id}`;
 });
 
-async function openTrend(page: Page) {
+async function openTrend(page: Page, firstScan = () => 0) {
   await page.route(`**/api${locationPath}/scans`, async (route) => {
     const response = await route.fetch();
     const [scan] = await response.json();
-    const json = [20, 50, 85].map((score, i) => ({
+    const scans = [20, 50, 85, 90].map((score, i) => ({
       ...scan,
       id: `00000000-0000-4000-8000-00000000000${i}`,
       created_at: `2026-10-0${i + 1}T12:00:00Z`,
@@ -44,7 +44,8 @@ async function openTrend(page: Page) {
       visibility_score: score,
       tiers: { chatgpt: i === 0 ? "standard" : "stronger" },
     }));
-    await route.fulfill({ response, json });
+    const start = firstScan();
+    await route.fulfill({ response, json: scans.slice(start, start + 3) });
   });
   await signIn(page, account, locationPath);
   const slider = page.getByRole("slider", { name: "Visibility by scan" });
@@ -67,41 +68,84 @@ async function openTrend(page: Page) {
   return slider;
 }
 
-test("reads the score by pointer and keyboard without moving the table", async ({ page }) => {
-  const slider = await openTrend(page);
-  const readout = page.locator(".chart-readout");
-  const table = page.getByText("Show as a table");
-  const before = await table.boundingBox();
-  await slider.hover({ position: { x: 1, y: 30 } });
-  await expect(readout).toContainText(/Oct 1.*20 of 100/);
-  await page.mouse.move(0, 0);
-  await expect(readout).toContainText(/Oct 3.*85 of 100/);
-  await slider.focus();
-  await slider.press("ArrowLeft");
-  await expect(slider).toHaveAttribute(
-    "aria-valuetext",
-    /Oct 2.*50 of 100.*ChatGPT on a stronger model from here/,
-  );
-  await expect(readout).toContainText("ChatGPT on a stronger model from here");
-  await slider.press("Home");
-  await expect(slider).toHaveAttribute("aria-valuetext", /Oct 1.*20 of 100/);
-  await slider.press("ArrowRight");
-  await expect(slider).toHaveAttribute("aria-valuenow", "2");
-  await slider.press("End");
-  await expect(slider).toHaveAttribute("aria-valuenow", "3");
-  await slider.press("Home");
-  await slider.press("Tab");
-  await expect(readout).toContainText(/Oct 3.*85 of 100/);
-  expect(await table.boundingBox()).toEqual(before);
+test.describe("Visibility by scan", () => {
+  test.use({ locale: "en-US", timezoneId: "UTC" });
+
+  test("reads the score by pointer and keyboard without moving the table", async ({ page }) => {
+    const slider = await openTrend(page);
+    const readout = page.locator(".chart-readout");
+    const table = page.getByText("Show as a table");
+    const before = await table.boundingBox();
+    await slider.hover({ position: { x: 1, y: 30 } });
+    await expect(readout).toContainText(/Oct 1.*20 of 100/);
+    await page.mouse.move(0, 0);
+    await expect(readout).toContainText(/Oct 3.*85 of 100/);
+    await slider.focus();
+    await slider.press("ArrowLeft");
+    await expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      /Oct 2.*50 of 100.*ChatGPT on a stronger model from here/,
+    );
+    await expect(readout).toContainText("ChatGPT on a stronger model from here");
+    await slider.press("Home");
+    await expect(slider).toHaveAttribute("aria-valuetext", /Oct 1.*20 of 100/);
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuenow", "2");
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuenow", "3");
+    await slider.press("Home");
+    await slider.press("Tab");
+    await expect(readout).toContainText(/Oct 3.*85 of 100/);
+    expect(await table.boundingBox()).toEqual(before);
+  });
+
+  test("holds the tapped scan as a new scan replaces the oldest @phone", async ({ page }) => {
+    let start = 0;
+    const slider = await openTrend(page, () => start);
+    await slider.tap();
+    await expect(slider).toHaveAttribute("aria-valuetext", /Oct 2.*50 of 100/);
+    start = 1;
+    // Reconnecting refreshes the history without moving focus off the plot.
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await expect(slider).toHaveAttribute("aria-valuenow", "1");
+    await expect(slider).toHaveAttribute("aria-valuetext", /Oct 2.*50 of 100/);
+  });
+
+  test("holds the tapped score until the next outside tap @phone", async ({ page }) => {
+    const slider = await openTrend(page);
+    expect((await slider.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await slider.tap({ position: { x: 1, y: 30 } });
+    await expect(page.locator(".chart-readout")).toContainText(/Oct 1.*20 of 100/);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    await page.getByText("Show as a table").tap();
+    await expect(slider).toHaveAttribute("aria-valuetext", /Oct 3.*85 of 100/);
+  });
 });
 
-test("holds the tapped score until the next outside tap @phone", async ({ page }) => {
-  const slider = await openTrend(page);
-  await slider.tap({ position: { x: 1, y: 30 } });
-  await expect(page.locator(".chart-readout")).toContainText(/Oct 1.*20 of 100/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByText("Show as a table").tap();
-  await expect(slider).toHaveAttribute("aria-valuetext", /Oct 3.*85 of 100/);
+test("holds both labels on a keyword set aside by the plan @phone", async ({ page }) => {
+  await api(account, "POST", `/locations/${locationId}/queries`, {
+    kind: "search_keyword",
+    text: "pizza near me",
+  });
+  await onPlan(organizationId, "free");
+  await signIn(page, account, `${locationPath}?tab=settings`);
+  const inactive = page.getByRole("region", { name: "Inactive prompts and keywords" });
+  await expect(inactive.getByRole("heading")).toBeVisible();
+  await expect(inactive).toContainText("A larger plan brings back the ones your plan set aside.");
+  const keyword = inactive.getByRole("listitem").filter({ hasText: "pizza near me" });
+  await expect(keyword).toContainText("Google keyword");
+  await expect(keyword).toContainText("set aside by your plan");
+  const spill = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(spill).toBeLessThanOrEqual(0);
 });
 
 test("lists the location with its score and how often each assistant named it", async ({

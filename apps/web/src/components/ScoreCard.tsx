@@ -34,7 +34,7 @@ interface ScoreCardProps {
  * 0 to 100 axis.
  */
 export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
-  const [picked, pick] = useState<number | null>(null);
+  const [pickedId, pick] = useState<string | null>(null);
   const latest = trend[trend.length - 1];
   const first = trend[0];
   if (!latest || !first) return null;
@@ -42,13 +42,15 @@ export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
   const change = scoreChange(trend);
   const points = plotTrend(trend, WIDTH, HEIGHT);
   const last = points[points.length - 1];
-  const index = Math.min(picked ?? points.length - 1, points.length - 1);
+  const pickedIndex = points.findIndex((point) => point.id === pickedId);
+  const index = pickedIndex < 0 ? points.length - 1 : pickedIndex;
   const selected = points[index];
   const describe = (point: TrendPoint) =>
     [formatDate(point.at), `${point.score} of 100`, ...point.changes.map(tierNote)].join(" · ");
   function selectAt(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    pick(nearestScan(points, ((event.clientX - rect.left) / rect.width) * WIDTH));
+    const nearest = nearestScan(points, ((event.clientX - rect.left) / rect.width) * WIDTH);
+    pick(points[nearest]?.id ?? null);
   }
   const line = points
     .map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`)
@@ -107,7 +109,8 @@ export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
                 const next = moves[event.key];
                 if (next === undefined) return;
                 event.preventDefault();
-                pick(Math.max(0, Math.min(next, points.length - 1)));
+                const target = Math.max(0, Math.min(next, points.length - 1));
+                pick(points[target]?.id ?? null);
               }}
               onBlur={() => pick(null)}
               onPointerMove={(event) => {
