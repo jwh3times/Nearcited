@@ -359,6 +359,9 @@ head of the Overview (`apps/web/src/components/ScoreCard.tsx`), beside how many 
 answers named the business (`windowRate`) and what the score was counted over: the window's scans
 and the surfaces its cells checked, in the usual order with Google's named once ("Last 7 scans ·
 ChatGPT, Claude, Google", or "Latest scan"; `windowChip`, `apps/web/src/lib/overview.ts`).
+The scale sits beside the grid. The readout starts at the latest scan. Point or tap to pick
+the nearest scan by finish time, or use the arrow keys, Home and End to move between scans.
+The readout includes model changes. The same figures remain available as a table.
 
 A cell also carries its `positions`: where each counted check that named the business placed it
 (see "Position" in `GLOSSARY.md`), oldest first. The Prompts tab opens with a tile per surface a

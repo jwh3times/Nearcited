@@ -9,7 +9,7 @@ describe("an Overview with nothing to scan", () => {
 
   it("says the figures have stopped, from when, and how to start them again", () => {
     expect(notScannedNotice([retired], "2026-11-07T12:00:00Z", day)).toEqual({
-      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, on 2026-11-07, and stay as they are until a prompt is added or restored.",
+      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, on 2026-11-07, and stay as they are until a prompt or keyword is added or restored.",
       restore: true,
     });
   });
@@ -17,7 +17,7 @@ describe("an Overview with nothing to scan", () => {
   it("offers no restore where the plan set every prompt aside, or none was retired", () => {
     expect(notScannedNotice([setAside], "2026-11-07T12:00:00Z", day)?.restore).toBe(false);
     expect(notScannedNotice([], null, day)).toEqual({
-      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, and stay as they are until a prompt is added or restored.",
+      text: "Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan, and stay as they are until a prompt or keyword is added or restored.",
       restore: false,
     });
   });

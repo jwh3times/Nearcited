@@ -15,7 +15,7 @@ import { LINE_WORDS, type visitsOffer, visitsShown, visitsWorthShowing } from ".
 
 /**
  * What the Overview of a location with no prompt or keyword active says above its figures: that
- * scanning has stopped, since when the figures stand, and whether a retired prompt can be restored
+ * scanning has stopped, since when the figures stand, and whether a retired prompt or keyword can be restored
  * from Settings (one the plan set aside comes back with a larger plan instead). Null while
  * something is active (issue #456).
  */
@@ -27,7 +27,7 @@ export function notScannedNotice(
   if (queries.some((query) => query.is_active)) return null;
   const since = lastScannedAt ? `, on ${date(lastScannedAt)}` : "";
   return {
-    text: `Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan${since}, and stay as they are until a prompt is added or restored.`,
+    text: `Scanning has stopped: no prompt or keyword is active. The figures below are from the last scan${since}, and stay as they are until a prompt or keyword is added or restored.`,
     restore: queries.some((query) => !query.set_aside_by_plan),
   };
 }

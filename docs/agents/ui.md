@@ -28,6 +28,8 @@ this file before changing `apps/web/src/styles.css` or how a component looks.
 - **44px targets.** Buttons and fields are at least 44px tall. A smaller control gets a 44px
   height or hit area on a touch screen (`@media (pointer: coarse)`). A link inside a sentence is
   exempt.
+- **Charts of figures** read out each point by pointer, touch and keyboard. Keep a table of
+  the same figures available. Reserve room for the readout so it never shifts the page.
 - **Tables stack.** A table of figures is built from `Labelled` cells
   (`apps/web/src/components/Labelled.tsx`), so it becomes a card per row at phone width.
 - **The QR code is black on white in both themes, and only the review card prints.** A reader

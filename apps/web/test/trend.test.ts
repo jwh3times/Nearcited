@@ -1,6 +1,6 @@
 import type { Scan } from "@nearcited/shared";
 import { describe, expect, it } from "vitest";
-import { buildTrend, plotTrend } from "../src/lib/trend";
+import { buildTrend, nearestScan, plotTrend } from "../src/lib/trend";
 
 let made = 0;
 const scan = (day: number, score: number | null, change: Partial<Scan> = {}): Scan => ({
@@ -69,6 +69,17 @@ describe("buildTrend", () => {
   it("keeps a score of zero", () => {
     expect(buildTrend([scan(1, 0), scan(2, 0)])).toHaveLength(2);
   });
+});
+
+it("picks by time, clamps at either end and prefers the latest tied scan", () => {
+  const points = plotTrend(
+    buildTrend([scan(11, 80), scan(2, 60), scan(2, 50), scan(1, 0)]),
+    600,
+    100,
+  );
+  expect([-10, 29, 30, 60, 320, 331, 610].map((x) => nearestScan(points, x))).toEqual([
+    0, 0, 2, 2, 2, 3, 3,
+  ]);
 });
 
 describe("plotTrend", () => {
