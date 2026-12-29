@@ -425,7 +425,7 @@ Failure handling in `runScan`:
   measurements.
 - **A provider throws**: the scan is marked failed with the error, and the error is rethrown so
   the queue redelivers. A redelivered scan re-runs from scratch and replaces any earlier results.
-  After `max_retries` the message goes to the dead-letter queue.
+  After `maxRetries` the message goes to the dead-letter queue.
 - **One failed check fails the whole scan.** Scoring a partial scan would move the number for
   reasons unrelated to the business. Revisit this once real providers show how flaky they are.
 - **A failed scan changes no alert.** Alerts are written only by `complete_scan()`, with the
@@ -1306,7 +1306,7 @@ five can break or pause in practice.
   address go (below). A `wordpress` one deletes its application password at the
   site (below), and a `google_analytics` one posts its refresh token to Google's revoke endpoint.
 - **A lost message is asked for again.** If the send fails, the request still succeeds and logs it.
-  If a step throws, the queue redelivers it, and after `max_retries` it goes to the dead-letter
+  If a step throws, the queue redelivers it, and after `maxRetries` it goes to the dead-letter
   queue. Either way the connection stays `removing`, and every 15 minutes the schedule queues again
   (`requeueStalledRemovals`) each removal asked for more than 15 minutes ago.
 - **A sync reads what the sign-in reaches.** Connecting queues `{ connection_id, step: "sync" }`;
@@ -1616,7 +1616,8 @@ a second Worker, `nearcited-pages` in `apps/pages`, which serves hosted pages an
 stays the main Worker's (see "Connections"); the Pages Worker only serves what is registered.
 
 - **It holds no secret and reads through one function.** Its settings are `SUPABASE_URL` and the
-  publishable key, both in `apps/pages/cloudflare.config.ts`. For a request it calls the database function
+  publishable key, both read from `apps/api/deployment.json` by `apps/pages/cloudflare.config.ts`.
+  For a request it calls the database function
   `hosted_page(host, path)` over PostgREST with that key. The function (`security definer`, granted
   to `anon`, `authenticated` and `service_role`) answers only for a live answer subdomain: `live_at`
   set, not released, and its connection working, broken or paused. Its answer has a `kind` of
