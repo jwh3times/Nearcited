@@ -14,6 +14,16 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.0] - 2026-12-29
+
+### Added
+
+- Point at a scan, tap it or use the arrow keys to read its date, visibility score and any change of model. The chart keeps the table available and puts the score labels beside their grid lines.
+
+### Changed
+
+- Settings now groups inactive prompts and Google keywords under one heading. It marks keywords and explains when a larger plan can bring an item back. The Overview restore button names both kinds.
+
 ## [4.10.6] - 2026-12-29
 
 ### Changed
@@ -1985,7 +1995,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.10.6...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.0...HEAD
+[4.11.0]: https://github.com/jwh3times/Nearcited/compare/v4.10.6...v4.11.0
 [4.10.6]: https://github.com/jwh3times/Nearcited/compare/v4.10.5...v4.10.6
 [4.10.5]: https://github.com/jwh3times/Nearcited/compare/v4.10.4...v4.10.5
 [4.10.4]: https://github.com/jwh3times/Nearcited/compare/v4.10.3...v4.10.4
