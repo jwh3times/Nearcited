@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.2] - 2026-12-29
+
+### Changed
+
+- The API Worker now uses Cloudflare’s `cf` CLI and Vite for local development, builds and deployment. Use `/cdn-cgi/local/scheduled` to test a schedule locally.
+- Both Workers and the setup scripts read public deployment settings from `apps/api/deployment.json`. The build checks the packaged assets, bindings, schedules and queue settings before deployment.
+
 ## [4.11.1] - 2026-12-29
 
 ### Changed
@@ -2002,7 +2009,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.1...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.2...HEAD
+[4.11.2]: https://github.com/jwh3times/Nearcited/compare/v4.11.1...v4.11.2
 [4.11.1]: https://github.com/jwh3times/Nearcited/compare/v4.11.0...v4.11.1
 [4.11.0]: https://github.com/jwh3times/Nearcited/compare/v4.10.6...v4.11.0
 [4.10.6]: https://github.com/jwh3times/Nearcited/compare/v4.10.5...v4.10.6
