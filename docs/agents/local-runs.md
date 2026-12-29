@@ -50,7 +50,8 @@ Stop only that process tree, parent first. Check the matching HTTP and inspector
 Never stop every Node, Vite or workerd process on the machine.
 
 Build the web app before starting the API Worker. Its Vite `publicDir` is `apps/web/dist`.
-For a fresh bundle, stop the local Worker first and restart it after the build. Both Workers
+A web rebuild under `cf dev` kept the Worker serving on Windows. Restart it to pick up changed
+header rules or a new list of assets. Both Workers
 write generated output and development state under their own ignored `.cloudflare/`.
 
 ## Running tests on Windows

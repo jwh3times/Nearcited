@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import settings from "../api/deployment.json" with { type: "json" };
 
 // ADR 0019. Keep the apex exclusion and catch-all in the dashboard. No routes here.
 export default defineConfig(({ mode }) => ({
@@ -17,10 +18,8 @@ export default defineConfig(({ mode }) => ({
             SUPABASE_PUBLISHABLE_KEY: bindings.secret(),
           }
         : {
-            SUPABASE_URL: bindings.text("https://vjzwlvinotphwkrugthn.supabase.co"),
-            SUPABASE_PUBLISHABLE_KEY: bindings.text(
-              "sb_publishable_0QuNzqQvzgrx_I107ryqFw_Lsx4Ho4S",
-            ),
+            SUPABASE_URL: bindings.text(settings.vars.SUPABASE_URL),
+            SUPABASE_PUBLISHABLE_KEY: bindings.text(settings.vars.SUPABASE_PUBLISHABLE_KEY),
           },
   },
 }));

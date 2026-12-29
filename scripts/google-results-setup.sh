@@ -230,7 +230,7 @@ worker_secret() {
     WRITTEN_SECRET+=("$name (Worker secret)")
     printf '  %s✓ set%s %s on the nearcited Worker\n' "$GREEN" "$RESET" "$name"
   else
-    SKIPPED+=("Worker secret $name: op read $ref | pnpm --filter @nearcited/api exec cf workers secrets update $name" --worker nearcited --type secret_text)
+    SKIPPED+=("Worker secret $name: op read $ref | pnpm --filter @nearcited/api exec cf workers secrets update $name --worker nearcited --type secret_text")
     warn "Could not set $name. It is listed at the end to do by hand."
   fi
 }
