@@ -30,6 +30,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const defaultRoot = path.resolve(path.dirname(scriptPath), "..");
@@ -1413,6 +1414,7 @@ function classifyPatch(command, options) {
       const start = i + 1;
       while (i + 1 < lines.length && !lines[i + 1].startsWith("*** ")) i++;
       input.lines = lines.slice(start, i + 1);
+      input.atEnd = lines[i + 1] === "*** End of File";
     } else {
       input.content = "";
     }
@@ -1426,35 +1428,99 @@ function classifyPatch(command, options) {
   return findings;
 }
 
-// Locate the old lines of each hunk, including context. A marker in context is harmless.
-// A removal touches the line itself, an insertion the gap before the next old line.
-function patchTouchesBlock(text, blocks, lines) {
-  const source = text.split("\n");
-  const offsets = [0];
-  for (const line of source) offsets.push(offsets.at(-1) + line.length + 1);
-  const hunks = [[]];
-  for (const line of lines) {
-    if (line.startsWith("@@")) hunks.push([]);
-    else hunks.at(-1).push(line);
-  }
-  for (const hunk of hunks) {
-    const old = hunk.filter((s) => !s.startsWith("+")).map((s) => s.slice(1).trim());
-    if (!old.length) continue; // An addition without context appends at EOF.
-    for (let i = 0; i + old.length <= source.length; i++) {
-      if (!old.every((line, j) => source[i + j].trim() === line)) continue;
-      let at = i;
-      for (const line of hunk) {
-        const pos = offsets[at];
-        if (line.startsWith("+")) {
-          if (blocks.some((b) => b.start < pos && pos < b.end)) return true;
-        } else {
-          if (line.startsWith("-") && blocks.some((b) => b.start <= pos && pos < b.end)) return true;
-          at++;
-        }
-      }
+// Codex prefers an exact match anywhere ahead of the cursor to one that ignores whitespace.
+function findPatchLines(source, start, old, atEnd = false) {
+  const last = source.length - old.length;
+  const first = atEnd ? Math.max(start, last) : start;
+  for (const normalize of [(s) => s, (s) => s.trimEnd(), (s) => s.trim()]) {
+    const wanted = old.map(normalize);
+    for (let i = first; i <= last; i++) {
+      if (wanted.every((line, j) => normalize(source[i + j]) === line)) return i;
     }
   }
-  return false;
+  return -1;
+}
+
+// Preview an edit without writing it. Return null if a hunk cannot be placed or touches
+// a shared block. Context selects the edit but does not change the lines it matches.
+function patchedText(text, { lines, atEnd }, blocks = []) {
+  const source = text.split("\n");
+  if (source.at(-1) === "") source.pop();
+  const offsets = [0];
+  for (const line of source) offsets.push(offsets.at(-1) + line.length + 1);
+  const hunks = [{ anchor: "", body: [] }];
+  for (const line of lines) {
+    if (line.startsWith("@@")) hunks.push({ anchor: line.slice(3), body: [] });
+    else hunks.at(-1).body.push(line);
+  }
+
+  const result = [];
+  const appended = [];
+  let copied = 0;
+  let cursor = 0;
+  for (const hunk of hunks) {
+    if (hunk.anchor) {
+      const found = findPatchLines(source, cursor, [hunk.anchor]);
+      if (found < 0) return null;
+      cursor = found + 1;
+    }
+    const old = hunk.body.filter((s) => !s.startsWith("+")).map((s) => s.slice(1));
+    if (!old.length) {
+      for (const line of hunk.body) appended.push(line.slice(1));
+      continue;
+    }
+    cursor = findPatchLines(source, cursor, old, atEnd && hunk === hunks.at(-1));
+    if (cursor < 0) return null;
+    for (let i = copied; i < cursor; i++) result.push(source[i]);
+    for (const line of hunk.body) {
+      const pos = offsets[cursor];
+      if (line.startsWith("+")) {
+        if (blocks.some((b) => b.start < pos && pos < b.end)) return null;
+        result.push(line.slice(1));
+      } else {
+        if (line.startsWith("-")) {
+          if (blocks.some((b) => b.start <= pos && pos < b.end)) return null;
+        } else result.push(source[cursor]);
+        cursor++;
+      }
+    }
+    copied = cursor;
+  }
+  return result.concat(source.slice(copied), appended).join("\n");
+}
+
+// The file is shared with project hooks. Compare the generated registration, including
+// its matcher and timeout, independently of formatting and unrelated entries.
+function codexRegistrations(text) {
+  if (!text) return [];
+  let entries;
+  try {
+    entries = JSON.parse(text)?.hooks?.PreToolUse;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(entries)) return [];
+  return entries.flatMap((entry) => {
+    if (!Array.isArray(entry?.hooks)) return [];
+    const hooks = entry.hooks.filter((hook) =>
+      hook?.command === 'node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --codex');
+    return hooks.length ? [{ ...entry, hooks }] : [];
+  });
+}
+
+function editedText(text, tool, input) {
+  if (tool === "Write") return input.content;
+  if (tool === "apply_patch") return patchedText(text, input);
+  const edits = tool === "MultiEdit" ? input.edits : [input];
+  for (const edit of edits ?? []) {
+    if (!edit?.old_string || typeof edit.new_string !== "string") return null;
+    const old = edit.old_string.replaceAll("\r\n", "\n");
+    if (!text.includes(old)) return null;
+    text = edit.replace_all
+      ? text.replaceAll(old, () => edit.new_string)
+      : text.replace(old, () => edit.new_string);
+  }
+  return text;
 }
 
 // Findings for an Edit, Write, MultiEdit or NotebookEdit call.
@@ -1477,6 +1543,13 @@ export function classifyEdit(tool, input, { cwd = null, ctx, settings = emptySet
     }
     if (generated && key.startsWith(".codex/agents/")) {
       deny("D2", `\`${rel}\` is generated from \`.claude/agents/\` by scripts/sync-agents.mjs; an edit here is overwritten. Edit the source and run \`node scripts/sync-agents.mjs\`.`);
+    }
+    if (generated && key === ".codex/hooks.json") {
+      const text = ctx.readFile(file)?.replaceAll("\r\n", "\n");
+      const before = codexRegistrations(text);
+      if (before.length && !isDeepStrictEqual(before, codexRegistrations(editedText(text, tool, input)))) {
+        deny("D8", "The Codex guard registration is generated by scripts/sync-agents.mjs. Keep it intact when editing project hooks.");
+      }
     }
     const installed = new RegExp("^\\.agents/skills/([^/]+)/", platform === "win32" ? "i" : "").exec(rel);
     if (installed) {
@@ -1501,7 +1574,7 @@ export function classifyEdit(tool, input, { cwd = null, ctx, settings = emptySet
         const after = sharedBlocks(input.content.replaceAll("\r\n", "\n")).map((b) => b.text);
         if (blocks.map((b) => b.text).join("\0") !== after.join("\0")) deny("D4", blockReason);
       } else if (blocks.length && tool === "apply_patch") {
-        if (patchTouchesBlock(current.replaceAll("\r\n", "\n"), blocks, input.lines)) deny("D4", blockReason);
+        if (patchedText(current.replaceAll("\r\n", "\n"), input, blocks) === null) deny("D4", blockReason);
       } else if (blocks.length) {
         const text = current.replaceAll("\r\n", "\n");
         const edits = tool === "MultiEdit" && Array.isArray(input.edits) ? input.edits : [input];

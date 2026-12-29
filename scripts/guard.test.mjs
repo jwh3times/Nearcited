@@ -943,6 +943,31 @@ const AGENTS = [
   "",
 ].join("\n");
 
+test("Codex matches repeated lines after the patch anchor and earlier hunks", () => {
+  const root = "/work/project";
+  const text = [
+    "# Rules", "", "Our own rule.", "",
+    "<!-- shared:flow -->", "", "  Example", "Shared text.", "<!-- /shared:flow -->",
+    "", "Example", "Shared text.", "",
+  ].join("\n");
+  const ctx = fakeCtx({ root, dirs: [`${root}/.git`], files: { [`${root}/AGENTS.md`]: text } });
+  const patch = (hunks) =>
+    codexCall(codexCalls.linux.edit, ctx, `*** Begin Patch\n*** Update File: AGENTS.md\n${hunks}\n*** End Patch`);
+
+  assert.equal(patch("@@ # Rules\n-"), null);
+  assert.equal(patch("@@ Shared text.\n-Shared text.\n+local"), null);
+  assert.deepEqual(rules(patch("@@ <!-- shared:flow -->\n-")), ["D4"]);
+  assert.equal(patch("@@ <!-- /shared:flow -->\n-Shared text.\n+local"), null);
+  assert.deepEqual(rules(patch("@@ Our own rule.\n-Shared text.\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n <!-- /shared:flow -->\n+after\n@@\n-Shared text.\n+local"), null);
+  assert.equal(patch("@@\n-Shared text.\n+local\n*** End of File"), null);
+  assert.equal(patch("@@\n-Example  \n+local"), null);
+  assert.deepEqual(rules(patch("@@\n- Example\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n-Example\n+local"), null);
+  assert.deepEqual(rules(patch("@@\n-  Example\n+changed")), ["D4"]);
+  assert.equal(patch("@@\n+before\n <!-- shared:flow -->"), null);
+});
+
 test("Codex patches distinguish protected replacements from edits and deny changes inside shared blocks", () => {
   const root = "/work/project";
   const patch = (body, session) => {
@@ -1002,6 +1027,51 @@ test("a worktree's root is its own, and a repository that generates no mirrors i
   const plain = fakeCtx({ dirs: ["/other/.git"] });
   assert.equal(evaluate({ tool: "Edit", input: { file_path: "/other/.claude/skills/a/SKILL.md" } }, plain), null);
   assert.equal(evaluate({ tool: "Edit", input: { file_path: "/home/me/.claude/skills/a/SKILL.md" } }, plain), null);
+});
+
+test("the generated Codex registration survives patches and writes while project hooks stay editable", () => {
+  const file = ".codex/hooks.json";
+  const entry = {
+    matcher: "Bash|apply_patch",
+    hooks: [{ type: "command", command: 'node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" --codex', timeout: 10 }],
+  };
+  const own = { matcher: "Bash", hooks: [{ type: "command", command: "node local.mjs" }] };
+  const json = (...entries) => JSON.stringify({ hooks: { PreToolUse: entries } }, null, 2);
+  const current = json(entry, own);
+  const files = { ["/repo/" + file]: current, "/repo/scripts/guard.mjs": "" };
+  const ctx = fakeCtx(repo({ files }));
+  const patch = (body) => evaluate({
+    tool: "apply_patch", cwd: "/repo", input: { command: "*** Begin Patch\n" + body + "\n*** End Patch" },
+  }, ctx);
+  const update = "*** Update File: " + file + "\n";
+  const change = (word, replacement) => {
+    const line = current.split("\n").find((s) => s.includes(word));
+    return "@@\n-" + line + "\n+" + line.replace(word, replacement);
+  };
+  const local = change("local.mjs", "project.mjs");
+  assert.deepEqual(rules(patch("*** Delete File: " + file)), ["D8"]);
+  assert.deepEqual(rules(patch(update + "*** Move to: backup.json")), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("--codex", "--check"))), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("timeout", "other") + "\n" + local)), ["D8"]);
+  assert.deepEqual(rules(patch(update + change("Bash|apply_patch", "Bash"))), ["D8"]);
+  assert.equal(patch(update + local), null);
+  assert.equal(patch(update + '@@\n   "hooks": {\n+    "PostToolUse": [],\n     "PreToolUse": ['), null);
+  assert.deepEqual(rules(patch(update + "@@\n+invalid trailing text")), ["D8"]);
+  assert.deepEqual(rules(patch(update + "@@\n-not found\n+changed")), ["D8"]);
+  const write = (content) => edit("Write", { file_path: file, content }, { files });
+  assert.deepEqual(rules(write(json(own))), ["D8"]);
+  assert.equal(write(json(own, entry)), null);
+  assert.equal(write(json({ ...entry, hooks: [...entry.hooks, ...own.hooks] })), null);
+  const edits = [
+    { old_string: "local.mjs", new_string: "project.mjs" },
+    { old_string: "apply_patch", new_string: "Edit" },
+  ];
+  assert.deepEqual(rules(edit("MultiEdit", { file_path: file, edits }, { files })), ["D8"]);
+  assert.equal(edit("MultiEdit", { file_path: file, edits: edits.slice(0, 1) }, { files }), null);
+  const replace = (old_string, new_string) => edit("Edit", { file_path: file, old_string, new_string }, { files });
+  assert.deepEqual(rules(replace("PreToolUse", "PostToolUse")), ["D8"]);
+  assert.equal(replace("local.mjs", "project.mjs"), null);
+  assert.equal(edit("Write", { file_path: file, content: "{}" }, { files: { ["/repo/" + file]: json(own) } }), null);
 });
 
 test("an Edit overlapping a shared block in AGENTS.md is denied; one outside it passes", () => {
