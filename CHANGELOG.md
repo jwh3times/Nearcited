@@ -14,6 +14,12 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.5] - 2026-12-29
+
+### Changed
+
+- Bump `@fontsource-variable/manrope` from `5.3.2` to `6.0.0` (#557)
+
 ## [4.11.4] - 2026-12-29
 
 ### Changed
@@ -2021,7 +2027,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.4...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.5...HEAD
+[4.11.5]: https://github.com/jwh3times/Nearcited/compare/v4.11.4...v4.11.5
 [4.11.4]: https://github.com/jwh3times/Nearcited/compare/v4.11.3...v4.11.4
 [4.11.3]: https://github.com/jwh3times/Nearcited/compare/v4.11.2...v4.11.3
 [4.11.2]: https://github.com/jwh3times/Nearcited/compare/v4.11.1...v4.11.2
