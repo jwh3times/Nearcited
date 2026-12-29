@@ -259,8 +259,8 @@ businesses it named and the pages it relied on as JSON. Three things about it ar
 - **Searches are called directly and capped.** The tool's default filters results through code
   execution, which a trial showed takes more time and tokens for a similar answer. The cap is a
   tuning value and is the main cost control.
-- **A declined prompt is re-run on Anthropic's fallback model** (`fallbacks: "default"`), so a
-  scan does not fail on a safety classifier. The usage rows record which model answered.
+- **Claude requests Anthropic's default fallback** (`fallbacks: "default"`). The provider
+  records usage and which model answered. A final refusal still fails the check.
 
 **What a Claude check is billed for.** Anthropic bills search results as input tokens, with a
 flat fee for each search on top, and on a turn with several searches the earlier results are read
@@ -2491,7 +2491,8 @@ and the operator and written by no API role: only the worker's `receive_receipt(
 `record_receipt_drop()`, `drop_expired_held_contacts()` and `drop_spent_contacts()` write them,
 with the `stop_review_requests` and `forget_asked_contact` triggers, which delete a location's
 contacts when its review requests stop and a contact when its request ends, and
-`operator_review_suspension()`, which deletes those of every location a suspension reaches.
+`end_suspended_reviews()`, which deletes contacts at every location covered by a suspension,
+whether the operator or the incident check imposed it.
 `confirm_receipt_sender()` and `decline_receipt_sender()`, which answer an owner or admin of the
 organization and no one else, the operator included, decide a sender. The database's owner alone
 runs `end_reviews_after_restore()`, which empties `customer_contacts` after a restore.
@@ -3331,7 +3332,7 @@ separately before publication.
 | Merchant setup, owner ID, version and step timestamps | Current owner through the setup function and their own acceptance, test and due dates through the renewal function. Service role for records | Deleted with the business review on organization closure | Resume after acceptance, check isolation and repeat after a fresh decision |
 | Separately authorized restriction fingerprint, basis and expiry | Service role only, with no account link | Stops matching at expiry. The sweep deletes expired holds | Check a returning business before and after expiry, then run the cleanup |
 | Suspension of review requests: scope, reason, dates, whether it ended access, who decided and the business fingerprints it follows, with each owner's appeal in their own words | Operator, without the fingerprints. Owners of the organization in the app and the account export, without who decided. An owner of the same business elsewhere learns only that it is restricted. No direct table access | Deleted with the organization. One of the whole service has no scheduled expiry | Suspend, appeal and lift one with a generated account, read it from a second account of the same business, then close the first |
-| Review request incident: what failed, where, the dates of each step and random references to the requests or privacy requests involved | Operator. The references only through a recorded look. An owner learns only that requests are paused. No direct table access | No scheduled expiry. Outlives its organization and location, without their names | Report one with a generated account, close the account, then read the incident |
+| Review request incident: what failed, where, the dates of each step and random references to the requests or privacy requests involved | Operator. The references only through a recorded look. An owner sees a pause without its cause, may also see advice on volume and rates, and sees a suspension after a critical incident. No direct table access | No scheduled expiry. Outlives its organization and location, without their names | Report one with a generated account, close the account, then read the incident |
 | Identity, roles, invitations, reports and notices | Supabase Auth, organization members according to role, intended recipients and Resend for app mail | Membership ends on removal, invitation expiry limits acceptance, organization rows cascade on closure. Other sign-ins and delivered copies remain | Exercise members, closing and sign-in journeys and inspect local mail |
 | Support and privacy correspondence | Sender, operator and mail providers | Mailbox deletion and retention require review | Confirm routing, retention and deletion with an approved test inbox |
 | Billing and plan access | Owners, operator and Stripe exchange organization and subscription identifiers, email, plan and quantity. Stripe also receives the acceptance time, dated terms version and monthly amount. Payment details go to Stripe | Subscription cancelled on closure, Stripe records separate | Inspect simulated checkout and signed billing events |

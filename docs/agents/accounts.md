@@ -15,9 +15,9 @@ anything in this area.
   helpers every policy reads. `closings` is read by no API role, keeps the addresses only until
   the email has gone, and keeps the fingerprint of the owner's email only thirty days, which
   `create_organization()` checks so that closing is not a way to a second free first scan.
-  Everything an organization holds is downloaded only through `export_organization()`, which
-  answers only an owner, and never holds a sign-in, the operator's record of changes or what the
-  providers were paid.
+  Only an owner can download the organization's export through `export_organization()`. It
+  excludes sign-in credentials, the operator's record of changes, provider costs, customer
+  contacts, receipt senders and dropped receipts.
 - **A person joins an organization only by accepting an invitation to their own address, and an
   organization always keeps an owner.** No API role writes `memberships`: `create_organization()`
   adds its maker, `accept_invitation()` adds the person signed in with the address an owner

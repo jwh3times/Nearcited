@@ -203,7 +203,7 @@ system works; this file only settles vocabulary.
 - **Group approval**: a member's yes to all eligible **review requests** waiting at one
   location. Each request is a separate **action**.
 - **Provider acceptance**: the email service has accepted a **review request** for sending.
-  This starts the twelve-month repeat restriction and the 24-hour address deletion clock.
+  The twelve-month repeat restriction starts then, and the customer's address is deleted at once.
 - **Confirmed delivery**: the email service reports that the recipient's mail server accepted
   the **review request**. It says nothing about whether the customer read it or left a review.
 - **Review request reservation**: one place in the business's monthly **allowance** held
@@ -306,9 +306,9 @@ system works; this file only settles vocabulary.
   everything measured stays readable.
 - **Set aside**: said of a prompt made inactive because the plan covers fewer. A larger plan
   restores it. A **retired** prompt is one its owner made inactive, which no plan restores.
-- **Export**: everything an organization holds, as a ZIP its owner downloads at any time: a
-  spreadsheet for each list and all of it in one file another tool can read. It holds no sign-in,
-  nothing of the operator's record of changes and nothing about what the providers were paid. See
+- **Export**: a ZIP an owner can download with the organization's records, as spreadsheets
+  and a single machine-readable file. It excludes sign-in credentials, the operator's record of
+  changes, provider costs, customer contacts, receipt senders and dropped receipts. See
   "Downloading everything" in `docs/architecture.md`.
 - **Closing**: an owner ending their account. The organization is out of reach from the ask, and
   the worker cancels the subscription, removes each connection, deletes the organization and the

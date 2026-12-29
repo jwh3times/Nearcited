@@ -95,6 +95,10 @@ Read the install output for unmet peers against the same install on `main`.
   URL. 1.3.0, a minor, dropped `?beta=true` from it and turned `pnpm test` red; the fix was to
   update that assertion on the PR's branch (PR #239, its review comment and the commit pushed to
   it). A red there that names only the request URL is that change, not a break.
+- With `@anthropic-ai/sdk` 1.25.0 (#550), `BetaStopDetails` is a union. On TS2339 for
+  `category`, check `response.stop_details?.type === "refusal"` before reading the field.
+  Checking `stop_reason` alone does not narrow the details. Run the Claude refusal tests and
+  the API typecheck.
 - `@electric-sql/pglite` major: it runs the migrations and row-level security tests in
   `packages/db`. Read the release notes; run `pnpm test`.
 - TypeScript or Biome major: run `pnpm typecheck` and `pnpm lint`; cite the compiler option or lint
