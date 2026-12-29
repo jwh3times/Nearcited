@@ -1296,6 +1296,9 @@ The repository is set up for Claude Code and Codex.
   `/open-pr` checks a branch against the rules in `AGENTS.md`, refreshes the docs and opens the pull
   request; `/land` merges a pull request you name and confirms its release and deploy;
   `/dependabot` reviews the open Dependabot pull requests and hands the ones you name to `/land`;
+  `/deliver` runs a user-started session that can merge its own pull requests. This repository has
+  not opted in: delivery stays unavailable until its path lists and the explicit grant in the
+  merging guide are configured;
   `/end-session` records what a session learned, files new work and human follow-ups as issues,
   and cleans up; `/handoff` and `/lets-go` pass a session between machines; `docs-updater`, which
   `/open-pr` and `/end-session` run, keeps these documents true to the code; `/what-next` ranks the
