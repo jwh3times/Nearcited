@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.1] - 2026-12-29
+
+### Changed
+
+- The hosted Pages Worker now builds and runs with Cloudflare’s `cf` CLI and Vite. Its routes stay in the dashboard. CI checks the built configuration and performs a dry run before deployment.
+- The repository guard now blocks production Worker deployments and secret changes through `cf`.
+
 ## [4.11.0] - 2026-12-29
 
 ### Added
@@ -1995,7 +2002,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.0...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.1...HEAD
+[4.11.1]: https://github.com/jwh3times/Nearcited/compare/v4.11.0...v4.11.1
 [4.11.0]: https://github.com/jwh3times/Nearcited/compare/v4.10.6...v4.11.0
 [4.10.6]: https://github.com/jwh3times/Nearcited/compare/v4.10.5...v4.10.6
 [4.10.5]: https://github.com/jwh3times/Nearcited/compare/v4.10.4...v4.10.5
