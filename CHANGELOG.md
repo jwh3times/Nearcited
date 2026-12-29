@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.10.6] - 2026-12-29
+
+### Changed
+
+- Clarified which records an organization export excludes, when customer addresses are deleted, and which records stay on hold during a suspected breach. The guides now explain what owners see when review requests are suspended.
+- Updated local setup, agent checks, rollback and dependency review instructions.
+
 ## [4.10.5] - 2026-12-29
 
 ### Changed
@@ -1978,7 +1985,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.10.5...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.10.6...HEAD
+[4.10.6]: https://github.com/jwh3times/Nearcited/compare/v4.10.5...v4.10.6
 [4.10.5]: https://github.com/jwh3times/Nearcited/compare/v4.10.4...v4.10.5
 [4.10.4]: https://github.com/jwh3times/Nearcited/compare/v4.10.3...v4.10.4
 [4.10.3]: https://github.com/jwh3times/Nearcited/compare/v4.10.2...v4.10.3
