@@ -1,0 +1,13 @@
+{
+  "vars": {
+    "SUPABASE_URL": "https://vjzwlvinotphwkrugthn.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_0QuNzqQvzgrx_I107ryqFw_Lsx4Ho4S",
+    "PROVIDER_MODE": "live",
+    "APP_URL": "https://nearcited.com",
+    "EMAIL_FROM": "Nearcited <reports@nearcited.com>",
+    "EMAIL_REPLY_TO": "support@nearcited.com",
+    "CLOUDFLARE_ZONE_ID": "6fe7a0d57c6ac9c92fa89a00c06690a3"
+  },
+  "crons": ["0 9 * * *", "*/5 * * * *"],
+  "queue": "nearcited-scans"
+}

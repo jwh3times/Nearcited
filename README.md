@@ -576,6 +576,7 @@ scripts/        integration-db.sh prepares a plain Postgres for the store integr
                 create-audit.mjs creates and revokes shareable audits.
                 bootstrap-private.mjs and sync-main.mjs manage the private companion checkout.
                 prepare-tuning.mjs writes the tuning file the Worker bundles.
+                check-worker.mjs checks the built settings under each Worker's .cloudflare/ folder.
                 hosted-pages-setup.sh walks the owner through the Cloudflare setup for hosted pages, once.
                 local-env.mjs writes the three local env files from `supabase status`, and makes
                 the key connections are sealed with.
@@ -641,13 +642,14 @@ With `PROVIDER_MODE=mock` (or in a test organization), "Run scan" returns genera
 app shows a banner saying so. To fire the daily schedule by hand:
 
 ```sh
-curl "http://localhost:8787/cdn-cgi/handler/scheduled"
+curl --get --data-urlencode 'cron=0 9 * * *' http://127.0.0.1:8787/cdn-cgi/local/scheduled
 ```
 
 ## Configuration
 
-The Worker reads its settings from `vars` in `apps/api/wrangler.jsonc`. Locally,
-`apps/api/.dev.vars` overrides them; in production, secrets are set with `wrangler secret put`.
+The Worker reads its settings from `vars` in `apps/api/deployment.json`. Locally,
+`cf dev` uses bindings from `apps/api/.dev.vars` instead. In production, set secrets with
+`cf workers secrets update` as described under Deploy.
 
 | Name | Secret | What it is |
 | --- | --- | --- |
@@ -672,7 +674,7 @@ The Worker reads its settings from `vars` in `apps/api/wrangler.jsonc`. Locally,
 | `STRIPE_WEBHOOK_SECRET` | yes | Optional. The signing secret of the webhook endpoint registered at Stripe, which points at `/api/stripe/webhook`. |
 | `WORDPRESS_LOCAL_ORIGIN` | no | Optional, and only on a developer's machine: the one origin of a WordPress run there for testing, such as `http://localhost:8099`, which the Worker may then reach over http. Never set on a deployment. |
 | `CLOUDFLARE_HOSTNAMES_TOKEN` | yes | Optional. A Cloudflare API token that may create and remove custom hostnames on the zone below, and nothing else. Without it and the zone ID, no answer subdomain is offered, except on sample data, where nothing is registered anywhere. |
-| `CLOUDFLARE_ZONE_ID` | no | The Cloudflare zone answer subdomains are registered on as custom hostnames: `nearcited.com`'s. Set in `wrangler.jsonc`. |
+| `CLOUDFLARE_ZONE_ID` | no | The Cloudflare zone answer subdomains are registered on as custom hostnames: `nearcited.com`'s. Set in `deployment.json`. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | yes | Optional. This deployment's project at Google, which owners sign in through to connect Google Analytics. Its redirect address is the app's `/google/return`. Without both, no such connection is offered or read. |
 | `CONNECTIONS_KEY` | yes | Optional. The key a connection's sign-in is sealed with: 32 random bytes in base64 (`openssl rand -base64 32`). Without it nothing can be connected, no review request is proposed or sent, and no opt-out, bounce or complaint is recorded. Keep this key stable. Changing it makes saved sign-ins unreadable, breaks fingerprint matching and invalidates review form links. Unsubscribe links signed with it stop working too unless it is kept in `REVIEW_LINK_KEYS`. `pnpm local:env` makes one for the local machine. |
 
@@ -684,12 +686,12 @@ are safe to ship to the browser.
 | `VITE_SUPABASE_URL` | The same project URL. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | The same publishable key. |
 
-The Pages Worker has two settings, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, in
-`apps/pages/cloudflare.config.ts`, which point at production. Neither is secret. Locally,
+The Pages Worker's `apps/pages/cloudflare.config.ts` reads `SUPABASE_URL` and
+`SUPABASE_PUBLISHABLE_KEY` from the same `apps/api/deployment.json`. Neither is secret. Locally,
 `apps/pages/.dev.vars` points them at the local stack instead, so `pnpm --filter @nearcited/pages
 dev` reads the local database.
 
-None of these files is committed. `apps/api/.dev.vars.example`, `apps/web/.env.example` and
+The local env files are ignored by Git. `apps/api/.dev.vars.example`, `apps/web/.env.example` and
 `apps/pages/.dev.vars.example` are the templates.
 
 ## Commands
@@ -707,7 +709,7 @@ None of these files is committed. `apps/api/.dev.vars.example`, `apps/web/.env.e
 | `pnpm test-account:create` | Make the deployment's test account and grant it the `test` platform role; safe to run again (needs `SUPABASE_SECRET_KEY`, `TEST_ACCOUNT_EMAIL`, `TEST_ACCOUNT_PASSWORD`) |
 | `pnpm local:env` | Write `apps/api/.dev.vars`, `apps/web/.env.local` and `apps/pages/.dev.vars` from the examples and `supabase status`, with a newly made `CONNECTIONS_KEY` (`--force` replaces existing files, and so makes a new key) |
 | `pnpm billing:check` | Ask Stripe and the deployment whether billing is set up as the app expects (Tax active with a registration, the portal set to cancel only, the webhook registered with the events the app acts on and answering 400 to an unsigned request, each paid plan's prices, stronger ones included, matching, every recorded subscription existing under the key). Reads only; exits 1 when a check fails (needs `STRIPE_SECRET_KEY` and `SUPABASE_SECRET_KEY`) |
-| `pnpm cf:deploy` | Build, then `wrangler deploy` for the Worker, then `cf` for the Pages Worker |
+| `pnpm cf:deploy` | Build the web app, then build, validate and deploy each Worker with `cf`, API first |
 | `scripts/hosted-pages-setup.sh` | A wizard for the Cloudflare setup hosted pages need, run once by the owner after a deploy (see [Deploy](#deploy)) |
 | `pnpm db:types` | Write `packages/shared/src/database.types.ts` from the local Supabase database (needs the local stack running: `pnpm exec supabase start`) |
 | `pnpm --filter @nearcited/api test` | One package's tests (`api`, `web`, `shared`, `pages` or `db`) |
@@ -726,7 +728,7 @@ None of these files is committed. `apps/api/.dev.vars.example`, `apps/web/.env.e
 `--website`, `--samples` (1 to 5, default 5) and `--prompt` once for each of 1 to 5 prompts. It
 prints the link. It needs `SUPABASE_SECRET_KEY`, `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` in the environment, and reads the Supabase URL, the app URL and the queue
-name from `apps/api/wrangler.jsonc`. Keep the values out of files in this repository; for
+name from `apps/api/deployment.json`. Keep the values out of files in this repository; for
 example, run it under `op run` with an env file of 1Password references. `billing:check` is run
 the same way; it reads the deployment address and Supabase project from the same file. The operator can make the
 same audit from the Audits section of the operator page, with no keys to hand.
@@ -1059,36 +1061,38 @@ For the Windows Docker setup, see [the store integration test](docs/agents/local
 2. Create the queues:
    ```sh
    cd apps/api
-   pnpm exec wrangler queues create nearcited-scans
-   pnpm exec wrangler queues create nearcited-scans-dlq
+   pnpm exec cf queues create --queue-name nearcited-scans
+   pnpm exec cf queues create --queue-name nearcited-scans-dlq
    ```
-3. In `apps/api/wrangler.jsonc`, set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL` and
-   `EMAIL_FROM`. To serve it on your own domain, set `routes` to that domain with
-   `custom_domain`; the domain's DNS has to be on the same Cloudflare account. `EMAIL_FROM`
+3. In `apps/api/deployment.json`, set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `APP_URL` and
+   `EMAIL_FROM`. To serve it on your own domain, set `domains` in
+   `apps/api/cloudflare.config.ts`. Also update `scripts/check-worker.mjs` to expect that domain.
+   The DNS zone must belong to the Cloudflare account. Replace the corresponding URLs in the web setup. `EMAIL_FROM`
    has to be an address on a domain verified with Resend.
 4. Deploy. From the repo root, with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set in
    the environment: `pnpm cf:deploy`. It deploys the Worker, then the Pages Worker
-   (`nearcited-pages`, from `apps/pages`), whose `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in
-   `apps/pages/cloudflare.config.ts` are set to the same project's, and which holds no secret. The
+   (`nearcited-pages`, from `apps/pages`). Both use the Supabase settings from step 3. The
+   Pages Worker holds no secret. The
    Cloudflare API token needs permission to edit Workers and Queues.
-5. Set the secrets on the Worker the deploy created, from `apps/api`:
+5. Set the secrets on the Worker the deploy created, from `apps/api`.
+   Supply each value on standard input from a secret manager. Never put the value on the command line.
    ```sh
-   pnpm exec wrangler secret put SUPABASE_SECRET_KEY
-   pnpm exec wrangler secret put RESEND_API_KEY   # optional: emailed reports and notices
-   pnpm exec wrangler secret put RESEND_WEBHOOK_SECRET   # optional: bounces and complaints stop review requests; the signing secret of the webhook at Resend
-   pnpm exec wrangler secret put OPENAI_API_KEY   # optional: live ChatGPT checks
-   pnpm exec wrangler secret put ANTHROPIC_API_KEY   # optional: live Claude checks and drafts
-   pnpm exec wrangler secret put DATAFORSEO_LOGIN   # optional: Google checks, with the next two
-   pnpm exec wrangler secret put DATAFORSEO_PASSWORD
-   pnpm exec wrangler secret put MAPBOX_TOKEN
-   pnpm exec wrangler secret put STRIPE_SECRET_KEY   # optional: subscriptions, with the next
-   pnpm exec wrangler secret put STRIPE_WEBHOOK_SECRET
-   pnpm exec wrangler secret put CLOUDFLARE_HOSTNAMES_TOKEN   # optional: answer subdomains; may create and remove custom hostnames on the zone only
-   pnpm exec wrangler secret put CONNECTIONS_KEY   # optional: connecting accounts; `openssl rand -base64 32` makes one
-   pnpm exec wrangler secret put REVIEW_STOP_KEY   # required for opt-outs, cancellations and delivery reports
-   pnpm exec wrangler secret put REVIEW_LINK_KEYS  # optional signing keys, newest first
-   pnpm exec wrangler secret put GOOGLE_CLIENT_ID   # optional: Google Analytics connections, with the next
-   pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
+   pnpm exec cf workers secrets update SUPABASE_SECRET_KEY --worker nearcited --type secret_text
+   pnpm exec cf workers secrets update RESEND_API_KEY --worker nearcited --type secret_text   # optional: emailed reports and notices
+   pnpm exec cf workers secrets update RESEND_WEBHOOK_SECRET --worker nearcited --type secret_text   # optional: bounces and complaints stop review requests; the signing secret of the webhook at Resend
+   pnpm exec cf workers secrets update OPENAI_API_KEY --worker nearcited --type secret_text   # optional: live ChatGPT checks
+   pnpm exec cf workers secrets update ANTHROPIC_API_KEY --worker nearcited --type secret_text   # optional: live Claude checks and drafts
+   pnpm exec cf workers secrets update DATAFORSEO_LOGIN --worker nearcited --type secret_text   # optional: Google checks, with the next two
+   pnpm exec cf workers secrets update DATAFORSEO_PASSWORD --worker nearcited --type secret_text
+   pnpm exec cf workers secrets update MAPBOX_TOKEN --worker nearcited --type secret_text
+   pnpm exec cf workers secrets update STRIPE_SECRET_KEY --worker nearcited --type secret_text   # optional: subscriptions, with the next
+   pnpm exec cf workers secrets update STRIPE_WEBHOOK_SECRET --worker nearcited --type secret_text
+   pnpm exec cf workers secrets update CLOUDFLARE_HOSTNAMES_TOKEN --worker nearcited --type secret_text   # optional: answer subdomains; may create and remove custom hostnames on the zone only
+   pnpm exec cf workers secrets update CONNECTIONS_KEY --worker nearcited --type secret_text   # optional: connecting accounts; `openssl rand -base64 32` makes one
+   pnpm exec cf workers secrets update REVIEW_STOP_KEY --worker nearcited --type secret_text   # required for opt-outs, cancellations and delivery reports
+   pnpm exec cf workers secrets update REVIEW_LINK_KEYS --worker nearcited --type secret_text  # optional signing keys, newest first
+   pnpm exec cf workers secrets update GOOGLE_CLIENT_ID --worker nearcited --type secret_text   # optional: Google Analytics connections, with the next
+   pnpm exec cf workers secrets update GOOGLE_CLIENT_SECRET --worker nearcited --type secret_text
    ```
    Until `SUPABASE_SECRET_KEY` is set, the app serves and sign-in works, but no scan can run.
    Without `CONNECTIONS_KEY` nothing can be connected. Without `CLOUDFLARE_HOSTNAMES_TOKEN`, no
@@ -1181,7 +1185,7 @@ to the vault with the test account's `username` (an email) and `password`; run
 `pnpm test-account:create` with `SUPABASE_SECRET_KEY`, `TEST_ACCOUNT_EMAIL` and
 `TEST_ACCOUNT_PASSWORD` in the environment; then set the repository variable `SMOKE_TEST` to `on`.
 
-`PROVIDER_MODE` in `apps/api/wrangler.jsonc` is `live`, so the deployed Worker runs real checks.
+`PROVIDER_MODE` in `apps/api/deployment.json` is `live`, so the deployed Worker runs real checks.
 Exactly `mock` serves generated data instead, which is what `.dev.vars.example` sets for local
 development. Any other value means live. A live build needs the private
 tuning file, so the deploy has to run where `private/` is checked out, which the workflow does.
@@ -1198,7 +1202,8 @@ answers 503 `drafts_unavailable`, except for a test organization, whose drafts a
 - **CI** (`.github/workflows/ci.yml`) runs on every pull request and on `main`. On a pull request it
   also runs `Merged migrations are unchanged` (`scripts/check-migrations.mjs`), which fails a branch
   that edits, renames or deletes a migration already on `main`. All five jobs are required checks:
-  that one, `Lint, typecheck, test, build`, `Store against Postgres and PostgREST`,
+  that one, `Lint, typecheck, test, build` (including a check of each Worker's built settings
+  and a dry run of both deploys), `Store against Postgres and PostgREST`,
   `Verify generated agent config`, which also checks that the installed skills match their lock
   and install commands (`scripts/check-skills.mjs`), that the agent sources read correctly from
   their generated copies (`pnpm lint:agents`), and that local doc links resolve and the doc map
@@ -1256,8 +1261,9 @@ without it.
 The one thing the build takes from it is `private/tuning.json`: prompt wording, score weights and
 the instructions a draft is written from, and how Google results are checked, as data. All the code
 that uses those values is here,
-with placeholder defaults in `packages/shared/src/tuning.ts`. Wrangler runs
-`scripts/prepare-tuning.mjs` before every dev session and deploy, which bundles the private file
+with placeholder defaults in `packages/shared/src/tuning.ts`. The API package runs
+`scripts/prepare-tuning.mjs` before `cf dev` and `cf build`. Vite also prepares the alias on
+startup. Deploy uses that checked build, which bundles the private file
 when it is present and the defaults when it is not. Live scans refuse to run on the defaults, so a
 build without the private file cannot store placeholder results as measurements, and no draft is
 written on real data from the placeholder instructions. A tuning file without the draft settings

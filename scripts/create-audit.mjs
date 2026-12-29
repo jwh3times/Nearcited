@@ -21,37 +21,14 @@ export const MAX_PROMPTS = 5;
 export const MAX_SAMPLES = 5;
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
-/** Removes comments and trailing commas from JSONC, leaving strings (and the URLs in them) alone. */
-export function stripJsonc(text) {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"') {
-      const start = i;
-      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
-      out += text.slice(start, i + 1);
-    } else if (char === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") i++;
-      out += "\n";
-    } else if (char === "/" && text[i + 1] === "*") {
-      i = text.indexOf("*/", i + 2);
-      if (i === -1) break;
-      i++;
-    } else {
-      out += char;
-    }
-  }
-  return out.replace(/,(\s*[}\]])/g, "$1");
-}
-
 /** Where the deployment lives, from the Worker's own config so the two cannot drift apart. */
 export function readDeployment(root) {
-  const file = join("apps", "api", "wrangler.jsonc");
-  const config = JSON.parse(stripJsonc(readFileSync(join(root, file), "utf8")));
+  const file = join("apps", "api", "deployment.json");
+  const config = JSON.parse(readFileSync(join(root, file), "utf8"));
   const deployment = {
     supabaseUrl: config.vars?.SUPABASE_URL,
     appUrl: config.vars?.APP_URL,
-    queue: config.queues?.producers?.[0]?.queue,
+    queue: config.queue,
   };
   for (const [key, value] of Object.entries(deployment)) {
     if (typeof value !== "string" || !value) throw new Error(`${file} does not set ${key}.`);

@@ -13,7 +13,7 @@ import type {
   SubscriptionFitMessage,
 } from "@nearcited/shared";
 
-/** Bindings and variables from wrangler.jsonc, plus secrets set with `wrangler secret put`. */
+/** Bindings and variables from cloudflare.config.ts, plus Worker secrets. */
 export interface Env {
   ASSETS: Fetcher;
   /**

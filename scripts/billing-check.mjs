@@ -9,12 +9,11 @@
 //   STRIPE_SECRET_KEY     the key the deployed Worker uses (a test-mode or a live one)
 //   SUPABASE_SECRET_KEY   to read the provider's price IDs off the plans, which no page shows
 //
-// The deployment's address and its Supabase project are read from apps/api/wrangler.jsonc.
+// The deployment's address and its Supabase project are read from apps/api/deployment.json.
 // Exits 0 when every check passes, 1 when any fails.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { stripJsonc } from "./create-audit.mjs";
 
 /** The events the Worker's webhook acts on. An endpoint missing any would leave plans stale. */
 export const WEBHOOK_EVENTS = [
@@ -171,9 +170,7 @@ async function main() {
     return 2;
   }
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const { vars } = JSON.parse(
-    stripJsonc(readFileSync(join(root, "apps/api/wrangler.jsonc"), "utf8")),
-  );
+  const { vars } = JSON.parse(readFileSync(join(root, "apps/api/deployment.json"), "utf8"));
   const live = !/^(sk|rk)_test_/.test(key);
   const webhookUrl = `${vars.APP_URL.replace(/\/$/, "")}/api/stripe/webhook`;
 

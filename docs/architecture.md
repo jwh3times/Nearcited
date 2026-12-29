@@ -8,9 +8,11 @@ Everything below is the main one.
 
 - **`fetch`**: the HTTP API, a Hono app mounted at `/api`, and beside it `/r/:token`, the question
   a review request's link opens on the way to the review form (`apps/api/src/found.ts`; see
-  "Actions"). Only `/api/*` and `/r/*` reach the Worker (`run_worker_first`), and the Vite dev
+  "Actions"). Only `/api/*` and `/r/*` reach the Worker (`runWorkerFirst`), and the Vite dev
   server proxies both to it. Every other path is served from the web app's build output, with unknown paths falling back to
-  `index.html` so client-side routes work. That routing lives in `wrangler.jsonc` under `assets`.
+  `index.html` so client-side routes work. That routing lives in `apps/api/cloudflare.config.ts` under `assets`.
+  Vite takes the web build as its public directory. Each Worker uses `cf` with the Cloudflare
+  Vite plugin. `scripts/check-worker.mjs` checks the generated config before deployment.
   The build output includes `third-party-licenses.md`, the licences of the packages the web app
   bundles, which is therefore public at `/third-party-licenses.md` with no sign-in. It is a static
   asset and no route, and a missing one would be answered with `index.html` like any unknown path
@@ -74,7 +76,7 @@ Everything below is the main one.
   `{ draft_id, step }` writes one draft a member asked for (see "Drafts"). A message shaped
   `{ closing_id, step }` closes one account (see "Closing an account"). A message shaped `{ fit_subscription: organization_id }` reprices one subscription without the stronger lines its plan no longer sells (`fitSubscription`, `apps/api/src/billing/fit.ts`; see "Tenancy"). A message shaped `{ opt_out: { organization_id, fingerprint } }` or `{ stopped: { fingerprint, reason } }` records an opt-out, or a hard bounce or a complaint, that a route checked (`recordDoNotAsk`; see "Actions"). A message shaped `{ found_opened: true }` or `{ found: { action_id, answer, assistant } }` counts an opening of the question on the way to a review form, or a customer's answer to it (`recordFound`, `apps/api/src/found.ts`; see "Actions"). The consumer is handed
   up to five messages at a time and works through them one after another. A lone message waits
-  at most a second for others to join it (`max_batch_timeout` in `wrangler.jsonc`), because
+  at most a second for others to join it (`maxBatchTimeout` in `apps/api/cloudflare.config.ts`), because
   somebody is usually watching the page for it; a message that lands in a batch behind scans
   still waits for those to finish.
 - **`email`** rejects every forwarded message with `setReject` before reading headers or
@@ -132,7 +134,7 @@ location never scanned, otherwise once its last scan is the organization's `scan
 hours old. It is null when no scheduled run would scan it: the location is paused by its plan, has
 no active prompt or keyword, or its organization is closing. The daily run starts at 09:00 UTC, which
 `daily_scan_time()` says too; a test in `packages/db` fails when it and the cron in
-`apps/api/wrangler.jsonc` differ. That run takes, through `locations_due_for_scan`, each location
+`apps/api/deployment.json` differ. That run takes, through `locations_due_for_scan`, each location
 whose due time has passed and that has no scan queued or running from the last six hours, those
 never scanned first and then the longest since their last scan, at most 100 (see "Limits to design
 around").
@@ -199,7 +201,7 @@ live in the private companion repository as `private/tuning.json`
 ```
 private/tuning.json (maintainers and the deploy workflow only)
         |
-scripts/prepare-tuning.mjs      run by wrangler before dev, deploy and dry run
+scripts/prepare-tuning.mjs      run before cf dev and each Vite build, including deploys and dry runs
         |
 apps/api/.tuning/tuning.json    gitignored: { source: "private", tuning } or { source: "default" }
         |
@@ -423,7 +425,7 @@ Failure handling in `runScan`:
   measurements.
 - **A provider throws**: the scan is marked failed with the error, and the error is rethrown so
   the queue redelivers. A redelivered scan re-runs from scratch and replaces any earlier results.
-  After `max_retries` the message goes to the dead-letter queue.
+  After `maxRetries` the message goes to the dead-letter queue.
 - **One failed check fails the whole scan.** Scoring a partial scan would move the number for
   reasons unrelated to the business. Revisit this once real providers show how flaky they are.
 - **A failed scan changes no alert.** Alerts are written only by `complete_scan()`, with the
@@ -1304,7 +1306,7 @@ five can break or pause in practice.
   address go (below). A `wordpress` one deletes its application password at the
   site (below), and a `google_analytics` one posts its refresh token to Google's revoke endpoint.
 - **A lost message is asked for again.** If the send fails, the request still succeeds and logs it.
-  If a step throws, the queue redelivers it, and after `max_retries` it goes to the dead-letter
+  If a step throws, the queue redelivers it, and after `maxRetries` it goes to the dead-letter
   queue. Either way the connection stays `removing`, and every 15 minutes the schedule queues again
   (`requeueStalledRemovals`) each removal asked for more than 15 minutes ago.
 - **A sync reads what the sign-in reaches.** Connecting queues `{ connection_id, step: "sync" }`;
@@ -1614,7 +1616,8 @@ a second Worker, `nearcited-pages` in `apps/pages`, which serves hosted pages an
 stays the main Worker's (see "Connections"); the Pages Worker only serves what is registered.
 
 - **It holds no secret and reads through one function.** Its settings are `SUPABASE_URL` and the
-  publishable key, both in `apps/pages/cloudflare.config.ts`. For a request it calls the database function
+  publishable key, both read from `apps/api/deployment.json` by `apps/pages/cloudflare.config.ts`.
+  For a request it calls the database function
   `hosted_page(host, path)` over PostgREST with that key. The function (`security definer`, granted
   to `anon`, `authenticated` and `service_role`) answers only for a live answer subdomain: `live_at`
   set, not released, and its connection working, broken or paused. Its answer has a `kind` of
@@ -1648,7 +1651,7 @@ stays the main Worker's (see "Connections"); the Pages Worker only serves what i
   Worker on `nearcited.com/*`, so the app is not routed through the Pages Worker at all, and the
   Pages Worker passes any request for `nearcited.com` or a subdomain of it straight on
   (`fetch(request)`) in case it is reached for one. Its `cloudflare.config.ts` declares no routes
-  (`workers_dev` is off), so deploying it changes no traffic. The setup also makes the fallback
+  (`workersDev` is off), so deploying it changes no traffic. The setup also makes the fallback
   origin record, turns on custom hostnames, adds the wildcard record the owners' records point at,
   and makes the token the main Worker registers hostnames with (`CLOUDFLARE_HOSTNAMES_TOKEN`).
 - **Pages are published by an action.** The `hosted_page` kind (see "Actions") writes `hosted_pages`

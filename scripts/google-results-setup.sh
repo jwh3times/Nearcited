@@ -226,11 +226,11 @@ worker_secret() {
     CLOUDFLARE_API_TOKEN="op://Nearcited/Cloudflare/api_token" \
     CLOUDFLARE_ACCOUNT_ID="op://Nearcited/Cloudflare/account_id" \
     op run -- npx -y pnpm@10.28.0 --filter @nearcited/api exec \
-      wrangler secret put "$name" >/dev/null 2>&1; then
+      cf workers secrets update "$name" --worker nearcited --type secret_text >/dev/null 2>&1; then
     WRITTEN_SECRET+=("$name (Worker secret)")
     printf '  %s✓ set%s %s on the nearcited Worker\n' "$GREEN" "$RESET" "$name"
   else
-    SKIPPED+=("Worker secret $name: op read $ref | pnpm --filter @nearcited/api exec wrangler secret put $name")
+    SKIPPED+=("Worker secret $name: op read $ref | pnpm --filter @nearcited/api exec cf workers secrets update $name --worker nearcited --type secret_text")
     warn "Could not set $name. It is listed at the end to do by hand."
   fi
 }

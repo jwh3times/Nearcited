@@ -118,7 +118,7 @@ const SWEEP_MINUTES = 15;
 
 export default {
   // Only /api/* and /r/* reach the Worker. Everything else is served from the web app's build
-  // output (see "assets" in wrangler.jsonc).
+  // output (see "assets" in cloudflare.config.ts).
   fetch: app.fetch,
 
   /**
@@ -136,7 +136,7 @@ export default {
    * longer, deletes the customer contacts held seven days with nobody confirming their sender,
    * tells each organization's owners what was done for it, lets go of every answer subdomain whose
    * record never appeared, and forgets the accounts closed thirty days ago. The two
-   * schedules are in wrangler.jsonc.
+   * schedules are in deployment.json.
    */
   async scheduled(controller, env) {
     const store = createSupabaseStore(createAdminClient(env));

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import config from "../deployment.json";
 import type { Env } from "../src/env";
-import config from "../wrangler.jsonc?raw";
 import { createMemoryDb, type MemoryDb, memoryStore, openPrivacyCase } from "./memory-store";
 
 /**
@@ -46,8 +46,8 @@ afterEach(() => {
   failStaleScans.mockClear();
 });
 
-/** What the Worker does at `at`, woken by the sweep's own cron as wrangler.jsonc sets it. */
-const [daily, sweep = ""] = JSON.parse(config.match(/"crons": (\[[^\]]*\])/)?.[1] ?? "[]");
+/** What the Worker does at `at`, woken by the sweep's own cron as deployment.json sets it. */
+const [daily, sweep = ""] = config.crons;
 const run = (at: string, cron = sweep, vars: Partial<Env> = {}) => {
   db.now = at;
   return worker.scheduled?.(

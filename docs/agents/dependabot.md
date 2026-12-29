@@ -10,8 +10,8 @@ and in the scheduled review. These facts apply to this repository only.
   `pnpm@10.28.0` (`packageManager` in `package.json`).
 - `apps/api` is the main Cloudflare Worker: a Hono API under `/api` plus `/r/*`
   (`apps/api/src/app.ts`), two Cron Triggers and a queue consumer (`apps/api/src/index.ts`,
-  `apps/api/wrangler.jsonc`), on `@supabase/supabase-js`, `@anthropic-ai/sdk`, `stripe`
-  (`apps/api/src/billing/stripe.ts`), `resend`, `zod` 4 and `fflate`. Its `wrangler.jsonc` serves
+  `apps/api/cloudflare.config.ts`), on `@supabase/supabase-js`, `@anthropic-ai/sdk`, `stripe`
+  (`apps/api/src/billing/stripe.ts`), `resend`, `zod` 4 and `fflate`. Its `cloudflare.config.ts` serves
   `apps/web`'s build as static assets. `apps/pages` is a second Worker that serves hosted pages
   only.
 - `apps/web` is a React 19 SPA on Vite 8, with `react-router` 8 (`apps/web/src/App.tsx`) and
@@ -40,7 +40,7 @@ Read the install output for unmet peers against the same install on `main`.
   `apps/web/src` (the router in `App.tsx`), `packages/shared/src`.
 - `apps/api/test`: the provider tests assert the exact requests a library sends
   (`apps/api/test/claude.test.ts` asserts the Messages URL).
-- `apps/api/wrangler.jsonc` and `apps/pages/cloudflare.config.ts`, `apps/web/vite.config.ts`,
+- `apps/api/cloudflare.config.ts` and `apps/pages/cloudflare.config.ts`, `apps/web/vite.config.ts`,
   `packages/db/vitest.config.ts`, `apps/e2e/playwright.config.ts` and
   `apps/e2e/playwright.smoke.config.ts`, `biome.json`, each `tsconfig.json`, `pnpm-workspace.yaml`.
 - The `with:` inputs and the `run:` commands in `ci.yml`, `changelog.yml`, `version.yml` and
@@ -67,8 +67,7 @@ Read the install output for unmet peers against the same install on `main`.
 - `@vitejs/plugin-react` needs a matching Vite major, and Vitest tracks the Vite majors it
   supports; that is why the `vite` group exists. Review it as one unit. Vitest runs every
   package's tests, not only `apps/web`'s.
-- Pages uses `cf` with Vite. The API uses Wrangler. CI's `wrangler deploy --dry-run --outdir dist` is the gate
-  for `wrangler.jsonc` schema and bundling changes.
+- Both Workers use `cf` and the Cloudflare Vite plugin. After the web build, run `pnpm --filter @nearcited/api --filter @nearcited/pages run validate` for both config checks and dry runs.
 - pnpm 10 runs install scripts only for the packages under `onlyBuiltDependencies` in
   `pnpm-workspace.yaml` (`esbuild`, `workerd`, `sharp`). A bump that adds a dependency needing an
   install script installs without running it; read the install output for skipped build scripts.
@@ -83,10 +82,10 @@ Read the install output for unmet peers against the same install on `main`.
 - `react` group major: read the React upgrade notes; check whether `react-router` and
   `@tanstack/react-query` report new unmet peers on `react` against `main`; run `pnpm typecheck`,
   `pnpm test` and `pnpm build`.
-- Worker tooling major (`wrangler`, `@cloudflare/workers-types`): read the changelog for schema
-  changes to the `wrangler.jsonc` keys used here (`assets`, `triggers.crons`, `queues`,
-  `compatibility_flags`, `build`, `alias`, `routes`); run the wrangler dry run and
-  `pnpm typecheck`.
+- Worker tooling major (`cf`, `@cloudflare/vite-plugin`, `@cloudflare/workers-types`): check
+  changes to assets, schedules, queues, compatibility, domains, local bindings, inspector
+  ports and Vite aliases. Verify deployments retain secrets and leave dashboard routes alone
+  when the config omits routes. Run both validations and `pnpm typecheck`.
 - Server-library major (`hono`, `stripe`, `zod`, `@supabase/supabase-js`, `@anthropic-ai/sdk`,
   `resend`, `fflate`, `libphonenumber-js`): read the migration guide; search `apps/api/src`,
   `apps/web/src` and `packages/shared` for the APIs used; run `pnpm typecheck` and `pnpm test`. For

@@ -18,7 +18,7 @@ name: Deploy
 #   vault:     the items named by the op:// references in the "Load credentials" steps
 # The smoke test after the deploy runs once the deployment has a test account (see the README's
 # "Deploy" section): set the repository variable SMOKE_TEST to "on" when it does.
-# Worker secrets (SUPABASE_SECRET_KEY, RESEND_API_KEY) are set once with `wrangler secret put`.
+# Worker secrets (SUPABASE_SECRET_KEY, RESEND_API_KEY) are set once with the `cf` CLI.
 on:
   workflow_dispatch:
   workflow_run:

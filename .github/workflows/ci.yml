@@ -34,7 +34,7 @@ jobs:
       - run: pnpm test:scripts
       - run: pnpm build
       - name: Validate the Worker config and bundle
-        run: pnpm --filter @nearcited/api exec wrangler deploy --dry-run --outdir dist
+        run: pnpm --filter @nearcited/api run validate
       - name: Validate the Pages Worker
         run: pnpm --filter @nearcited/pages run validate
 

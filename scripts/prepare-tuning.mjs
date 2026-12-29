@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Writes the tuning file the Worker bundles, apps/api/.tuning/tuning.json.
 //
-// Wrangler runs this before every dev session, deploy and dry run (see "build" in
-// apps/api/wrangler.jsonc). When the private companion is checked out and holds tuning.json, the
+// The API package scripts and Vite config run this before building or serving.
+// When the private companion is checked out and holds tuning.json, the
 // bundle gets those values; otherwise it gets a marker telling the Worker to use the public
 // defaults. Either way the output is gitignored and nothing private reaches this repository.
 //
@@ -37,7 +37,7 @@ export function bundledTuning(root) {
 export function prepareTuning(root) {
   const content = bundledTuning(root);
   const target = join(root, BUNDLED_TUNING);
-  // An unchanged file keeps `wrangler dev` from rebuilding in a loop.
+  // An unchanged file keeps `cf dev` from rebuilding in a loop.
   if (!existsSync(target) || readFileSync(target, "utf8") !== content) {
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content);

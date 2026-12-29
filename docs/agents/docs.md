@@ -11,7 +11,7 @@
     model, and the sentence naming the migration files;
   - a wire type adds or removes a surface, query kind, status or frequency value it names
     (`packages/shared/src/schemas.ts`);
-  - an environment variable or binding changes (`apps/api/src/env.ts`, `apps/api/wrangler.jsonc`,
+  - an environment variable or binding changes (`apps/api/src/env.ts`, `apps/api/deployment.json`, `apps/api/cloudflare.config.ts`,
     the Pages Worker's `Env` in `apps/pages/src/index.ts`, `apps/pages/cloudflare.config.ts`, the
     `.example` files): Configuration, and Deploy when a deploy step changed;
   - the user-visible scan flow or scoring changes (`apps/api/src/scans/`,
@@ -54,18 +54,18 @@
     where it names those readers.
   - who can read or write a row, or a usage cap, changes (`supabase/migrations/`): Tenancy;
   - scan behaviour changes (`apps/api/src/scans/`, `apps/api/src/index.ts`, the queue or cron
-    settings in `apps/api/wrangler.jsonc`): "How a scan runs", its failure handling, "Limits to
+    settings in `apps/api/deployment.json` or `apps/api/cloudflare.config.ts`): "How a scan runs", its failure handling, "Limits to
     design around";
   - which paths reach the Worker, or what is mounted beside the API, changes (the `proxy` in
-    `apps/web/vite.config.ts`, the `assets` block of `apps/api/wrangler.jsonc` and its
-    `run_worker_first`, the `root.route(` lines in `apps/api/src/app.ts`, `apps/api/src/found.ts`):
+    `apps/web/vite.config.ts`, the `assets` block of `apps/api/cloudflare.config.ts` and its
+    `runWorkerFirst`, the `root.route(` lines in `apps/api/src/app.ts`, `apps/api/src/found.ts`):
     "One Worker, four entry points", its `fetch` paragraph;
   - a queue message type is added, removed or reshaped (the `SCAN_QUEUE` message union in
     `apps/api/src/env.ts`, and each `*MessageSchema` it takes from
     `packages/shared/src/schemas.ts`): "One Worker, four entry points", its `queue` paragraph;
   - the tuning schema or bundling changes (`packages/shared/src/tuning.ts`,
-    `scripts/prepare-tuning.mjs`, `apps/api/src/tuning.ts`, "build" or "alias" in
-    `wrangler.jsonc`): "Tuning";
+    `scripts/prepare-tuning.mjs`, `apps/api/src/tuning.ts`, `scripts/check-worker.mjs` or
+    `apps/api/vite.config.ts`): "Tuning";
   - counting or scoring changes (`packages/shared/src/scoring.ts`, the window in
     `apps/api/src/scans/runner.ts`): "Rates over a window of scans";
   - a provider is added or changed: "Live providers", how it bills a check and which tuning values
@@ -203,7 +203,7 @@ names; the companion's name or locator, and any reference to a private issue; ke
   `.github/workflows/changelog.yml`, and
   `gh api repos/jwh3times/Nearcited/rules/branches/main` (required checks, pull request, code
   scanning, Copilot review), against README "Repository automation" and `docs/agents/open-pr.md`
-- Schedules and limits: `crons`, `max_retries` and `max_batch_size` in `apps/api/wrangler.jsonc`;
+- Schedules and limits: `crons` in `apps/api/deployment.json`, `maxRetries` and `maxBatchSize` in `apps/api/cloudflare.config.ts`;
   `HISTORY_LIMIT` in `apps/api/src/routes/scans.ts`
 - Generated copies: `pnpm sync:agents:check`
 - Internal links: every relative link and `#anchor` in the documents touched resolves

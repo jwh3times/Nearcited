@@ -5,8 +5,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --test-scheduled --port 8787 --inspector-port 41400",
-    "deploy": "wrangler deploy ${COMMIT:+--var COMMIT:$COMMIT}",
+    "dev": "node ../../scripts/prepare-tuning.mjs && cf dev",
+    "build": "node ../../scripts/prepare-tuning.mjs && cf build && node ../../scripts/check-worker.mjs",
+    "validate": "pnpm build && cf deploy --prebuilt --dry-run",
+    "deploy": "pnpm build && cf deploy --prebuilt",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -24,6 +26,9 @@
     "@cloudflare/workers-types": "^5.20261223.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@types/node": "^26.6.12",
+    "cf": "1.4.0",
+    "vite": "^8.4.6"
   }
 }
