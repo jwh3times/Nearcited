@@ -25,7 +25,7 @@ interface SettingsTabProps {
 
 /**
  * A location's Settings tab: its details and review requests in the wide column, and beside them
- * what it is connected to, its retired prompts, and deleting it.
+ * what it is connected to, its inactive prompts and keywords, and deleting it.
  */
 export function SettingsTab({ detail, organization, base, readOnly, onChanged }: SettingsTabProps) {
   const { location, queries, connections } = detail;
@@ -43,7 +43,7 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
       navigate("/");
     },
   });
-  const retired = queries.filter((query) => !query.is_active);
+  const inactive = queries.filter((query) => !query.is_active);
 
   return (
     <div className="set">
@@ -92,22 +92,27 @@ export function SettingsTab({ detail, organization, base, readOnly, onChanged }:
             </p>
           </section>
         )}
-        <section className="card set-card" aria-labelledby="set-retired-title">
-          <h2 id="set-retired-title" className="set-side-title">
-            Retired prompts
+        <section className="card set-card" aria-labelledby="set-inactive-title">
+          <h2 id="set-inactive-title" className="set-side-title">
+            Inactive prompts and keywords
           </h2>
           <p className="set-hint">
-            Retired prompts keep their history but aren't asked anymore. Their results count again
-            if you restore them.
+            These keep their history but aren't checked anymore. Their results count again if you
+            restore them.
+            {inactive.some((query) => query.set_aside_by_plan) &&
+              " A larger plan brings back the ones your plan set aside."}
           </p>
-          {retired.length === 0 ? (
-            <p className="set-hint">None retired.</p>
+          {inactive.length === 0 ? (
+            <p className="set-hint">None inactive.</p>
           ) : (
             <ul>
-              {retired.map((query) => (
+              {inactive.map((query) => (
                 <li key={query.id} className="set-row">
                   <span>
                     “{query.text}”
+                    {query.kind === "search_keyword" && (
+                      <span className="muted"> · Google keyword</span>
+                    )}
                     {query.set_aside_by_plan && (
                       <span className="muted"> · set aside by your plan</span>
                     )}

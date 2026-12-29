@@ -100,7 +100,7 @@ export function OverviewTab({
               </button>
               {stopped.restore && (
                 <button type="button" className="secondary" onClick={() => onOpenTab("settings")}>
-                  Restore a retired prompt
+                  Restore a prompt or keyword
                 </button>
               )}
             </div>

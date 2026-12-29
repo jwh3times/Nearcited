@@ -273,9 +273,9 @@ many of the website checks passed, each only where the Website tab shows it, und
 rules; it never adds the sessions read from Google Analytics. A location with no scan yet shows
 "No scans yet" instead, with "Add prompts →" where it has none. A location that has been scanned
 but has no prompt or keyword active, so is no longer scanned, says so above the score: scanning has
-stopped, the figures are from the last scan, on its date, and stay as they are until a prompt is
-added or restored. It offers "Add a prompt", which opens the Prompts tab, and, where one was
-retired rather than set aside by the plan, "Restore a retired prompt", which opens Settings; the
+stopped, the figures are from the last scan, on its date, and stay as they are until a prompt or keyword is
+added or restored. It offers "Add a prompt", which opens the Prompts tab, and, where the owner retired
+a prompt or keyword, "Restore a prompt or keyword", which opens Settings. The
 operator reading through the account sees the notice without them.
 
 Every signed-in page has an app bar across the top, except onboarding, the invitation page and the

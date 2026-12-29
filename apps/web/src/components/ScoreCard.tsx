@@ -1,8 +1,8 @@
 import { SURFACE_LABELS, type TierChange } from "@nearcited/shared";
-import type { ReactNode } from "react";
+import { type PointerEvent, type ReactNode, useState } from "react";
 import { formatDate } from "../lib/format";
 import { type Rate, scoreChange, signed } from "../lib/summary";
-import { plotTrend, type TrendPoint } from "../lib/trend";
+import { nearestScan, plotTrend, type TrendPoint } from "../lib/trend";
 
 const WIDTH = 320;
 const HEIGHT = 120;
@@ -34,6 +34,7 @@ interface ScoreCardProps {
  * 0 to 100 axis.
  */
 export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
+  const [picked, pick] = useState<number | null>(null);
   const latest = trend[trend.length - 1];
   const first = trend[0];
   if (!latest || !first) return null;
@@ -41,6 +42,14 @@ export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
   const change = scoreChange(trend);
   const points = plotTrend(trend, WIDTH, HEIGHT);
   const last = points[points.length - 1];
+  const index = Math.min(picked ?? points.length - 1, points.length - 1);
+  const selected = points[index];
+  const describe = (point: TrendPoint) =>
+    [formatDate(point.at), `${point.score} of 100`, ...point.changes.map(tierNote)].join(" · ");
+  function selectAt(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    pick(nearestScan(points, ((event.clientX - rect.left) / rect.width) * WIDTH));
+  }
   const line = points
     .map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`)
     .join(" ");
@@ -67,41 +76,100 @@ export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
         </>
       }
       chart={
-        points.length > 1 && last ? (
+        points.length > 1 && last && selected ? (
           <div className="vis-chart">
-            <svg
-              className="chart"
-              viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={`Visibility score over ${trend.length} scans, from ${first.score} to ${latest.score} of 100.`}
-            >
-              {TICKS.map((tick) => {
-                const y = HEIGHT - (tick / 100) * HEIGHT;
-                return <line key={tick} className="chart-grid" x1={0} x2={WIDTH} y1={y} y2={y} />;
-              })}
-              <path className="chart-area" d={`${line} L${last.x},${HEIGHT} L0,${HEIGHT} Z`} />
-              {marked.map((point) => (
-                <line
-                  key={point.at}
-                  className="chart-mark"
-                  x1={point.x}
-                  x2={point.x}
-                  y1={0}
-                  y2={HEIGHT}
-                />
+            <div className="chart-space" aria-hidden="true">
+              {/* Reserve the tallest readout even when several model notes wrap. */}
+              {points.map((point) => (
+                <span key={point.id} className={point === selected ? "chart-readout" : undefined}>
+                  {describe(point)}
+                </span>
               ))}
-              <path className="chart-line" d={line} />
-            </svg>
+            </div>
+            <div
+              className="chart-plot"
+              role="slider"
+              tabIndex={0}
+              aria-label="Visibility by scan"
+              aria-valuemin={1}
+              aria-valuemax={points.length}
+              aria-valuenow={index + 1}
+              aria-valuetext={describe(selected)}
+              onKeyDown={(event) => {
+                const moves: Record<string, number> = {
+                  ArrowLeft: index - 1,
+                  ArrowDown: index - 1,
+                  ArrowRight: index + 1,
+                  ArrowUp: index + 1,
+                  Home: 0,
+                  End: points.length - 1,
+                };
+                const next = moves[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                pick(Math.max(0, Math.min(next, points.length - 1)));
+              }}
+              onBlur={() => pick(null)}
+              onPointerMove={(event) => {
+                if (event.pointerType !== "touch") selectAt(event);
+              }}
+              onPointerUp={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                selectAt(event);
+              }}
+              onPointerLeave={(event) => {
+                if (event.pointerType !== "touch") pick(null);
+              }}
+            >
+              {TICKS.map((tick) => (
+                <span
+                  key={tick}
+                  aria-hidden="true"
+                  className="chart-tick small muted"
+                  style={{ bottom: `${tick}%` }}
+                >
+                  {tick}
+                </span>
+              ))}
+              <svg
+                className="chart"
+                viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                {TICKS.map((tick) => {
+                  const y = HEIGHT - (tick / 100) * HEIGHT;
+                  return <line key={tick} className="chart-grid" x1={0} x2={WIDTH} y1={y} y2={y} />;
+                })}
+                <path className="chart-area" d={`${line} L${last.x},${HEIGHT} L0,${HEIGHT} Z`} />
+                {marked.map((point) => (
+                  <line
+                    key={point.id}
+                    className="chart-mark"
+                    x1={point.x}
+                    x2={point.x}
+                    y1={0}
+                    y2={HEIGHT}
+                  />
+                ))}
+                <path className="chart-line" d={line} />
+              </svg>
+              <span
+                aria-hidden="true"
+                className="chart-cursor"
+                style={{ left: `${(selected.x / WIDTH) * 100}%` }}
+              >
+                <span style={{ top: `${(selected.y / HEIGHT) * 100}%` }} />
+              </span>
+            </div>
             <div className="chart-axis small muted">
               <span>{day.format(new Date(first.at))}</span>
-              <span aria-hidden="true">0 · 50 · 100</span>
               <span>{day.format(new Date(latest.at))}</span>
             </div>
             {marked.length > 0 && (
               <ul className="chart-notes small muted">
                 {marked.map((point) => (
-                  <li key={point.at}>
+                  <li key={point.id}>
                     {day.format(new Date(point.at))}: {point.changes.map(tierNote).join("; ")}
                   </li>
                 ))}
@@ -128,7 +196,7 @@ export function ScoreCard({ trend, named, windowLabel }: ScoreCardProps) {
               </thead>
               <tbody>
                 {[...trend].reverse().map((point) => (
-                  <tr key={point.at}>
+                  <tr key={point.id}>
                     <td>{formatDate(point.at)}</td>
                     <td>{point.score}</td>
                     <td>{point.changes.map(tierNote).join("; ")}</td>

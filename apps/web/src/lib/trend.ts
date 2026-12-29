@@ -1,6 +1,7 @@
 import { type Scan, SURFACES, type TierChange, tierChanges } from "@nearcited/shared";
 
 export interface TrendPoint {
+  id: string;
   /** When the scan finished. */
   at: string;
   /** 0 to 100, over the window of scans that one closed. */
@@ -10,6 +11,20 @@ export interface TrendPoint {
    * line has its reason beside it.
    */
   changes: TierChange[];
+}
+
+/** Index in a non-empty, oldest-first plot. At a tie, show the more recent scan. */
+export function nearestScan(points: readonly PlottedPoint[], x: number): number {
+  let distance = Infinity;
+  let nearest = 0;
+  for (const [index, point] of points.entries()) {
+    const gap = Math.abs(point.x - x);
+    if (gap <= distance) {
+      distance = gap;
+      nearest = index;
+    }
+  }
+  return nearest;
 }
 
 /**
@@ -34,6 +49,7 @@ export function buildTrend(scans: readonly Scan[]): TrendPoint[] {
     ),
   );
   return drawn.map((scan, index) => ({
+    id: scan.id,
     at: scan.finished_at ?? scan.created_at,
     score: scan.visibility_score as number,
     changes: changes[index] ?? [],

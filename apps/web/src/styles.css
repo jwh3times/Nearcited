@@ -1737,11 +1737,60 @@ details.as-table td {
   gap: 0.375rem;
 }
 
+.chart-space {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.chart-space > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+.chart-space > .chart-readout {
+  visibility: visible;
+}
+
+.chart-plot {
+  position: relative;
+  margin: 0.75rem 0.375rem 0.25rem 2.25rem;
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.chart-tick {
+  position: absolute;
+  right: calc(100% + 0.5rem);
+  transform: translateY(50%);
+}
+
+.chart-cursor {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.chart-cursor > span {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--ink);
+  background: var(--ok);
+  border-radius: 50%;
+}
+
 .vis-chart .chart {
   height: 7.5rem;
 }
 
 .chart-axis {
+  margin-inline: 2.25rem 0.375rem;
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;

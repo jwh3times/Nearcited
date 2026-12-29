@@ -85,7 +85,9 @@ export const CHANGE_OVER_SCANS = 7;
  * The latest score less the score some scans earlier: seven when there are that many, otherwise
  * as far back as the history goes. Null when there is nothing to compare.
  */
-export function scoreChange(trend: readonly TrendPoint[]): { by: number; scans: number } | null {
+export function scoreChange(
+  trend: readonly Pick<TrendPoint, "score">[],
+): { by: number; scans: number } | null {
   const latest = trend[trend.length - 1];
   const scans = Math.min(CHANGE_OVER_SCANS, trend.length - 1);
   const earlier = trend[trend.length - 1 - scans];

@@ -32,6 +32,78 @@ test.beforeEach(async () => {
   locationPath = `/locations/${location.id}`;
 });
 
+async function openTrend(page: Page) {
+  await page.route(`**/api${locationPath}/scans`, async (route) => {
+    const response = await route.fetch();
+    const [scan] = await response.json();
+    const json = [20, 50, 85].map((score, i) => ({
+      ...scan,
+      id: `00000000-0000-4000-8000-00000000000${i}`,
+      created_at: `2026-10-0${i + 1}T12:00:00Z`,
+      finished_at: `2026-10-0${i + 1}T12:01:00Z`,
+      visibility_score: score,
+      tiers: { chatgpt: i === 0 ? "standard" : "stronger" },
+    }));
+    await route.fulfill({ response, json });
+  });
+  await signIn(page, account, locationPath);
+  const slider = page.getByRole("slider", { name: "Visibility by scan" });
+  await expect(slider).toHaveAttribute("aria-valuetext", /Oct 3.*85 of 100/);
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    const plot = await slider.boundingBox();
+    if (!plot) throw new Error("Missing visibility plot");
+    for (const score of [0, 50, 100]) {
+      const label = await slider.getByText(String(score), { exact: true }).boundingBox();
+      if (!label) throw new Error("Missing score label");
+      expect(
+        Math.abs(label.y + label.height / 2 - (plot.y + plot.height * (1 - score / 100))),
+      ).toBeLessThan(1);
+      expect(label.x + label.width).toBeLessThan(plot.x);
+    }
+  }
+  return slider;
+}
+
+test("reads the score by pointer and keyboard without moving the table", async ({ page }) => {
+  const slider = await openTrend(page);
+  const readout = page.locator(".chart-readout");
+  const table = page.getByText("Show as a table");
+  const before = await table.boundingBox();
+  await slider.hover({ position: { x: 1, y: 30 } });
+  await expect(readout).toContainText(/Oct 1.*20 of 100/);
+  await page.mouse.move(0, 0);
+  await expect(readout).toContainText(/Oct 3.*85 of 100/);
+  await slider.focus();
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute(
+    "aria-valuetext",
+    /Oct 2.*50 of 100.*ChatGPT on a stronger model from here/,
+  );
+  await expect(readout).toContainText("ChatGPT on a stronger model from here");
+  await slider.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", /Oct 1.*20 of 100/);
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuenow", "2");
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuenow", "3");
+  await slider.press("Home");
+  await slider.press("Tab");
+  await expect(readout).toContainText(/Oct 3.*85 of 100/);
+  expect(await table.boundingBox()).toEqual(before);
+});
+
+test("holds the tapped score until the next outside tap @phone", async ({ page }) => {
+  const slider = await openTrend(page);
+  await slider.tap({ position: { x: 1, y: 30 } });
+  await expect(page.locator(".chart-readout")).toContainText(/Oct 1.*20 of 100/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByText("Show as a table").tap();
+  await expect(slider).toHaveAttribute("aria-valuetext", /Oct 3.*85 of 100/);
+});
+
 test("lists the location with its score and how often each assistant named it", async ({
   page,
 }) => {
@@ -198,7 +270,11 @@ test("adds a prompt, refuses one that says nothing, and retires and restores one
   await expect(page.getByText("“Who delivers pizza in Raleigh?”")).toBeHidden();
 
   await page.getByRole("tab", { name: "Settings" }).click();
-  await page.getByRole("button", { name: 'Restore "Who delivers pizza in Raleigh?"' }).click();
+  const inactive = page.getByRole("region", { name: "Inactive prompts and keywords" });
+  await expect(inactive).toBeVisible();
+  await expect(inactive).not.toContainText("Google keyword");
+  await expect(inactive).not.toContainText("A larger plan");
+  await inactive.getByRole("button", { name: 'Restore "Who delivers pizza in Raleigh?"' }).click();
   await page.getByRole("tab", { name: /Prompts/ }).click();
   await expect(page.getByText("“Who delivers pizza in Raleigh?”")).toBeVisible();
 });
@@ -206,6 +282,10 @@ test("adds a prompt, refuses one that says nothing, and retires and restores one
 test("says a location with every prompt retired is not scanned, and how to start again", async ({
   page,
 }) => {
+  await api(account, "POST", `/locations/${locationId}/queries`, {
+    kind: "search_keyword",
+    text: "pizza near me",
+  });
   const { queries } = await api<{ queries: { id: string }[] }>(
     account,
     "GET",
@@ -226,7 +306,11 @@ test("says a location with every prompt retired is not scanned, and how to start
   const stopped = page.getByRole("status").filter({ hasText: "Scanning has stopped" });
   await expect(stopped).toContainText("The figures below are from the last scan, on");
 
-  await stopped.getByRole("button", { name: "Restore a retired prompt" }).click();
+  await stopped.getByRole("button", { name: "Restore a prompt or keyword" }).click();
+  const inactive = page.getByRole("region", { name: "Inactive prompts and keywords" });
+  await expect(inactive.getByRole("listitem").filter({ hasText: "pizza near me" })).toContainText(
+    "Google keyword",
+  );
   await page
     .getByRole("button", { name: 'Restore "Who makes the best pizza in Raleigh?"' })
     .click();
