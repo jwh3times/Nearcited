@@ -9,8 +9,8 @@ Together they cover the static gates of every required check and its unit suites
 - repo root: `pnpm check` (**Lint, typecheck, test, build**: Biome `lint`, `typecheck`, every
   package's `test` including the row-level security tests, `test:scripts`, `build`; well under a
   minute), a Biome failure fixed by `pnpm format`
-- repo root, only when `apps/api/`, `packages/shared/`, `scripts/prepare-tuning.mjs` or
-  `pnpm-lock.yaml` changed: `pnpm --filter @nearcited/api exec wrangler deploy --dry-run --outdir dist`
+- repo root, only when `apps/api/`, `packages/shared/`, `scripts/check-worker.mjs`, `scripts/prepare-tuning.mjs` or
+  `pnpm-lock.yaml` changed: `pnpm --filter @nearcited/api run validate`
   (**Lint, typecheck, test, build**'s "Validate the Worker config and bundle"; after `pnpm check`,
   whose build writes the `apps/web/dist` it serves)
 - repo root, when Pages, shared code or the lockfile changes: `pnpm --filter @nearcited/pages run validate`

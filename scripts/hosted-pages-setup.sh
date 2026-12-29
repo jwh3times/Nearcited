@@ -286,11 +286,11 @@ if confirm "Set the secret on the nearcited Worker now?"; then
     CLOUDFLARE_API_TOKEN="op://Nearcited/Cloudflare/api_token" \
     CLOUDFLARE_ACCOUNT_ID="op://Nearcited/Cloudflare/account_id" \
     op run -- npx -y pnpm@10.28.0 --filter @nearcited/api exec \
-      wrangler secret put CLOUDFLARE_HOSTNAMES_TOKEN >/dev/null
+      cf workers secrets update CLOUDFLARE_HOSTNAMES_TOKEN --worker nearcited --type secret_text >/dev/null 2>&1
   WRITTEN_SECRET+=("CLOUDFLARE_HOSTNAMES_TOKEN (Worker secret)")
   printf '  %s✓ set%s CLOUDFLARE_HOSTNAMES_TOKEN on the nearcited Worker\n' "$GREEN" "$RESET"
 else
-  SKIPPED+=("Worker secret CLOUDFLARE_HOSTNAMES_TOKEN: pnpm --filter @nearcited/api exec wrangler secret put CLOUDFLARE_HOSTNAMES_TOKEN")
+  SKIPPED+=("Worker secret CLOUDFLARE_HOSTNAMES_TOKEN: pnpm --filter @nearcited/api exec cf workers secrets update CLOUDFLARE_HOSTNAMES_TOKEN --worker nearcited --type secret_text")
 fi
 
 finish

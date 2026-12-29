@@ -9,7 +9,7 @@ project's stack has held 54321 and 54322, and `taskkill /F /IM workerd.exe` once
 project's `workerd`, not only Nearcited's.
 
 - Stop a Worker by the PID listening on its own port (8787, 8788), never by image name, after the
-  `wrangler` that started it ([below](#stopping-and-rebuilding-the-worker)).
+  `cf dev` and Vite processes that started it ([below](#stopping-and-rebuilding-the-worker)).
 - Before touching a container or port, check its name is `supabase_*_nearcited`; ask about anything
   else.
 - Read a Supabase command's `Target:` line before believing its output: a bare `db push --dry-run`
@@ -28,11 +28,11 @@ checkouts may not have it, and this list stands on its own.
 | --- | --- | --- |
 | 5573 | Vite dev server (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`), `supabase/config.toml` `site_url` and redirect URLs, `apps/e2e`, `APP_URL` in `apps/api/.dev.vars` |
 | 4573 | Vite preview (`apps/web`) | `apps/web/vite.config.ts` (`strictPort`) |
-| 8787 | The Worker, `wrangler dev` | `apps/api/package.json` `dev`, Vite's proxy, the redirect URLs |
+| 8787 | The Worker, `cf dev` | `apps/api/vite.config.ts`, Vite's proxy, the redirect URLs |
 | 8788 | The Pages Worker, `cf dev` | `apps/pages/vite.config.ts` |
 | 54330–54339 | The Supabase stack: shadow DB 54330, API 54331, DB 54332, Studio 54333, mail catcher 54334 (SMTP 54335, POP3 54336), analytics 54337, edge-function inspector 54338, pooler 54339 | `supabase/config.toml`; the URLs in the env files and `apps/e2e/support/stack.ts`; the block CI reserves before the stack starts, in `.github/workflows/ci.yml` |
 | 5833 | Postgres for the store integration test, run in Docker | below, `scripts/integration-db.sh` |
-| 41400 | The Worker's devtools inspector | `apps/api/package.json` `--inspector-port` |
+| 41400 | The Worker's devtools inspector | `apps/api/vite.config.ts` `inspectorPort` |
 | 41401 | The Pages Worker's devtools inspector | `apps/pages/vite.config.ts` `inspectorPort` |
 | 41402 | PostgREST for the store integration test, run in Docker | below |
 
@@ -42,18 +42,16 @@ Vite and both Workers fail on a taken port rather than move to the next one.
 
 ## Stopping and rebuilding the Worker
 
-`pnpm dev` and `pnpm --filter @nearcited/api dev` run `wrangler dev`, a Node process that starts
-the `workerd` listening on 8787 and starts it again when it exits. Stopping only the PID on 8787
-leaves the `wrangler` processes running, and a new runtime is soon listening on 8787 again.
+Each Worker's `cf dev` starts Vite, which hosts the HTTP and inspector ports and runs
+`workerd`. Use Ctrl+C in the starting terminal. On Windows, inspect `ProcessId`, `ParentProcessId`
+and `CommandLine` from `Get-CimInstance Win32_Process`. Match this checkout's `apps/api` or
+`apps/pages` and the Node command lines ending in `cf/bin/cf dev` and `vite/bin/vite.js dev`.
+Stop only that process tree, parent first. Check the matching HTTP and inspector ports afterwards.
+Never stop every Node, Vite or workerd process on the machine.
 
-- Stop the `wrangler` node processes first, found by a command line that names this checkout's path
-  and `wrangler` (on Windows, `Get-CimInstance Win32_Process -Filter "Name = 'node.exe'"` and its
-  `CommandLine`), never every `node`. Then stop the PID still listening on the port, and confirm the
-  port is free before starting anything on it.
-- Stop the Worker before rebuilding the web app it serves. Running
-  `pnpm --filter @nearcited/web build` while the Worker served `apps/web/dist` crashed it ("The
-  Workers runtime crashed unexpectedly and is being restarted"), and the restarted runtime stopped
-  answering. Stop it, build, then start it again.
+Build the web app before starting the API Worker. Its Vite `publicDir` is `apps/web/dist`.
+For a fresh bundle, stop the local Worker first and restart it after the build. Both Workers
+write generated output and development state under their own ignored `.cloudflare/`.
 
 ## Running tests on Windows
 

@@ -9,7 +9,6 @@ import {
   readDeployment,
   readSecrets,
   revokeAudit,
-  stripJsonc,
 } from "./create-audit.mjs";
 
 const token = "ab".repeat(32);
@@ -43,15 +42,6 @@ const create = (...extra) =>
     "best pizza",
     ...extra,
   ]);
-
-test("strips comments and trailing commas without touching strings", () => {
-  const parsed = JSON.parse(
-    stripJsonc(
-      '{\n  // a note\n  "url": "https://x.example/a//b", /* gone */\n  "list": [1, 2,],\n}',
-    ),
-  );
-  assert.deepEqual(parsed, { url: "https://x.example/a//b", list: [1, 2] });
-});
 
 test("reads the deployment from the Worker's own config", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

@@ -21,7 +21,7 @@ everywhere. Each heading is a setting defined in `.agents/skills/open-pr/setting
   `deploy` script deploy to production, which a merge to `main` already does. Give the maintainer
   the command instead.
 - `\bwrangler (versions )?deploy\b(?!.*\s--dry-run\b)` — deploys a Worker to production. Check a
-  bundle with `wrangler deploy --dry-run --outdir dist`.
+  bundle with `cf deploy --prebuilt --dry-run`.
 - `\bwrangler secret (put|bulk|delete)\b` — changes a production Worker secret. Give the maintainer
   the command instead.
 - `^gh workflow run\s+(\S*/)?(deploy\.ya?ml|Deploy)(\s|$)` — the Deploy workflow deploys
@@ -33,7 +33,7 @@ everywhere. Each heading is a setting defined in `.agents/skills/open-pr/setting
   leaves `.claude/skills/` linked to its source instead of copied. Re-run the `npx skills add`
   commands in `AGENTS.md`, then `pnpm sync:agents`.
 - `^(taskkill\b.*\s[/-][iI][mM]\s+workerd|stop-process\b.*\s-[nN]ame\s+workerd|(pkill|killall)\b.*\sworkerd)\b` — stopping
-  `workerd` by image name stops every project's Worker. Stop this checkout's `wrangler` processes,
+  `workerd` by image name stops every project's Worker. Stop this checkout's `cf dev` and Vite processes,
   then the PID listening on the Worker's own port (8787, 8788) (`docs/agents/local-runs.md`).
 
 ## Ask commands

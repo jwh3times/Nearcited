@@ -214,13 +214,10 @@ describe("a location's next scan", () => {
   });
 
   it("runs at the time of the Worker's daily cron", async () => {
-    const wrangler = readFileSync(
-      join(import.meta.dirname, "../../../apps/api/wrangler.jsonc"),
-      "utf8",
-    );
-    const crons = [...(wrangler.match(/"crons":\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(/"([^"]+)"/g)]
-      .map((match) => match[1] ?? "")
-      .filter((cron) => /^\d+ \d+ \* \* \*$/.test(cron));
+    const settings = JSON.parse(
+      readFileSync(join(import.meta.dirname, "../../../apps/api/deployment.json"), "utf8"),
+    ) as { crons: string[] };
+    const crons = settings.crons.filter((cron) => /^\d+ \d+ \* \* \*$/.test(cron));
     // One run a day, and only one.
     expect(crons).toHaveLength(1);
     const [minute, hour] = (crons[0] ?? "").split(" ").map(Number);

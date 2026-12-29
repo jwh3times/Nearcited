@@ -19,7 +19,7 @@ export default defineConfig({
   server: {
     port: 5573,
     strictPort: true,
-    // The API is the Worker, run by `wrangler dev` on 8787, and so is the question a
+    // The API is the Worker, run by `cf dev` on 8787, and so is the question a
     // review request's link opens on the way to the review form.
     proxy: { "/api": "http://localhost:8787", "/r/": "http://localhost:8787" },
   },

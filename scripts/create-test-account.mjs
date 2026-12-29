@@ -16,7 +16,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { stripJsonc } from "./create-audit.mjs";
 
 /** Shorter than this and a password guards nothing. */
 export const MIN_PASSWORD = 20;
@@ -28,8 +27,8 @@ export const MIN_PASSWORD = 20;
  * nothing that is printed or put in an error can be built from the thing that holds them.
  */
 export function readSettings(env, root) {
-  const file = join("apps", "api", "wrangler.jsonc");
-  const vars = JSON.parse(stripJsonc(readFileSync(join(root, file), "utf8"))).vars ?? {};
+  const file = join("apps", "api", "deployment.json");
+  const vars = JSON.parse(readFileSync(join(root, file), "utf8")).vars ?? {};
   const target = {
     supabaseUrl: env.SUPABASE_URL || vars.SUPABASE_URL,
     publishableKey: env.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_PUBLISHABLE_KEY,

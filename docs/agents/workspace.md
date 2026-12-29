@@ -23,9 +23,7 @@ mode without it.
 
 - `apps/web/dist/` — `pnpm build` output; the Worker's assets point at it, so `pnpm dev` needs
   `pnpm build` again afterwards
-- `apps/api/dist/` — the Worker bundle check's `--outdir`
-- `apps/pages/.cloudflare/` — Pages Worker build output and local state
-- `apps/api/.wrangler/` — `wrangler dev` local state
+- `apps/api/.cloudflare/`, `apps/pages/.cloudflare/` — cf build output and local state
 - `apps/api/.tuning/` — written by `scripts/prepare-tuning.mjs` before every dev session and
   deploy; may hold private values, so removing it is never a loss
 - `apps/e2e/playwright-report/`, `apps/e2e/test-results/` — end-to-end test output
@@ -51,14 +49,14 @@ mode without it.
   integration-test PostgREST; listeners on 8787 (Worker), 5573 (Vite) and 8788 (Pages Worker)
   (`ss -ltn` on Linux).
 - **Stop:** `pnpm exec supabase stop` — keeps the local data; the stack stays up unless the user
-  asks. `pnpm dev` and `wrangler dev` from the terminal that started them. A Postgres or PostgREST
+  asks. `pnpm dev` and `cf dev` from the terminal that started them. A Postgres or PostgREST
   container the session started for the store integration test: `docker rm -f <name>`.
 - **Never run:** `supabase stop --no-backup`, `supabase db reset`, or `docker volume rm`/`prune` on
   the `supabase_*_nearcited` volumes — they delete the local database; `supabase link` or
   `supabase db push --remote` — they act on the hosted project (README "Deploy"); a bare
   `supabase db push` — it acts on a local database, which on this machine can be another
   project's; `pnpm cf:deploy`,
-  `wrangler deploy`, `wrangler secret put` or the Deploy workflow — production, which a merge to
+  `cf deploy`, Worker version, deployment, trigger and secret writes or the Deploy workflow — production, which a merge to
   `main` also deploys, migrations first;
   `pnpm local:env --force` — it rewrites the env files with a new `CONNECTIONS_KEY`.
 
