@@ -5,6 +5,7 @@ everywhere. Each heading is a setting defined in `.agents/skills/open-pr/setting
 
 ## Deny commands
 
+- `\b(cf|cloudflare)(@\S+)?\s+(deploy|workers\s+((versions|deployments)\s+create|triggers\s+deploy|secrets\s+(update|delete|bulk-edit)))\b(?!.*\s--dry-run(\s|$))` — changes production. Only the maintainer may deploy or change a Worker secret. Validate locally with `cf deploy --prebuilt --dry-run`.
 - `\bsupabase stop\b.*\s--no-backup\b` — deletes the local database. Stop the stack with
   `pnpm exec supabase stop`, which keeps the data, and only when the user asks.
 - `\bsupabase db reset\b` — deletes the local database. Apply new migrations with

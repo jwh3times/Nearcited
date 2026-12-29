@@ -684,8 +684,8 @@ are safe to ship to the browser.
 | `VITE_SUPABASE_URL` | The same project URL. |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | The same publishable key. |
 
-The Pages Worker has two settings, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, in `vars` in
-`apps/pages/wrangler.jsonc`, which point at production. Neither is secret. Locally,
+The Pages Worker has two settings, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, in
+`apps/pages/cloudflare.config.ts`, which point at production. Neither is secret. Locally,
 `apps/pages/.dev.vars` points them at the local stack instead, so `pnpm --filter @nearcited/pages
 dev` reads the local database.
 
@@ -707,7 +707,7 @@ None of these files is committed. `apps/api/.dev.vars.example`, `apps/web/.env.e
 | `pnpm test-account:create` | Make the deployment's test account and grant it the `test` platform role; safe to run again (needs `SUPABASE_SECRET_KEY`, `TEST_ACCOUNT_EMAIL`, `TEST_ACCOUNT_PASSWORD`) |
 | `pnpm local:env` | Write `apps/api/.dev.vars`, `apps/web/.env.local` and `apps/pages/.dev.vars` from the examples and `supabase status`, with a newly made `CONNECTIONS_KEY` (`--force` replaces existing files, and so makes a new key) |
 | `pnpm billing:check` | Ask Stripe and the deployment whether billing is set up as the app expects (Tax active with a registration, the portal set to cancel only, the webhook registered with the events the app acts on and answering 400 to an unsigned request, each paid plan's prices, stronger ones included, matching, every recorded subscription existing under the key). Reads only; exits 1 when a check fails (needs `STRIPE_SECRET_KEY` and `SUPABASE_SECRET_KEY`) |
-| `pnpm cf:deploy` | Build, then `wrangler deploy` for the Worker, then for the Pages Worker |
+| `pnpm cf:deploy` | Build, then `wrangler deploy` for the Worker, then `cf` for the Pages Worker |
 | `scripts/hosted-pages-setup.sh` | A wizard for the Cloudflare setup hosted pages need, run once by the owner after a deploy (see [Deploy](#deploy)) |
 | `pnpm db:types` | Write `packages/shared/src/database.types.ts` from the local Supabase database (needs the local stack running: `pnpm exec supabase start`) |
 | `pnpm --filter @nearcited/api test` | One package's tests (`api`, `web`, `shared`, `pages` or `db`) |
@@ -1069,7 +1069,7 @@ For the Windows Docker setup, see [the store integration test](docs/agents/local
 4. Deploy. From the repo root, with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set in
    the environment: `pnpm cf:deploy`. It deploys the Worker, then the Pages Worker
    (`nearcited-pages`, from `apps/pages`), whose `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in
-   `apps/pages/wrangler.jsonc` are set to the same project's, and which holds no secret. The
+   `apps/pages/cloudflare.config.ts` are set to the same project's, and which holds no secret. The
    Cloudflare API token needs permission to edit Workers and Queues.
 5. Set the secrets on the Worker the deploy created, from `apps/api`:
    ```sh

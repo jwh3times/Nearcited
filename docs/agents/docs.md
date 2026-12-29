@@ -12,7 +12,7 @@
   - a wire type adds or removes a surface, query kind, status or frequency value it names
     (`packages/shared/src/schemas.ts`);
   - an environment variable or binding changes (`apps/api/src/env.ts`, `apps/api/wrangler.jsonc`,
-    the Pages Worker's `Env` in `apps/pages/src/index.ts`, `apps/pages/wrangler.jsonc`, the
+    the Pages Worker's `Env` in `apps/pages/src/index.ts`, `apps/pages/cloudflare.config.ts`, the
     `.example` files): Configuration, and Deploy when a deploy step changed;
   - the user-visible scan flow or scoring changes (`apps/api/src/scans/`,
     `packages/shared/src/scoring.ts`): "How it works";

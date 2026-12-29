@@ -40,7 +40,7 @@ Read the install output for unmet peers against the same install on `main`.
   `apps/web/src` (the router in `App.tsx`), `packages/shared/src`.
 - `apps/api/test`: the provider tests assert the exact requests a library sends
   (`apps/api/test/claude.test.ts` asserts the Messages URL).
-- `apps/api/wrangler.jsonc` and `apps/pages/wrangler.jsonc`, `apps/web/vite.config.ts`,
+- `apps/api/wrangler.jsonc` and `apps/pages/cloudflare.config.ts`, `apps/web/vite.config.ts`,
   `packages/db/vitest.config.ts`, `apps/e2e/playwright.config.ts` and
   `apps/e2e/playwright.smoke.config.ts`, `biome.json`, each `tsconfig.json`, `pnpm-workspace.yaml`.
 - The `with:` inputs and the `run:` commands in `ci.yml`, `changelog.yml`, `version.yml` and
@@ -67,7 +67,7 @@ Read the install output for unmet peers against the same install on `main`.
 - `@vitejs/plugin-react` needs a matching Vite major, and Vitest tracks the Vite majors it
   supports; that is why the `vite` group exists. Review it as one unit. Vitest runs every
   package's tests, not only `apps/web`'s.
-- Both Workers are deployed by wrangler. CI's `wrangler deploy --dry-run --outdir dist` is the gate
+- Pages uses `cf` with Vite. The API uses Wrangler. CI's `wrangler deploy --dry-run --outdir dist` is the gate
   for `wrangler.jsonc` schema and bundling changes.
 - pnpm 10 runs install scripts only for the packages under `onlyBuiltDependencies` in
   `pnpm-workspace.yaml` (`esbuild`, `workerd`, `sharp`). A bump that adds a dependency needing an
