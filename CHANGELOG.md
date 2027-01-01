@@ -14,6 +14,13 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.11] - 2027-01-01
+
+### Changed
+
+- The README's list of shared agent skills includes `/memory-audit`, which compares agents' memories
+  of the project with its documents.
+
 ## [4.11.10] - 2027-01-01
 
 ### Changed
@@ -2059,7 +2066,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.10...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.11...HEAD
+[4.11.11]: https://github.com/jwh3times/Nearcited/compare/v4.11.10...v4.11.11
 [4.11.10]: https://github.com/jwh3times/Nearcited/compare/v4.11.9...v4.11.10
 [4.11.9]: https://github.com/jwh3times/Nearcited/compare/v4.11.8...v4.11.9
 [4.11.8]: https://github.com/jwh3times/Nearcited/compare/v4.11.7...v4.11.8
