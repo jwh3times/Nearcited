@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Watching review requests and working an incident (ADR 0043): what each failed safeguard stops,
@@ -20,6 +20,8 @@ const JANE = "a".repeat(64);
 const SAM = "b".repeat(64);
 const KIM = "d".repeat(64);
 const FORM = "https://g.page/r/joes/review";
+/** A weekday in the first quarter anything was watched in, far from its end: no review of it is due. */
+const TODAY = "2026-11-18T15:00:00.000Z";
 
 interface Shop {
   org: string;
@@ -269,6 +271,9 @@ async function take(change: object): Promise<Suspension> {
 const lift = (id: string, reason = "corrected") => take({ step: "reinstate", id, reason });
 
 beforeAll(async () => {
+  // Postgres takes the time from here too. What the operator is told depends on the date: on the
+  // real one, a quarter that has ended since would be in every answer below.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(TODAY) });
   db = new PGlite();
   await db.exec(shim);
   for (const file of readdirSync(migrationsDir).sort())
@@ -301,6 +306,7 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await db.close();
+  vi.useRealTimers();
 });
 
 interface Incident {
@@ -434,6 +440,12 @@ const breakStops = async () => {
 /** What the provider reports of a request. */
 const report = (request: Request, event: string, provider: string = request.action) =>
   reported({ delivery: { action_id: request.action, provider_id: provider, event } });
+
+it("runs on the same day, whatever the date is", async () => {
+  const { today } = await one<{ today: Date }>("select now() as today");
+  expect(today.toISOString()).toBe(TODAY);
+  expect((await monitor()).quarter).toBeNull();
+});
 
 describe("a critical failure", () => {
   it("suspends every business when the provider reports a second email for one request", async () => {

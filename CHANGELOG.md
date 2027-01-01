@@ -14,6 +14,12 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.7] - 2027-01-01
+
+### Fixed
+
+- The review incident tests give the same result on any date. Eight of them had failed since January 1, 2027, when the first quarter due a review ended, and that blocked every merge. The product itself was working correctly (#568).
+
 ## [4.11.6] - 2026-12-29
 
 ### Changed
@@ -2033,7 +2039,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.6...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.7...HEAD
+[4.11.7]: https://github.com/jwh3times/Nearcited/compare/v4.11.6...v4.11.7
 [4.11.6]: https://github.com/jwh3times/Nearcited/compare/v4.11.5...v4.11.6
 [4.11.5]: https://github.com/jwh3times/Nearcited/compare/v4.11.4...v4.11.5
 [4.11.4]: https://github.com/jwh3times/Nearcited/compare/v4.11.3...v4.11.4
