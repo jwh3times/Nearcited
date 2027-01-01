@@ -47,7 +47,8 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   Dependabot will not rebase it again, so merge as soon as the required checks pass on the new head.
   On #412, with the maintainer's word, that landed it with no problem. It recurs: on 2026-12-08
   Dependabot answered neither `@dependabot rebase` on #451 (at about 16:58 and 17:03 UTC), and the
-  maintainer's merge of `main` into its branch landed it the same way.
+  maintainer's merge of `main` into its branch landed it the same way. On 2027-01-01 it answered
+  neither on #567 (17:35 and 17:39 UTC), and `gh pr update-branch` landed that one too.
 - **`gh pr update-branch` can report that it did nothing when it did.** On #412 it printed
   "✓ PR branch already up-to-date" although it had just pushed a merge commit (new head `d0c565a`,
   whose parents are the old head and `main`'s tip). Read the PR's head sha and commits afterwards
@@ -71,6 +72,10 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   expected too: GitHub's default setup ignores `[skip ci]`.
 - **Check who pushed the current commit.** A Dependabot push can show a neutral CodeQL check
   with no Analyze jobs. Both jobs ran on the maintainer's fix to the same branch on #550.
+- **The same `packages/db` tests failing on every open PR can be the date, though `main` last ran
+  green.** Those tests run on the real date unless the file fixes `Date`, which PGlite's `now()`
+  follows (#568). Run the failing file on `main` today: if it fails there too, a re-run or rebase
+  won't help, and the fix is its own PR.
 - **A regular expression that can match one text in many ways fails `CodeQL`.** On #463 a new
   pattern in `packages/shared/src/analysis.ts` raised the high-severity `js/polynomial-redos` alert
   ("Polynomial regular expression used on uncontrolled data"), which failed the check and blocked
