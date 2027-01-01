@@ -1301,7 +1301,9 @@ The repository is set up for Claude Code and Codex.
   `/open-pr` and `/end-session` run, keeps these documents true to the code; `/what-next` ranks the
   open issues and pull requests and recommends what to pick up next, changing nothing.
   `/test-prover` checks that tests catch a broken fix. `/ci-triage` reads failed checks and
-  `/records-audit` compares the trackers, board, wiki and changelog. `/tldr` sums up the session.
+  `/records-audit` compares the trackers, board, wiki and changelog. `/memory-audit` compares what
+  agents remember about this project with these documents, and changes neither. `/tldr` sums up the
+  session.
   These skills are never edited here because reinstalling overwrites a local edit, so a fix goes upstream.
 - `.agents/skills/` is the installed source. `.claude/skills/` is generated from it by
   `pnpm sync:agents`, and CI fails if the two differ. The same command registers `scripts/guard.mjs`
