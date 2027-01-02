@@ -75,7 +75,9 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
 - **The same `packages/db` tests failing on every open PR can be the date, though `main` last ran
   green.** Those tests run on the real date unless the file fixes `Date`, which PGlite's `now()`
   follows (#568). Run the failing file on `main` today: if it fails there too, a re-run or rebase
-  won't help, and the fix is its own PR.
+  won't help, and the fix is its own PR. To find other files a later date will break, run the
+  package's Vitest suite with `NODE_OPTIONS=--import=file:///<path>` naming a small module that moves
+  the global `Date` to that day (#569).
 - **A regular expression that can match one text in many ways fails `CodeQL`.** On #463 a new
   pattern in `packages/shared/src/analysis.ts` raised the high-severity `js/polynomial-redos` alert
   ("Polynomial regular expression used on uncontrolled data"), which failed the check and blocked
@@ -116,11 +118,13 @@ migrations first; what an agent may never run is in [workspace](workspace.md#dev
   with `E2E_APP_URL=http://127.0.0.1:8787`, `E2E_SUPABASE_URL` and `E2E_SUPABASE_PUBLISHABLE_KEY`
   from the local stack, and `TEST_ACCOUNT_EMAIL` and `TEST_ACCOUNT_PASSWORD` set.
 - **Under load, different tests can hit Vitest's five-second limit on successive runs.** This
-  happened in `packages/shared/test/drafts.test.ts` and in `apps/api/test/review-verification.test.ts`
+  happened in `packages/shared/test/drafts.test.ts`, in `apps/api/test/review-verification.test.ts`
   on “throttles across invitations by mailbox, network and location and challenges bursts” and
-  “enforces ten minutes, five mistakes, three sends and the local midnight cutoff”. Run the
-  affected file and package alone. If they pass, run `npm_config_workspace_concurrency=2 pnpm check`
-  in Bash for the whole check or `pnpm -r --workspace-concurrency=1 test` for tests alone.
+  “enforces ten minutes, five mistakes, three sends and the local midnight cutoff”, and in
+  `apps/api/test/review-requests.test.ts` on “verifies a requested sample code once without
+  collecting an address on deployed routes”. Run the affected file and package alone. If they pass,
+  run `npm_config_workspace_concurrency=2 pnpm check` in Bash for the whole check, with `1` if a
+  test still times out at `2` (#573), or `pnpm -r --workspace-concurrency=1 test` for tests alone.
   Record the timeout and rerun in the PR. A test that fails alone or in CI is a bug.
 
 ## Production steps
