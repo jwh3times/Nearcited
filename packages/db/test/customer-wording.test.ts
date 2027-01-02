@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 /**
  * A new edition of what customers read (`customer_wording()`): an owner's approval of the edition
@@ -14,6 +14,8 @@ const shim = readFileSync(join(import.meta.dirname, "supabase-shim.sql"), "utf8"
 const owner = "a0000000-0000-4000-8000-000000000001";
 const coOwner = "b0000000-0000-4000-8000-000000000002";
 const operator = "e0000000-0000-4000-8000-000000000005";
+/** The day these tests run on: the week after the earlier wording was approved. */
+const TODAY = "2026-12-29T15:00:00.000Z";
 
 let db: PGlite;
 
@@ -37,6 +39,9 @@ async function migrate(wanted: (file: string) => boolean) {
 }
 
 beforeAll(async () => {
+  // Postgres takes the time from here too. On the real date, the agreement below runs out once it
+  // is a year old.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(TODAY) });
   db = new PGlite();
   await db.exec(shim);
   await migrate((file) => file < MIGRATION);
@@ -51,6 +56,12 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.close();
+  vi.useRealTimers();
+});
+
+it("runs on the same day, whatever the date is", async () => {
+  const { now } = await one<{ now: Date }>("select now() as now");
+  expect(now.toISOString()).toBe(TODAY);
 });
 
 it("asks an owner who approved the earlier wording to approve the new one, and keeps the rest", async () => {
