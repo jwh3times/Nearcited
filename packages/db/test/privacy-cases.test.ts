@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Privacy requests from filing to verified completion (ADR 0041), on a controlled clock. The
@@ -221,6 +221,9 @@ const find = async (id: string) => {
 };
 
 beforeAll(async () => {
+  // Postgres takes the time from here too. `at` moves only the clock deadlines are measured by:
+  // on the real date, everything filed below is gone once its three years are up.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(FRIDAY) });
   db = new PGlite();
   await db.exec(shim);
   for (const name of readdirSync(migrationsDir).sort())
@@ -259,6 +262,12 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await db.close();
+  vi.useRealTimers();
+});
+
+it("runs on the same day, whatever the date is", async () => {
+  const { now } = await one<{ now: Date }>("select now() as now");
+  expect(now.toISOString()).toBe(FRIDAY);
 });
 
 describe("filing a privacy request", () => {
