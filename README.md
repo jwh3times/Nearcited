@@ -1305,6 +1305,14 @@ The repository is set up for Claude Code and Codex.
   agents remember about this project with these documents, and changes neither. `/tldr` sums up the
   session.
   These skills are never edited here because reinstalling overwrites a local edit, so a fix goes upstream.
+- `/deliver`, from the same source, is installed but not turned on here. Only a person starts it, by
+  typing it with a spec or a list of ready tickets. It shows its plan and asks its questions first.
+  The delivery run then implements the tickets one at a time, opens their pull requests and merges
+  them without stopping to ask, leaving open any that change a path held for the maintainer. It
+  refuses to start until the maintainer opts in on `main`, by writing both lists of held paths in
+  `docs/agents/delivery.md` and allowing runs in `docs/agents/merging.md`. This repository has done
+  neither, so a merge still waits for you to name the pull request.
+  `.agents/skills/deliver/settings/delivery.md` says what opting in takes.
 - `.agents/skills/` is the installed source. `.claude/skills/` is generated from it by
   `pnpm sync:agents`, and CI fails if the two differ. The same command registers `scripts/guard.mjs`
   in `.claude/settings.json` and `.codex/hooks.json`. In Codex, review and trust the entry in
