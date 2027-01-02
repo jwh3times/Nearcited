@@ -28,6 +28,8 @@
     Deploy workflow reads;
   - a skill is added, removed or replaced (`.agents/skills/`, `skills-lock.json`): "Working with
     coding agents" and Layout;
+  - delivery runs are turned on or off (`docs/agents/delivery.md`, or the sentence in
+    `docs/agents/merging.md` that allows them): "Working with coding agents", its `/deliver` entry;
   - the app's navigation, where a page is linked from, or the theme choice changes
     (`apps/web/src/components/Shell.tsx`, `apps/web/src/lib/theme.ts`): "How it works", where it
     says what the app bar holds and where each page is linked from;
