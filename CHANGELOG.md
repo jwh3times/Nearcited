@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.13] - 2027-01-01
+
+### Changed
+
+- `docs/agents/merging.md` says how to find tests that a later date will break, and lists one more
+  test that can time out when the computer is busy. The command for claiming an issue in
+  `docs/agents/issue-tracker.md` now works in PowerShell too.
+
 ## [4.11.12] - 2027-01-01
 
 ### Fixed
@@ -2074,7 +2082,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.12...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.13...HEAD
+[4.11.13]: https://github.com/jwh3times/Nearcited/compare/v4.11.12...v4.11.13
 [4.11.12]: https://github.com/jwh3times/Nearcited/compare/v4.11.11...v4.11.12
 [4.11.11]: https://github.com/jwh3times/Nearcited/compare/v4.11.10...v4.11.11
 [4.11.10]: https://github.com/jwh3times/Nearcited/compare/v4.11.9...v4.11.10
