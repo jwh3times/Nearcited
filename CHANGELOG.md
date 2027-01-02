@@ -14,6 +14,14 @@ merge that added no fragment gets one entry from its pull request's title.
 
 No unreleased changes.
 
+## [4.11.14] - 2027-01-02
+
+### Changed
+
+- The README describes `/deliver`, the installed skill that takes a list of ready tickets through to
+  merged pull requests, and says that it is not turned on in this repository and what turning it on
+  takes.
+
 ## [4.11.13] - 2027-01-01
 
 ### Changed
@@ -2082,7 +2090,8 @@ deployed.
   (`scripts/check-changelog.mjs`); a Dependabot merge gets its section on the next human pull
   request.
 
-[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.13...HEAD
+[Unreleased]: https://github.com/jwh3times/Nearcited/compare/v4.11.14...HEAD
+[4.11.14]: https://github.com/jwh3times/Nearcited/compare/v4.11.13...v4.11.14
 [4.11.13]: https://github.com/jwh3times/Nearcited/compare/v4.11.12...v4.11.13
 [4.11.12]: https://github.com/jwh3times/Nearcited/compare/v4.11.11...v4.11.12
 [4.11.11]: https://github.com/jwh3times/Nearcited/compare/v4.11.10...v4.11.11
